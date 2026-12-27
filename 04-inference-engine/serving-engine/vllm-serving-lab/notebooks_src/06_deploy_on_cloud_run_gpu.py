@@ -197,15 +197,16 @@ print(f"✅ at {tps:.0f} output tok/s: ${cost_per_million(PRICE_PER_HOUR, tps):.
 #
 # Traffic comes in bursts: `busy_hours_per_day` of load in `bursts_per_day` separate bursts. With
 # `min_instances = 0`, you pay for the busy hours. You also pay for an idle tail after each burst, before
-# Cloud Run stops the instance (`idle_tail_h`, verify the current behaviour of Cloud Run). Each burst also
-# starts with a cold start. With `min_instances = 1`, you pay for 24 hours a day, and you never wait.
+# Cloud Run stops the instance (`idle_tail_h`). Cloud Run keeps an idle GPU instance for up to 10 minutes,
+# and the default is that maximum (verify). Each burst also starts with a cold start. With
+# `min_instances = 1`, you pay for 24 hours a day, and you never wait.
 #
-# Write `monthly_costs(price_per_hour, busy_hours_per_day, bursts_per_day, idle_tail_h=0.25, days=30)`. It
+# Write `monthly_costs(price_per_hour, busy_hours_per_day, bursts_per_day, idle_tail_h=10 / 60, days=30)`. It
 # returns `(scale_to_zero_cost, always_warm_cost)` for one instance.
 
 # %% exercise
 def monthly_costs(price_per_hour: float, busy_hours_per_day: float, bursts_per_day: int,
-                  idle_tail_h: float = 0.25, days: int = 30) -> tuple:
+                  idle_tail_h: float = 10 / 60, days: int = 30) -> tuple:
     ### BEGIN SOLUTION
     scale_to_zero = price_per_hour * (busy_hours_per_day + bursts_per_day * idle_tail_h) * days
     always_warm = price_per_hour * 24 * days
@@ -213,7 +214,8 @@ def monthly_costs(price_per_hour: float, busy_hours_per_day: float, bursts_per_d
     ### END SOLUTION
 
 # %% check
-assert monthly_costs(1.0, 4, 4) == (150.0, 720.0)
+s0, warm = monthly_costs(1.0, 4, 4)
+assert abs(s0 - 140.0) < 1e-6 and warm == 720.0
 s0, warm = monthly_costs(PRICE_PER_HOUR, busy_hours_per_day=3, bursts_per_day=6)
 print(f"✅ 3 busy hours/day in 6 bursts: ${s0:,.0f}/month scaling to zero (6 cold starts of ~{gcs:.0f} s a day) "
       f"vs ${warm:,.0f}/month always warm")

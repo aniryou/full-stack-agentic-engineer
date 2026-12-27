@@ -215,9 +215,11 @@ These items still need a check that the source here cannot give:
 * The minimum driver of CUDA 13 (580 series), and the drivers that Colab and Kaggle supply.
 * On each GPU, how far the total memory that CUDA reports is below the total that nvidia-smi reports. On an
   L4, this difference changes the sizing by ~1 session.
-* Cloud Run GPU: L4 (24 GB, min 4 vCPU / 16 GiB), GA from June 2025. The flag names `--gpu`, `--gpu-type` and
-  `--no-gpu-zonal-redundancy`. The regions, quota names, prices, CPU-always-allocated for GPU services, startup-probe
-  limits, and if the probe starts after the image pull.
+* Cloud Run GPU: the flag names `--gpu`, `--gpu-type` and `--no-gpu-zonal-redundancy`. The regions, quota names,
+  prices, startup-probe limits, and if the probe starts after the image pull.
+  Google's documentation, read on 2026-12-27, gives three facts. An L4 (24 GB) needs a minimum of 4 vCPU and 16 GiB.
+  A GPU service must use instance-based billing (Cloud Run GPU page). In the Terraform, that is `cpu_idle = false`.
+  GPUs on Cloud Run services are GA from 2025-04-07, and GPUs on jobs from 2025-10-21 (Cloud Run release notes).
 * GKE: the GPU node taint `nvidia.com/gpu=present:NoSchedule`. `HF_XET_HIGH_PERFORMANCE` in the `huggingface_hub` of
   the image.
 * The GPU datasheet numbers in `sizing.GPUS` (memory as the driver reports it, dense TFLOPS, bandwidth).

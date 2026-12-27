@@ -11,8 +11,9 @@
 - **Agent Identity** (IAM) is SPIFFE-based.
     - Each agent has an X.509 cert (24h validity, auto-rotated). The tokens are cryptographically bound to the cert.
     - By default, the identity is not shareable. Nobody can impersonate it. It has no long-lived keys.
-    - Agent Identity became GA on 22 Apr 2026 (from a third-party timeline). Auth Manager and the APIs became GA on 22 Aug 2026.
+    - Agent Identity became GA on 22 Apr 2026 (IAM release notes). Auth Manager and the APIs became GA on 22 Aug 2026.
       The Org Policy custom constraints and the VPC-SC integration became GA on 14 Aug 2026.
+      Agent identities in the ingress and egress rules of a perimeter became GA on 29 Jun 2026 (VPC Service Controls release notes).
     - The SPIFFE ID is `spiffe://TRUST_DOMAIN/resources/SERVICE/RESOURCE_PATH`. The IAM principal is `principal://TRUST_DOMAIN/resources/SERVICE/RESOURCE_PATH`.
     - The trust domain is `agents.global.org-ORG_ID.system.id.goog` (org) or `agents.global.project-PROJECT_NUMBER.system.id.goog` (no org).
     - An example principal: `principal://agents.global.org-123456789012.system.id.goog/resources/aiplatform/projects/9876543210/locations/us-central1/reasoningEngines/my-test-agent`
@@ -79,13 +80,22 @@
     - The limitations in Sep 2026: the gateway itself has no VPC-SC support. It needs publicly trusted CA certs. For Gemini Enterprise, the gateway supports egress only.
     - By 27 Dec 2026, an agent connectivity template changes the first two (verify):
         - Its `tls_config` takes a trust config with a private CA (Terraform provider 8.5.0).
-        - A search extract says that VPC-SC covers a gateway created after 2026-09-08 that uses such a template with VPC egress. This is not confirmed.
+        - VPC-SC supports only a gateway that you created after 2026-09-08 and that uses such a template in `ALL_TRAFFIC` egress mode (platform release notes, 2026-09-09).
     - Source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern/gateways/agent-gateway-overview
 - **VPC Service Controls** (27 Jun 2026 blog):
     - Ingress and egress rules can contain agent identities (a single principal or a principalSet).
-    - Conditions can use MCP attributes: `mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`.
-    - The documentation page spells them in snake case (`mcp.is_mcp`, `mcp.tool.is_read_only`, `request.auth.oauth.client_id`). This is from a search extract of 27 Dec 2026 (verify).
+    - A perimeter can use MCP attributes. The documentation page (last updated 2026-12-16) names `mcp.is_mcp`, `mcp.tool.is_read_only` and `request.auth.oauth.client_id`.
+      You write them in a custom access level, for example `api.mcp.tool.is_read_only == true`, and an ingress rule names that level (verify).
       Source: https://docs.cloud.google.com/mcp/control-mcp-use-vpc-sc-perimeter
+    - The blog named `mcp.toolName`, `mcp.method` and `mcp.tool.isReadOnly`. The documentation does not list them.
+    - The documentation has no perimeter attribute for a tool name or a method. It says that a perimeter cannot control MCP servers that are not Google Cloud's.
+      Its list of supported products has the Workspace MCP servers under "Google MCP servers", not under "Google Cloud MCP servers" (verify).
+      Source: https://docs.cloud.google.com/mcp/supported-products
+    - For a rule on the tool name, the documentation (2026-12-18) gives an IAM deny policy for Google Cloud MCP servers (`mcp.googleapis.com/tool.name`).
+      Source: https://docs.cloud.google.com/mcp/control-mcp-use-iam
+    - For an MCP server in Agent Registry, the documentation (2026-12-23) gives a rule condition of a Unified Access Policy at Agent Gateway (Preview).
+      A condition can name the method, the tool and the tool annotations, for example `destination.agent_registry.mcp_server.tool.annotations.read_only_hint`.
+      Source: https://docs.cloud.google.com/gemini/platform/govern/policies/iam-overview-uap
     - When Agent Platform is a protected service, it blocks public internet access automatically.
     - Source: https://cloud.google.com/blog/products/identity-security/securing-agentic-ai-whats-new-in-vpc-service-controls
 - **Model Armor** with Vertex AI:
@@ -176,7 +186,8 @@
 
 ## Second check (27 Dec 2026)
 - The method: gcloud 594.0.0 (release notes and command definitions), tagged source repositories, PyPI and pages on cloud.google.com.
-    - The host docs.cloud.google.com was not reachable. A fact with "search extract" comes from the search summary of a page there. Its confidence is low.
+    - The host docs.cloud.google.com was not reachable at first. Later on that day, the check read the release notes and the documentation pages there that its facts name.
+      It did not read the other pages of that documentation. A fact that still has "search extract" comes from the search summary of a page there. Its confidence is low.
     - Nobody deployed the lab or called the Gemini API.
 - Versions on that date:
     - google-adk 2.17.1 (2026-12-17). The lab now needs 2.12.0 or later. The 41 tests pass on 2.12.0 and on 2.17.1.
@@ -189,8 +200,9 @@
     - 2.17.0 (2026-12-15): ADK validates the OAuth `state` on resume. A custom client that returns an access token or a bare authorization code must also send `oauth2.state`.
     - Nobody did the consent round trip with Auth Manager on 2.17. The tests do it with the local broker.
 - Agent Identity on more runtimes:
-    - Compute Engine: `--identity-type=AGENT_IDENTITY` is GA in gcloud 591.0.0 (2026-10-27). A search extract of the IAM overview says Preview.
-    - GKE: a search extract of the release notes says GA on 2026-12-16, for new clusters on 1.37. A search extract of the documentation page says Preview.
+    - Compute Engine: `--identity-type=AGENT_IDENTITY` is GA in gcloud 591.0.0 (2026-10-27). The IAM overview (2026-12-21) says Preview.
+    - GKE: GA, 2026-12-16 (GKE release notes). A new cluster needs 1.37.3-gke.1094000 or later in the Rapid channel, or 1.37.2-gke.1803000 or later in the Regular and Extended channels.
+      The documentation page (2026-12-16) shows no Preview.
     - Source for GKE: https://cloud.google.com/blog/products/networking/govern-ai-agents-for-gke-with-agent-gateway, https://docs.cloud.google.com/kubernetes-engine/security/about-agent-identity
 - Auth Manager:
     - gcloud 577.0.0 (2026-07-21) made `auth-providers` and `access-summaries` GA.
@@ -199,15 +211,16 @@
     - 8.4.0 (2026-09-22): `workload_identity_config` on a Cloud Run service, and `google_network_services_agent_connectivity_template`.
     - 8.9.0 (2026-10-27): `google_agent_identity_auth_provider_iam_member`, `_iam_binding` and `_iam_policy`.
 - Actor tokens in Workload Identity Federation: gcloud 591.0.0 has `--actor-providers`, and gcloud 593.0.0 has `--actor-token-field-name`.
-    - A search extract says Preview, with support only in the Google Auth Library for Java.
+    - The IAM documentation (2026-12-16) says Preview, with support only in the Google Auth Library for Java.
       Source: https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-providers
-- Unified Access Policies: Preview, 2026-11-21.
+- Unified Access Policies: Preview, 2026-11-02 (IAM release notes), announced in a post of 2026-11-21.
   Source: https://cloud.google.com/blog/products/identity-security/how-to-simplify-cloud-access-with-unified-access-policies
-- Workspace MCP servers and Workspace CLI: GA, 2026-11-24. Technical enforcement starts on 2027-02-01. Billing for usage quotas starts on 2027-04-01.
+- Workspace MCP servers and Workspace CLI: GA, announced 2026-11-24. Technical enforcement starts on 2027-02-01. Billing for usage quotas starts on 2027-04-01.
   Source: https://cloud.google.com/blog/products/identity-security/deploying-agents-safely-in-your-enterprise
-- Semantic Governance Policy and Agent Anomaly Detection: GA in December 2026.
+- Semantic Governance Policy: GA, 2026-12-11 (platform release notes). Agent Anomaly Detection: a Google post of 2026-12-10 announces GA, but the documentation page (last updated 2026-12-23) still shows a Preview for approved users (verify).
   Source: https://cloud.google.com/blog/products/ai-machine-learning/sharing-the-latest-updates-in-gemini-this-month
-- Agent Platform Threat Detection: Preview, from a search extract of the release notes of Security Command Center.
+- Agent Platform Threat Detection: Preview. Its overview page (last updated 2026-12-10) has a Preview label. The release notes of Security Command Center give a Preview for Agent Engine Threat Detection from 2025-11-17. The overview address of Agent Engine Threat Detection now redirects to this page.
+  Source: https://docs.cloud.google.com/security-command-center/docs/agent-platform-threat-detection-overview
 - MCP extensions (source: the `ext-auth` repository of `modelcontextprotocol`):
     - Stable, revision 2026-07-28: OAuth Client Credentials and Enterprise-Managed Authorization.
     - Experimental: the DPoP Profile for MCP (2026-12-01) and Workload Identity Federation (2026-12-04).

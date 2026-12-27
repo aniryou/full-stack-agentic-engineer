@@ -220,7 +220,7 @@ The project publishes a list of Linux and container CVEs, and says for each one 
 
 **Kata Containers** run each pod as its own lightweight VM with a `kata-agent` inside. Its 4.x runtime is `runtime-rs` (Rust), and its Kubernetes RuntimeClasses have a `-runtime-rs` suffix (`kata-qemu-runtime-rs`). It also needs `/dev/kvm`. The `RuntimeClass` of Kata sets an `overhead.podFixed` (320Mi/250m by default for the QEMU shim). Thus the scheduler and the quota include the VMM in their count.
 
-> **New on Google Cloud (Terraform provider 8.8.0, 2026-10-21).** With the new GKE Sandbox type `MICROVM`, each pod gets its own VM and its own guest kernel. A search extract gives these conditions: GKE 1.37.0-gke.4713000 or later, x86 nodes with nested virtualization, no E2 machines and no Autopilot. The extract also gives GA, but no primary page confirmed it, and gcloud 594.0.0 still hides the `microvm` value of its flag. (verify)
+> **New on Google Cloud (GA, 2026-10-07).** With the new GKE Sandbox type `MICROVM`, each pod gets its own VM and its own guest kernel. The type is GA from GKE 1.37.0-gke.4713000 (GKE release notes, 2026-10-07), and Terraform has it from provider 8.8.0 (2026-10-21). It needs GKE Standard nodes with nested virtualization on an x86 machine series. It does not run on E2 or Arm VMs, with GPUs or TPUs, or on Autopilot. (verify)
 
 **Snapshot/restore, and its one rule.** Instead of a boot for each execution, you can boot one time and warm the interpreter and libraries. Then you take a **snapshot** of the VM and **restore** a copy for each execution. Firecracker maps the memory file of the snapshot `MAP_PRIVATE`. This has three results (its `docs/snapshotting/snapshot-support.md`):
 
@@ -450,7 +450,7 @@ A schema check is not an admission check. Thus the same test also asserts a cond
 
 The startup-latency chain in §8 of the GPU scheduling primer is the same idea for GPU replicas. In that primer, a cold GPU replica is 380 s. A sandbox pod is lighter, but the shape is identical.
 
-> **New on Google Cloud (1.0 and GA, November 2026).** **Agent Substrate** on GKE writes an idle sandbox to a snapshot and resumes it on a warm worker, in gVisor or in a microVM. An egress proxy injects credentials outside the sandbox (§4), and Google states a resume in less than 500 ms. The launch post of 2026-09-15 limits the support for production to an allowlist, and the later post gives no such limit. (verify)
+> **New on Google Cloud (1.0 and GA, 2026-11-09).** **Agent Substrate** on GKE writes an idle sandbox to a snapshot and resumes it on a warm worker, in gVisor or in a microVM. An egress proxy injects credentials outside the sandbox (§4), and Google states a resume in less than 500 ms. Before GA, support for production was on an allowlist (GKE release notes, 2026-09-11). The GA note of 2026-11-09 names no allowlist. (verify)
 
 **The Job: bounded, with no retry.** `SandboxPolicy.job()` renders a Job with these fields:
 
@@ -518,9 +518,11 @@ Examine the RBAC verb of `pods/exec` too. Before Kubernetes 1.35, a WebSocket cl
 
 **GKE Sandbox and Autopilot.** A GKE **Sandbox** node pool runs pods with `runtimeClassName: gvisor` on gVisor. Autopilot also accepts `runtimeClassName: gvisor`. In Terraform, the field is `node_config.sandbox_config { type = "GVISOR" }`. The field is **case-sensitive**: `"GVISOR"`, not `"gvisor"`. The validator of the provider (8.4.0) rejects the lowercase form, and this is a common trap.
 
-From provider 8.8.0, the field also accepts `MICROVM`. Thus the sandbox type is a choice between rung 3 and rung 4 (§2, verify). The lab uses `GVISOR`.
+From provider 8.8.0, the field also accepts `MICROVM`. Thus the sandbox type is a choice between rung 3 and rung 4 (§2). The lab uses `GVISOR`.
 
-**The Agent Sandbox policy of GKE.** From GKE 1.35.5, a cluster with the Agent Sandbox add-on has an admission policy, `secure-sandbox-policy`. It refuses a `Sandbox` object whose pod template does not have the node selector and the toleration for the gVisor nodes. The policy reads the `Sandbox`, not the pod, so the RuntimeClass is too late to add them. Thus the optional template of the lab sets the two fields itself (verify). With the open source controller, you install the policy yourself, and the lab does not install it.
+**The Agent Sandbox policy of GKE.** From GKE 1.35.5 (verify), a cluster with the Agent Sandbox add-on has an admission policy, `secure-sandbox-policy`. It refuses a `Sandbox` object whose pod template does not have the node selector and the toleration for the gVisor nodes. The policy reads the `Sandbox`, not the pod, so the RuntimeClass is too late to add them. Thus the optional template of the lab sets the two fields itself (verify). With the open source controller, you apply and own the policy, and the lab does not install it.
+
+Google's migration page and install page (2026-12-16) give no first version for this policy. The migration page says that the policy of the add-on examines only `v1alpha1` resources. On GKE 1.36.3-gke.1767000 and later, `sandbox-core-policy` and `sandbox-hardening-policy` replace it. For the open source controller, the install page recommends a policy that permits only gVisor.
 
 The Terraform of the lab builds a zonal Standard cluster with a tainted, Spot, autoscale-from-zero sandbox pool and no Cloud NAT. This gives no *internet* egress by default. But the Private Google Access of the subnet still reaches Google APIs, and the bucket of an attacker is a Google API. Thus the NetworkPolicy (or VPC Service Controls) is what closes that path. The gVisor runtime does not close it: its default `--network=sandbox` gives the workload a full userspace network stack.
 
@@ -551,7 +553,7 @@ Because of the jump from ~35 ms (a process) to ~45 s (a fresh pod on a busy clus
 
 The same file at agent-sandbox v1.0.15 (2026-12-17) keeps the cold-start numbers and gives two rates (verify). In a burst, one cluster adopts approximately 300 warm sandboxes per second, with a p90 of 200 ms or less. When the pool must also refill, one `SandboxWarmPool` sustains approximately 70 to 85 sandboxes per second.
 
-> **New on Google Cloud (gcloud flags GA, 2026-04-28).** GKE **Pod snapshots** save the memory and the filesystem of a warm gVisor pod to Cloud Storage and restore them into a new pod. One published run on an L4 pod resumed in 5 s, and for model servers Google reports 37 s (70B) and 15 s (8B). A pod whose spec does not match the snapshot starts cold with no event, and the one-restore rule of §2 applies. (verify)
+> **New on Google Cloud (GA, 2026-05-06).** GKE **Pod snapshots** save the memory and the filesystem of a warm gVisor pod to Cloud Storage and restore them into a new pod. One published run on an L4 pod resumed in 5 s, and for model servers Google reports 37 s (70B) and 15 s (8B). A pod whose spec does not match the snapshot starts cold with no event, and the one-restore rule of §2 applies. (verify)
 
 **Three pools.**
 
@@ -600,7 +602,7 @@ Each dollar figure is `(verify)` against [`COMPUTE.md`](../../COMPUTE.md). In Se
 
 Google's pages give two inputs on 2026-12-27 (verify):
 
-- GKE Autopilot, on demand: \$0.0445 per vCPU-hour and \$0.0049225 per GiB-hour. The price depends on the region, and the check did not confirm the region of these two values.
+- GKE Autopilot, on demand: \$0.0445 per vCPU-hour and \$0.0049225 per GiB-hour. The price depends on the region. The price page shows these two values for Iowa (us-central1), its default region.
 - The Agent Sandbox of the Gemini platform (the former Vertex AI): \$0.085 per vCPU-hour and \$0.009 per GiB-hour. You manage no node and no pool.
 
 ---
@@ -676,11 +678,11 @@ The `deploy/kind` of the lab makes the restricted namespace, the default-deny Ne
 
 `deploy/gke` has the RuntimeClass, namespace, NetworkPolicy, runner Job and admission policy.
 
-Cloud Run **jobs** are the serverless option for batch code that you trust. A search extract of 2026-12-27 says that a job always uses the second-generation execution environment, a microVM-based full Linux `(verify)`. Only a Cloud Run service can select the first generation, which is gVisor-based `(verify)`. Set `max_retries: 0` for non-idempotent code (the default is 3).
+Cloud Run **jobs** are the serverless option for batch code that you trust. A job always uses the second-generation execution environment, a microVM-based full Linux (Cloud Run documentation, 2026-12-19). Only a Cloud Run service can select the first generation, which is gVisor-based. Set `max_retries: 0` for non-idempotent code (the default is 3).
 
 Also, remember that **Cloud Run egress to the internet is on by default** `(verify)`. To close it, you need Direct VPC egress with `ALL_TRAFFIC` plus firewall rules. Until you do this, a Cloud Run job is not "no network".
 
-> **New on Google Cloud (public Preview, 2026-07-09).** **Cloud Run sandboxes** run model-written code in an isolated sandbox in the instance of your service, with the command `sandbox do`. By default, the sandbox has no egress, no metadata server, no environment variables of the service and only a read-only view of its files. Google reports an average of 500 ms to start, run and stop each of 1,000 sandboxes, and there is no extra charge. (verify)
+> **New on Google Cloud (public Preview, 2026-07-08).** **Cloud Run sandboxes** run model-written code in an isolated sandbox in the instance of your service, with the command `sandbox do`. By default, the sandbox has no egress, no metadata server, no environment variables of the service and only a read-only view of its files. Google reports an average of 500 ms to start, run and stop each of 1,000 sandboxes, and there is no extra charge. From 2026-08-05, jobs and worker pools have sandboxes too (Preview, Cloud Run release notes). (verify)
 
 **Managed sandbox services** (with the `(verify)` tag). State the default for each provider, because "sandbox" ≠ "no network":
 
@@ -689,9 +691,9 @@ Also, remember that **Cloud Run egress to the internet is on by default** `(veri
 | E2B | Firecracker microVMs `(unverified)` | **open** unless `allow_internet_access=False` | host-side header injection like the proxy of this topic, `E2B_API_KEY` |
 | Modal | gVisor-based `(verify)` | `(verify)` | serverless Python GPUs |
 | Daytona | `(verify)` | `(verify)` | — |
-| Agent Sandbox of the Gemini platform (the former Agent Engine code execution), GA | gVisor `(verify)` | code execution: **closed**. Other types: a setting in the template `(verify)` | code execution, computer use, shell, custom container. For the price, see §6. A customer reports a start of approximately one second from a warm pool `(verify)` |
-| Cloud Run sandboxes, public Preview | a sandbox in the instance of the service. The check did not examine the technology `(verify)` | **closed** unless `--allow-egress`, which opens all that the host can reach `(verify)` | no extra charge `(verify)` |
-| Cloud Run jobs | gen2 microVM `(verify)` | **open** `(verify)`. Close it with Direct VPC egress `ALL_TRAFFIC` + firewall | the default of `max_retries` is 3 |
+| Agent Sandbox of the Gemini platform (the former Agent Engine code execution), GA | gVisor (the page "Sandboxes overview", 2026-12-23) | code execution: **closed**. Other types: closed by default. `internet_access: True` with no network attachment opens all public addresses, and the template has no list of domains (the same page) | code execution, computer use, shell, custom container. For the price, see §6. A customer reports a start of approximately one second from a warm pool `(verify)` |
+| Cloud Run sandboxes, public Preview | a sandbox in the instance of the service. Google's pages name no isolation technology `(verify)` | **closed** unless `--allow-egress`, which opens all that the host can reach | no extra charge `(verify)` |
+| Cloud Run jobs | gen2 microVM | **open** `(verify)`. Close it with Direct VPC egress `ALL_TRAFFIC` + firewall | the default of `max_retries` is 3 |
 | kubernetes-sigs/agent-sandbox (self-hosted on your GKE/K8s) | whatever `RuntimeClass` you give it (gVisor, Kata) | its `SandboxTemplate` network policy: empty rules mean default deny | measured on a self-run cluster (k8s 1.36.2, 20× e2-standard-16, 75-claim burst): pod cold start ~42–50 s p50, warm adoption sub-second (`docs/performance-tuning.md`) |
 
 For prices and availability, see [`COMPUTE.md`](../../COMPUTE.md).
@@ -703,25 +705,25 @@ On Google Cloud, each rung of the ladder from gVisor up is a setting of a node p
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
 | User-space kernel (§2, §5) | GKE Sandbox, type `GVISOR` | GA | [`deploy/gcp/terraform`](sandbox-lab/deploy/gcp/terraform/), [`deploy/gke`](sandbox-lab/deploy/gke/) and notebook 05 |
-| MicroVM (§2) | GKE Sandbox, type `MICROVM`. Agent Compute Engine will give each agent its own microVM | `MICROVM`: in provider 8.8.0, GA unconfirmed. Agent Compute Engine: announced 2026-10-22, no Preview yet | not in a lab |
-| Snapshot and restore (§2, §6) | Pod snapshots: gVisor only, on the same machine series, not on E2 (verify) | gcloud flags GA, 2026-04-28 | not in a lab |
+| MicroVM (§2) | GKE Sandbox, type `MICROVM`. Agent Compute Engine will give each agent its own microVM | `MICROVM`: GA, 2026-10-07, from GKE 1.37.0-gke.4713000. Agent Compute Engine: announced 2026-10-22, no Preview yet | not in a lab |
+| Snapshot and restore (§2, §6) | Pod snapshots: gVisor only, on the same machine series, not on E2 | GA, 2026-05-06 (GKE release notes) | not in a lab |
 | Execution contract (§3) | the code executors of ADK, for GKE, for Cloud Run sandboxes and for the platform sandbox | google-adk 2.17.1, 2026-12-17 | not in a lab. The core writes the contract by hand |
 | Default-deny egress (§4, §5) | NetworkPolicy on Dataplane V2, and private nodes with no Cloud NAT. VPC Service Controls close the path to Google APIs | stage not examined | [`deploy/gcp/terraform`](sandbox-lab/deploy/gcp/terraform/) and [`deploy/gke`](sandbox-lab/deploy/gke/). VPC Service Controls: not in a lab |
-| Credentials at the proxy (§4) | your proxy, or the egress proxy of Agent Substrate | Agent Substrate: 1.0 and GA, November 2026 | the proxy of [`deploy/gke`](sandbox-lab/deploy/gke/) |
-| Warm pool (§5, §6) | GKE Agent Sandbox. Google states 300 sandboxes per second | GA, May 2026 | [`deploy/gke/optional`](sandbox-lab/deploy/gke/optional/), with the open source controller |
-| Serverless sandbox (§9) | Cloud Run sandboxes | public Preview, 2026-07-09 | not in a lab |
+| Credentials at the proxy (§4) | your proxy, or the egress proxy of Agent Substrate | Agent Substrate: 1.0 and GA, 2026-11-09 | the proxy of [`deploy/gke`](sandbox-lab/deploy/gke/) |
+| Warm pool (§5, §6) | GKE Agent Sandbox. Google states 300 sandboxes per second | GA: May 2026 by Google's monthly digest and by the gcloud flag of the add-on (2026-05-27). The GKE release notes state GA on 2026-11-12, with the open source installation (verify) | [`deploy/gke/optional`](sandbox-lab/deploy/gke/optional/), with the open source controller |
+| Serverless sandbox (§9) | Cloud Run sandboxes | public Preview, 2026-07-08 | not in a lab |
 | Managed code execution, browser and computer use (§7) | Agent Sandbox of the Gemini platform, with snapshots to pause, resume or fork a sandbox | GA. The stage of snapshots and templates: unconfirmed | not in a lab |
 | Metrics and audit (§8) | Managed Service for Prometheus, and the log lines of the pods | GA | [`deploy/gcp/terraform`](sandbox-lab/deploy/gcp/terraform/) turns it on |
 
 **Select by the owner of the pool.** Use these cases:
 
 - You must control the policy, the network and the image: GKE Sandbox, with a Job per call or a warm pool. This is the path of the lab.
-- Many agents are idle most of the time: Agent Substrate. A search extract gives these limits: GKE Standard 1.37 or later, no E2, no GPU and no Autopilot. Thus it cannot run on the node pools of the lab. On Arm, the sources disagree: the extract says x86 only, but Google's launch post names support for Axion.
-- The sandbox needs a GPU or Autopilot, or it is always active: GKE Agent Sandbox (from a search extract).
+- Many agents are idle most of the time: Agent Substrate. The documentation gives these limits: GKE Standard 1.37 or later, x86 worker nodes, no E2, no GPU or TPU and no Autopilot. Thus it cannot run on the node pools of the lab. On Arm, the sources disagree: the documentation says x86 only, but Google's launch post of 2026-09-15 names support for Axion (verify).
+- The sandbox needs a GPU or Autopilot, or it is always active: GKE Agent Sandbox (GKE documentation, 2026-12-16).
 - The agent is already a Cloud Run service: Cloud Run sandboxes, while you accept a Preview.
 - You want no pool: the Agent Sandbox of the platform. You then use its machine sizes and its egress settings.
 
-**Install the open source controller for GKE Agent Sandbox.** A search extract of the install page calls the managed add-on "legacy" and points to the open source release. The `apply.sh` of the lab already installs that release with `WITH_AGENT_SANDBOX=1`.
+**Install the open source controller for GKE Agent Sandbox.** Google's migration page (2026-12-16) calls the managed add-on the legacy add-on, not recommended, and recommends the open source controller. The `apply.sh` of the lab already installs that controller with `WITH_AGENT_SANDBOX=1`.
 
 Checked 2026-12-27 (verify).
 
@@ -815,8 +817,10 @@ Checked 2026-12-27 (verify).
 - **Google, read on 2026-12-27**:
     - the gcloud release notes (594.0.0), and the price pages of GKE and of the Gemini platform,
     - the blog posts on Cloud Run sandboxes, Agent Substrate, Agent Compute Engine and Pod snapshots,
-    - search extracts of the GKE, Cloud Run and Gemini platform documentation, not the pages. Thus those facts keep
-      `(verify)`.
+    - the GKE and Cloud Run pages of `docs.cloud.google.com` that this primer names (release notes and
+      documentation). The check did not read the other pages of that documentation,
+    - the page "Sandboxes overview" of the Gemini platform documentation (2026-12-23). For the other facts of that
+      documentation, the check had search extracts, not the pages. Thus those facts keep `(verify)`.
 - **Repo material cited, not restated**:
     - identity primer (`06-gateway/identity-security/
       agentic-identity-gcp-lab/docs/primer.md` §2, §3.5, §4.2, §5, §6.2, §9, and `agentsec_core.py`),
@@ -846,11 +850,11 @@ Dated 26 September 2026. Examine these facts again before you rely on any of the
 | Cloud Run egress open by default. To close it, you need Direct VPC egress `ALL_TRAFFIC` + firewall | `(verify)`, the docs were not available |
 | The start-up time that a snapshot/restore saves (Firecracker, `runsc checkpoint/restore`) | gVisor: 939 ms and 71 ms with the conditions in §2 (2026-11-12). Firecracker: `(verify)`, no number here. The one-restore-per-tenant rule is from the snapshot docs of Firecracker, the same at v1.19.0 |
 | E2B egress open by default (`allow_internet_access=False` to deny), Firecracker-based, ~150 ms starts | E2B repo. Isolation/latency `(unverified)` |
-| Cloud Run jobs `max_retries` default 3, gen1 gVisor / gen2 microVM | provider schema. On 2026-12-27, a search extract says that jobs use only gen2 `(verify)` |
+| Cloud Run jobs `max_retries` default 3, gen1 gVisor / gen2 microVM | provider schema. Jobs use only gen2, and only a service can select gen1: the page `run/docs/configuring/execution-environments` (2026-12-19) |
 | Node per-second price for cost-per-execution | `(verify)`. `COMPUTE.md` had no CPU-only price in September. For two prices of 2026-12-27, see §6 |
 | kind v0.33.0, node image `kindest/node:v1.34.11@sha256:44e2…`, agent-sandbox v1.0.2, Kata 4.2.0 | FACTS §14. On 2026-12-27: kind v0.33.0 is still the newest, agent-sandbox is at v1.0.15, Kata at 4.5.0 |
-| GKE Sandbox `MICROVM`: GA, minimum version, x86, no E2, no Autopilot | 2026-12-27, search extracts only. The Terraform field is from the changelog and the source of the provider |
-| Agent Sandbox on GKE: `secure-sandbox-policy` from 1.35.5, the add-on as the "legacy" route | the policy: agent-sandbox v1.0.15 (docs and `examples/policy/vap`). "Legacy": a search extract |
-| Agent Substrate: resume time, minimum GKE version, support for production | Google's blog posts of September and November 2026. The minimum version is from a search extract |
-| Pod snapshots (limits), Cloud Run sandboxes (stage, defaults, 500 ms), Agent Sandbox of the Gemini platform (isolation, egress, price) | 2026-12-27: Google's blog posts and price pages. The limits and the gVisor isolation are from search extracts |
+| GKE Sandbox `MICROVM`: GA, minimum version, x86, no E2, no Autopilot | the GKE release notes of 2026-10-07 and the GKE Sandbox pages of 2026-12-16, read on 2026-12-27. The Terraform field is from the changelog and the source of the provider |
+| Agent Sandbox on GKE: `secure-sandbox-policy` from 1.35.5, the add-on as the "legacy" route | the policy: agent-sandbox v1.0.15 (docs and `examples/policy/vap`). The migration page and the install page of GKE (2026-12-16) give no first version for it `(verify)`. "Legacy": the migration page. The GA date has two sources, see §9 `(verify)` |
+| Agent Substrate: resume time, minimum GKE version, support for production | Google's blog posts of September and November 2026. The minimum version: the GKE release notes of 2026-11-09 and the documentation (2026-12-16). The allowlist before GA: the GKE release notes of 2026-09-11. Arm: the documentation and the launch post disagree `(verify)` |
+| Pod snapshots (limits), Cloud Run sandboxes (stage, defaults, 500 ms), Agent Sandbox of the Gemini platform (isolation, egress, price) | 2026-12-27: Google's blog posts and price pages. Pod snapshots: the GKE release notes of 2026-05-06 and the Pod snapshots page of 2026-12-16. Cloud Run sandboxes: the Cloud Run release notes of 2026-07-08 and the page `run/docs/code-execution` (2026-12-18), which name no isolation technology. The gVisor isolation and the egress defaults of the platform sandbox: the page "Sandboxes overview" (2026-12-23) |
 | E2B, Modal and Daytona | not read again on 2026-12-27 |

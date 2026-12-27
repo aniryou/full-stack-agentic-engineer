@@ -191,7 +191,9 @@ make check                                              # all of the above + tes
   `CLOUD_RUN_TASK_COUNT`.
 - Model and embedder ids, sizes and licences (`Qwen/Qwen2.5-1.5B-Instruct`, `BAAI/bge-small-en-v1.5`). Prices in
   `cachebench.PRICES` (scalelab's, 5 Sep 2026), and the 4,096-token caching minimum on Gemini 3.x (scaling primer
-  §5.5, request or prefix?). The OpenTelemetry GenAI memory attributes (in the tagged v0.1.0, status *development*).
+  §5.5). `cachebench` puts the minimum on the request. Google's pages (read 2026-12-27) give it as a cache token
+  count and, for Gemini 4, as a shared prompt prefix. The OpenTelemetry GenAI memory attributes (in the tagged
+  v0.1.0, status *development*).
 
 A second check on 2026-12-27 found the newer releases in this list. The lab keeps its pins.
 

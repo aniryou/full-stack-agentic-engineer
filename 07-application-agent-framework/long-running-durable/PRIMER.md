@@ -182,7 +182,7 @@ flowchart LR
 
 By default, the retry configuration of a queue applies to all its tasks. With only that configuration, steps with different retry budgets need different queues, or retries that the engine manages.
 
-> **New on Google Cloud (GA in gcloud, 2026-11-17).** A Cloud Tasks task can carry its own retry settings, which
+> **New on Google Cloud (GA, 2026-09-30).** A Cloud Tasks task can carry its own retry settings, which
 > override the settings of the queue (`gcloud tasks create-http-task --max-attempts --min-backoff --max-backoff`).
 > Thus one queue can hold steps with different retry budgets, but the journal still counts the attempts of a step.
 > For a fan-out, `gcloud tasks batch-create` makes many tasks from one file. (verify)
@@ -293,7 +293,7 @@ flowchart LR
 | Service | Role in a long-running agent | Limits and semantics to quote |
 |---|---|---|
 | **Cloud Run services** | the trigger: HTTP handlers for steps, approvals, callbacks and Pub/Sub push | The request timeout is 5 min by default, **maximum 60 min**. Instances scale to zero. There is no guarantee that an instance finishes its work after the response. For background work, use always-on CPU or Tasks. You can set the concurrency for each instance. Minimum instances prevent cold starts. |
-| **Cloud Run jobs** | one long step that you cannot divide (a 4-hour crawl) | The task timeout is 10 min by default, **up to 168 h (7 days)** for each attempt. GPU tasks: 1 h in September 2026, up to 12 h in Preview from 2026-10-30 (verify). You can set the tasks and the parallelism. You can set the retries for each task. Scheduler or the Jobs API can start a job. |
+| **Cloud Run jobs** | one long step that you cannot divide (a 4-hour crawl) | The task timeout is 10 min by default, **up to 168 h (7 days)** for each attempt. GPU tasks: 1 h in September 2026, up to 12 h in Preview from 2026-10-30 (verify). GPU tasks have no live migration, so maintenance stops a task of several hours at least one time. Such a task needs retries and checkpoints. You can set the tasks and the parallelism. You can set the retries for each task. Scheduler or the Jobs API can start a job. A delayed execution (Preview from 2026-09-08) starts in at most 12 hours and runs for at most 12 hours, at a lower price (verify). |
 | **Cloud Tasks** | "wake run X for step N, not before T" | At-least-once. Cloud Tasks **de-duplicates named tasks**. The window is approximately 1 h–24 h, and it depends on how you created the queue. Think of the de-duplication as best-effort. `schedule_time` is up to **30 days** ahead. The retention is 31 days. 500 dispatches/s for each queue. A task is ≤ 1 MiB. Each queue has rate limits, concurrency limits and a retry back-off. HTTP targets with OIDC or OAuth tokens. The dispatch deadline for HTTP targets is up to 30 min. |
 | **Pub/Sub** | fan-out, a separation between schedulers and services, the entry point for events | At-least-once. You can set the retention up to 31 days. The ack deadline is 10–600 s. Exactly-once delivery is only for **pull** subscriptions (regional). Ordering keys. Dead-letter topics with a maximum number of delivery attempts. A push endpoint must ack within the deadline. Do the work fast, or give it to Tasks. |
 | **Cloud Scheduler** | the clock | Cron with a time zone. Retries. At-least-once. It can send a tick two times. Targets: HTTP, Pub/Sub, App Engine. |
@@ -323,16 +323,21 @@ flowchart LR
 
 The general rule has two parts. Put durability in the platform (Workflows callbacks, Cloud Tasks schedules, Firestore transactions). Keep the agent code thin. A durable loop written by hand is for the case when the *model* must decide the next node.
 
-> **New on Google Cloud (Preview, 2026-08-27).** A Cloud Run instance is one dedicated container with no autoscaling.
-> It has a stable HTTPS URL and an automatic restart, and it runs for up to 7 days. It is applicable to one long-lived
-> agent process, but the journal is still necessary, because a restart loses the memory of the process. (verify)
+> **New on Google Cloud (Preview, 2026-08-25).** A Cloud Run instance is a dedicated compute container with no
+> autoscaling. It has a stable HTTPS URL and a restart policy (Cloud Run release notes, resource model and instance
+> pages). Outside a burst budget, Cloud Run throttles its CPU to a baseline of 6.25 %.
+>
+> An instance is applicable to one long-lived agent process, but the journal is still necessary. With the restart
+> policy `always` or `on-failure` (the default), Cloud Run restarts an instance after approximately 7 days (restart
+> policy page). A restart loses the memory of the process, and an instance has no persistent disk. (verify)
 
 If the agent is on Agent Runtime, one long step does not need a separate Cloud Run job.
 
 > **New on Google Cloud (stage not confirmed, checked 2026-12-27).** An Agent Runtime query job
 > (`client.runtimes.run_query_job`) runs one query for up to 7 days with no open connection. It writes the output to
 > Cloud Storage, and it operates only on runtimes from 2026-04-22 or later. It makes one step longer, but it does not
-> replace the journal. (verify)
+> replace the journal. The pages give no stage: they have no Preview label, and the release note of 2026-04-22 names
+> none. (verify)
 
 ### On Google Cloud
 
@@ -340,16 +345,16 @@ The table at the start of §5 gives the services and their limits. The table in 
 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
-| The queue of steps (§3.2, P1) | Cloud Tasks, with one named task for each step | GA. Retry settings on each task: GA in gcloud from 2026-11-17 | [`cloud_tasks_queue.py`](lra-gcp/src/lra/adapters/gcp/cloud_tasks_queue.py) |
+| The queue of steps (§3.2, P1) | Cloud Tasks, with one named task for each step | GA. Retry settings on each task: GA from 2026-09-30 (Cloud Tasks release notes) | [`cloud_tasks_queue.py`](lra-gcp/src/lra/adapters/gcp/cloud_tasks_queue.py) |
 | The lease and the reaper (§3.3) | A Firestore transaction takes the lease. Cloud Scheduler calls the reaper. | GA | [`firestore_store.py`](lra-gcp/src/lra/adapters/gcp/firestore_store.py) and the [Terraform](lra-gcp/infra/terraform/main.tf) |
-| The checkpoint store (§3.1) | Firestore. A change stream lets a consumer read each change, thus it is a candidate for an outbox. | GA. The `gcloud firestore change-streams` commands: GA from 2026-10-13 | The store is in [`lra-gcp`](lra-gcp/README.md). Change streams are not in a lab. |
+| The checkpoint store (§3.1) | Firestore. A change stream lets a consumer read each change, thus it is a candidate for an outbox. | GA. Change streams: a Preview from 2026-04-20, and only for Firestore with MongoDB compatibility. The `gcloud firestore change-streams` commands are in the GA track of gcloud from 2026-10-13 (verify) | The store is in [`lra-gcp`](lra-gcp/README.md), in Native mode. Change streams are not in a lab. |
 | Approval, suspend and resume (P3, P8) | An endpoint behind IAP, `await_callback` in Cloud Workflows, or `RequestInput` in ADK. ADK also has `@node(require_confirmation=True)`. | Workflows: GA. `require_confirmation` on a node: from ADK 2.12 (2026-10-13) | [`research_approval.yaml`](lra-gcp/workflows/research_approval.yaml), [notebook 04](lra-gcp/notebooks/04_adk_workflow.ipynb) |
 | The long wait (§1.1) | Cloud Tasks `schedule_time` (up to 30 days), or a Workflows callback (up to 1 year) | GA | [`cloud_tasks_queue.py`](lra-gcp/src/lra/adapters/gcp/cloud_tasks_queue.py), [`research_approval.yaml`](lra-gcp/workflows/research_approval.yaml) |
-| One long step (P7) | A Cloud Run job, or an Agent Runtime query job | Job: GA. GPU tasks above 1 h: Preview from 2026-10-30. Query job: not confirmed | not in a lab |
-| An idle agent *process* (§1.1) | Agent Substrate on GKE writes an idle agent to a snapshot and resumes it. | GA from November 2026, but Google's posts do not agree on the support for production | not in a lab |
-| The managed runtime for the agent (§6 D) | Agent Runtime, with Sessions and Memory Bank | Agent Runtime: available to all customers, from a Google post of 2026-07-29. Sessions and Memory Bank: GA | [`adk_agent_engine/`](lra-gcp/examples/adk_agent_engine/README.md) |
+| One long step (P7) | A Cloud Run job, or an Agent Runtime query job | Job: GA. GPU tasks above 1 h: Preview from 2026-10-30. Query job: stage not confirmed (no page gives one) | not in a lab |
+| An idle agent *process* (§1.1) | Agent Substrate on GKE writes an idle agent to a snapshot and resumes it. | GA from 2026-11-09 (GKE release notes). Before GA, support for production was on an allowlist | not in a lab |
+| The managed runtime for the agent (§6 D) | Agent Runtime, with Sessions and Memory Bank | Agent Runtime: GA (as Vertex AI Agent Engine from 2025-03-04, renamed Agent Runtime on 2026-04-22). Sessions and Memory Bank: GA | [`adk_agent_engine/`](lra-gcp/examples/adk_agent_engine/README.md) |
 
-Select by the owner of the next step. If the model selects it, use Cloud Tasks and Firestore, or an ADK `Workflow`. If the graph is static, use Cloud Workflows. If the team wants no container, use Agent Runtime. For a consumer that pulls work all the time, use a Cloud Run worker pool (GA in gcloud from 2026-04-14).
+Select by the owner of the next step. If the model selects it, use Cloud Tasks and Firestore, or an ADK `Workflow`. If the graph is static, use Cloud Workflows. If the team wants no container, use Agent Runtime. For a consumer that pulls work all the time, use a Cloud Run worker pool (GA from 2026-04-14, Cloud Run release notes).
 
 A snapshot of a process decreases the cost of a wait, but it does not make a side effect idempotent. Thus the five invariants of §3 apply to each row. Google also announced Agent Compute Engine on 2026-10-22: one microVM for each agent, with pause and resume from snapshots. It has no Preview yet, thus do not put it in a design.
 
@@ -420,7 +425,7 @@ Scenario: 10,000 active runs/day. Each run has ≈ 12 LLM steps, 6 tool calls an
 
 No user waits for the answer of a nightly run. Thus such a run can accept a longer latency for a lower price.
 
-> **New on Google Cloud (GA, checked 2026-12-27).** The Deferred service tier runs the model turns of a background
+> **New on Google Cloud (GA, 2026-11-16).** The Deferred service tier runs the model turns of a background
 > agent on spare capacity at half the price. In ADK 2.10 and later, set `RunConfig(service_tier=ServiceTier.DEFERRED)`
 > on a Gemini model with `use_interactions_api=True`. Each turn waits in a queue while the process stays alive, thus
 > use a job or a worker, not a request handler. (verify)
@@ -678,14 +683,15 @@ The notebooks of the labs end with these questions. Each sketch is one possible 
 
 ## Verify before relying on it
 
-A second check on 2026-12-27 compared the items below with ADK 2.17.1, gcloud 594.0.0 and the Google Cloud pages. It found the same limits for services, jobs without GPUs, Cloud Tasks and Workflows, and the same retention and ack deadline for Pub/Sub. The `docs.cloud.google.com` pages were available only as search extracts, thus read the page before you quote a limit.
+A second check on 2026-12-27 compared the items below with ADK 2.17.1, gcloud 594.0.0 and the Google Cloud pages. It found the same limits for services, jobs without GPUs, Cloud Tasks and Workflows, and the same retention and ack deadline for Pub/Sub. The check read the `docs.cloud.google.com` pages for Cloud Run jobs, Agent Runtime, Agent Substrate, Gemini Helium and the Deferred tier. It did not read the other pages of that documentation, thus read the page before you quote a limit.
 
-* The maximum task timeout of Cloud Run jobs (7 days as of Sep 2026, 24 h before that). GPU tasks: 12 h in Preview from 2026-10-30, from a search extract. Also the request timeout of services (60 min).
+* The maximum task timeout of Cloud Run jobs (7 days as of Sep 2026, 24 h before that). GPU tasks: 12 h in Preview from 2026-10-30 (Cloud Run release notes). Also the request timeout of services (60 min).
 * The text about the de-dup window of Cloud Tasks on the quotas page, and the maximum schedule time (30 days).
 * The default of Workflows `await_callback` (12 h), the maximum duration of an execution (1 year), and the quota for concurrent executions.
-* The current Gemini model ids on Vertex (3.x line: 3.8 Flash, 3.1 Pro, 3.5 Flash-Lite as of Sep 2026) and the pricing. On 2026-12-27, the Gemini 4 family is current: Argon and Carbon (\$4.00 / \$20.00 per million input / output tokens), Neon (\$3.00 / \$15.00) and Hydrogen (\$1.50 / \$7.50). 3.8 Flash costs \$0.75 / \$3.75 through 2026-12-31, then \$1.50 / \$7.50.
+* The current Gemini model ids on Vertex (3.x line: 3.8 Flash, 3.1 Pro, 3.5 Flash-Lite as of Sep 2026) and the pricing. On 2026-12-27, the Gemini 4 family is current: Argon and Carbon (\$4.00 / \$20.00 per million input / output tokens), Neon (\$3.00 / \$15.00) and Hydrogen (\$1.50 / \$7.50). Gemini Helium (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in select regions (platform release notes). It is the fifth of the latest models. 3.8 Flash costs \$0.75 / \$3.75 through 2026-12-31, then \$1.50 / \$7.50.
 * The product names: the Gemini platform (before: Gemini Enterprise Agent Platform, Vertex AI) and Agent Runtime (before: Agent Engine). The API resource is still `ReasoningEngine`.
 * The ADK 2.x version (2.17.1 on 2026-12-17). `ResumabilityConfig` and `EventsCompactionConfig` are stable from 2.14. A trigger route needs an OIDC audience or a verifier from 2.12.
 * The scope of exactly-once delivery in Pub/Sub (pull only), the maximum retention (31 days) and the ack deadline (600 s). The check on 2026-12-27 did not find a page that confirms the first item.
-* New on 2026-12-27: the stage of Cloud Run instances (Preview), of Agent Runtime and its query jobs (not confirmed) and of Agent Substrate.
-* New on 2026-12-27: the models that support the Deferred tier. In the Gemini 4 generation, they are Argon, Carbon and Helium on global endpoints, but not Hydrogen. The Gemini 3.x models, and thus the default of the lab, also support it.
+* New on 2026-12-27: the stage of Cloud Run instances (Preview from 2026-08-25), of Agent Runtime (GA) and of Agent Substrate (GA from 2026-11-09). With the restart policy `always` or `on-failure`, an instance restarts after approximately 7 days and then continues (restart policy page). The overview page gives a restart for infrastructure updates every 1 to 2 weeks. A job task runs for 7 days at most (resource model). The Agent Runtime query jobs: stage not confirmed, because the pages have no Preview label and the release note of 2026-04-22 names no stage.
+* New on 2026-12-27: the models that support the Deferred tier, which is only on the global endpoint. The Gemini 3.x models, and thus the default of the lab, support it.
+* Google's pages disagree on the Gemini 4 models and the Deferred tier. The Deferred-tier page and the model pages (updated 2026-12-25) list Helium, Neon, Hydrogen, Carbon and Argon. The price page says that Hydrogen does not support the tier, and names Carbon, Argon and Helium. The GA note of 2026-11-16 named Carbon, Argon and the Gemini 3 models. Try `service_tier="deferred"` on your model before you plan with it. (verify)

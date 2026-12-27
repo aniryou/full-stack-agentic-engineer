@@ -104,10 +104,12 @@ December 2026, verify). The author wrote the adapter against the `google-genai` 
 changed to 2.x in May 2026, and 3.12.0 of 2026-12-18 is current (verify). Thus, *make sure that the
 adapter works before you trust it*.
 
-> **New on Google Cloud (available, October to November 2026).** Gemini 4 is the current model family: Argon, Carbon, Hydrogen
+> **New on Google Cloud (GA, 2026-10-13 to 2026-11-18).** Gemini 4 is the current model family: Argon, Carbon, Hydrogen
 > and Neon. Per million input / output tokens, Hydrogen costs \$1.50 / \$7.50, Neon \$3.00 / \$15.00, and Argon and
 > Carbon \$4.00 / \$20.00 on 2026-12-27. A thinking level, for example low or high, controls how much the model
 > thinks. (verify)
+>
+> Gemini Helium is GA from 2026-12-18 for verified enterprise customers in select regions (platform release notes).
 
 The details are in [`docs/GEMINI_ADAPTER.md`](docs/GEMINI_ADAPTER.md). The mapping to Google's Agent
 Development Kit (2.x on PyPI from May 2026, verify) is in [`docs/LAB_TO_ADK.md`](docs/LAB_TO_ADK.md).
@@ -122,25 +124,25 @@ Run or on GKE. This lab does not deploy an agent. The table maps its concepts to
 |---|---|---|---|
 | Agent loop (01) | `LlmAgent` and `Runner` of ADK, with a Gemini model | ADK 2: GA, 2026-05-19 | Notebook 01, and [LAB_TO_ADK](docs/LAB_TO_ADK.md) for the names |
 | Workflows (02) | `Workflow` graphs of ADK | GA, with ADK 2 | Notebook 02 has the three deprecated patterns |
-| Remote agents (02) | A2A through ADK, on Agent Runtime, Cloud Run or GKE | Stable in ADK, 2026-11-04. Stage on the platform: not confirmed. | [Identity primer](../../../06-gateway/identity-security/agentic-identity-gcp-lab/docs/primer.md) §7. Not in this lab |
+| Remote agents (02) | A2A through ADK, on Agent Runtime, Cloud Run or GKE | Stable in ADK, 2026-11-04. On Agent Runtime: Preview (the A2A pages, 2026-12-23). | [Identity primer](../../../06-gateway/identity-security/agentic-identity-gcp-lab/docs/primer.md) §7. Not in this lab |
 | Sessions and resume (03) | Sessions of Agent Runtime, through `VertexAiSessionService`, and `ResumabilityConfig` | Resume: stable in ADK, 2026-11-04. Sessions: GA. | Notebook 03, and the [durable primer](../../long-running-durable/PRIMER.md) §6 |
 | Long-term memory (04) | Memory Bank of Agent Runtime | GA | `memory_provider` in notebook 04, and [agent memory](../../agent-memory/PRIMER.md) |
 | Tools and MCP (05) | `McpToolset` of ADK, and the remote MCP servers that Google manages | GA, April 2026: Cloud Run, AlloyDB, Bigtable, Cloud SQL, Firestore and Spanner. Preview: Memorystore and others. | Notebook 05 has its own server |
-| Policy gateway and identity (05, 06) | Agent Gateway, Agent Registry, Agent Identity, Model Armor | Skills in Agent Registry: GA, December 2026. Agent Gateway on GKE: Preview. | Notebooks 05 and 06, and the [identity lab](../../../06-gateway/identity-security/agentic-identity-gcp-lab/README.md) |
+| Policy gateway and identity (05, 06) | Agent Gateway, Agent Registry, Agent Identity, Model Armor | Skills in Agent Registry: GA, 2026-11-06 (Agent Registry release notes, standalone skills). Agent Gateway on GKE: Preview. | Notebooks 05 and 06, and the [identity lab](../../../06-gateway/identity-security/agentic-identity-gcp-lab/README.md) |
 | Evaluation (08) | `adk eval`, with `--num_runs`, pass@k and pass^k | `--num_runs`: ADK 2.14.0, 2026-11-04. pass@k and pass^k: ADK 2.15.0, 2026-11-19. | Notebook 08 |
 | Tracing (09) | OpenTelemetry spans of ADK, in Cloud Trace | New default span layout: ADK 2.13.0, 2026-10-22 | Notebook 09 |
 | Cost (12) | Standard, Priority (1.8 times the standard price), Batch and Deferred (half the price) | Deferred is GA | Notebook 12, with prices of September 2026 |
-| Deployment (07) | Agent Runtime, Cloud Run, GKE | Agent Runtime: available to all customers, from a Google post of 2026-07-29 | [lra-gcp](../../long-running-durable/lra-gcp/README.md) deploys to Cloud Run |
+| Deployment (07) | Agent Runtime, Cloud Run, GKE | Agent Runtime: GA, as Vertex AI Agent Engine from 2025-03-04, renamed Agent Runtime on 2026-04-22 | [lra-gcp](../../long-running-durable/lra-gcp/README.md) deploys to Cloud Run |
 
 The main decision is where the agent runs. Agent Runtime is the managed host. It costs \$0.085 for each
 vCPU-hour and \$0.009 for each GiB-hour, and the idle time between turns is free (verify). On Cloud Run
 and on GKE, you operate your own container, and you give its service account each role.
 
 If the agent keeps its state in Sessions or in Memory Bank, give `roles/aiplatform.sessionUser` and
-`roles/aiplatform.memoryUser` to its service account. From search extracts, `roles/aiplatform.user` does
-not include these permissions from 2026-12-07 (verify).
+`roles/aiplatform.memoryUser` to its service account. `roles/aiplatform.user` does not include these
+permissions from 2026-12-07 (platform release notes).
 
-> **New on Google Cloud (checked 2026-12-27).** The Python SDK has a new namespace, `agentplatform`. Use
+> **New on Google Cloud (SDK, checked 2026-12-27).** The Python SDK has a new namespace, `agentplatform`. Use
 > `agentplatform.Client(...).runtimes.create(...)` in place of `vertexai` and `agent_engines`. The old forms
 > still work in `google-cloud-aiplatform` 2.13.0, with a deprecation warning. (verify)
 

@@ -132,7 +132,9 @@ throughput. Last, apply utilisation headroom (~60–70%) and add **N+1** spares.
 
 > **New on Google Cloud (GA, November 2026).** The Deferred tier runs agent work that can wait at half the Standard
 > price of a Gemini model. It does not use your real-time capacity or rate limits, so you can remove this work from the
-> peak before you size. On Gemini 4, the price page gives it for Carbon and Argon, but not for Hydrogen. (verify)
+> peak before you size. On Gemini 4, the price page gives it for Carbon and Argon, but not for Hydrogen. The
+> Deferred-tier page and the model pages (2026-12-25) also list Hydrogen, Neon and Helium, so try
+> `service_tier="deferred"` on your model. (verify)
 
 ```mermaid
 flowchart LR
@@ -266,8 +268,10 @@ the bytes that a step reads. `moecore` reproduces the 17.6 ms floor of this sect
   GPU availability**. The question then becomes: "which model gives the quality you need
   on the hardware you can actually get there?"
 
-> **New on Google Cloud (GA, 2026-10-13).** `gcloud compute advice capacity` tells you how easily you can get a VM
-> shape before you create it. Thus you can compare shapes before you put one of them in the plan. (verify)
+> **New on Google Cloud (Preview, 2026-06-15).** `gcloud compute advice capacity` estimates how easily you can get Spot
+> or flex-start VMs of a machine type before you create them. Thus you can compare shapes before you put one of them in
+> the plan. The command is in gcloud's GA track from 2026-10-13, but the guide "View resource availability" (2026-12-18)
+> marks the feature as a Preview. It gives no advice for on-demand capacity, and it reserves nothing. (verify)
 
 ## On Google Cloud
 
@@ -284,7 +288,7 @@ second, and Google operates the GPUs or TPUs.
 | Peak against work that can wait (step 5) | service tiers: Priority at 1.8× the Standard price, Batch and Deferred at 0.5× | available. Deferred: GA, November 2026 | Priority in the same scaling primer |
 | Prefix caching (step 4) | cached input at 5% of the input price on Gemini 4, and at 10% on Gemini 3.x | available | the same scaling primer, for Gemini 3.x |
 | GPU-hour price (the cost check) | on demand, Spot, DWS flex-start, calendar mode | GA | [roofline primer](../../01-hardware-gpu-fabric/roofline-and-fabric/PRIMER.md) |
-| Capacity that you can get (the last decision above) | reservations, calendar mode for 8-GPU shapes, capacity advice | GA | [gpu-scheduling primer](../../03-kubernetes-gpu/gpu-scheduling/PRIMER.md) |
+| Capacity that you can get (the last decision above) | reservations, capacity advice, and calendar mode for some machine series (the A4 and A3 families, H4D) and TPUs | GA. Capacity advice: Preview (command GA in gcloud) | [gpu-scheduling primer](../../03-kubernetes-gpu/gpu-scheduling/PRIMER.md) |
 
 **The same arithmetic in GSUs.** A GSU is a rate of tokens per second for one model. Output and audio tokens count as
 more than one token each. The example on Google's price page uses the older `gemini-2.0-flash`:
@@ -294,8 +298,9 @@ more than one token each. The example on Google's price page uses the older `gem
 - One GSU gives 3,360 tokens/s for this model. 57,000 ÷ 3,360 = 16.96, thus **17 GSUs**.
 
 On the global endpoint, one GSU costs \$7.14 per hour for a term of 1 week and \$3.70 for 1 month. It costs \$3.29 for
-3 months and \$2.74 for 1 year. The rate per GSU and the weight of an output token are different for each model. This check did not
-read the page that gives them for Gemini 4.
+3 months and \$2.74 for 1 year. The rate per GSU and the weight of an output token are different for each model. For
+Gemini 4, one GSU gives 685 tokens/s on Hydrogen and 260 on Carbon and Argon. An output token counts as 5 on these
+three models (the Provisioned Throughput page, 2026-12-25).
 
 **The cost check, with the prices of 2026-12-27.** An H100 in `a3-highgpu-8g` in us-central1 costs \$11.06 per hour on
 demand, \$6.59 on Spot and \$4.79 with DWS flex-start. Calendar mode costs \$5.20 per GPU-hour, and you pay for the full

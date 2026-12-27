@@ -72,10 +72,10 @@ You can also open any notebook in Colab through its link in the "Run in Colab" s
   has KV transfer over the same fabrics.
 
 **On Google Cloud.** The [primer](cuda-and-nccl/PRIMER.md#on-google-cloud) maps this layer to Google Cloud products,
-and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#02--cuda-nccl-and-runtime) has the table. Managed DRANET (GA, April 2026,
+and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#02--cuda-nccl-and-runtime) has the table. Managed DRANET (GA, 2026-04-08,
 verify) changes how a multi-node job gets its NICs. A Pod on GKE claims them, and NCCL sees only the NICs of that
-claim. GPU Health Recovery (Preview, 2026-12, verify) changes the triage of a fault on A4X and A4X Max. It finds the
-GPU or the node at fault and recommends one step, but a person does that step.
+claim. GPU Health Recovery (Preview in Google's Cluster Toolkit on GitHub, 2026-12, verify) changes the triage of a
+fault on A4X and A4X Max. It finds the GPU or the node at fault and recommends one step, but a person does that step.
 
 ## Going further / caveats
 

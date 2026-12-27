@@ -60,11 +60,12 @@ Notes:
   default version on the Rapid channel only. The metric must exist when no pod does. Thus it needs the `flowControl` gate and
   `llm_d_epp_flow_control_queue_size`. `llm_d_epp_inflight_requests` has no series at zero replicas. Use it only between
   1 and N replicas.
-- `AutoscalingMetric` (`autoscaling.gke.io/v1beta1`, Preview, 2026-09-23) gives a PromQL metric to the HPA. It can
-  replace the adapter of step 6. A search extract gives GKE
-  1.36.2-gke.2771000 as its first version. The lab keeps the adapter.
-- The getting-started samples of Google still use the retired `inference.networking.x-k8s.io/v1alpha2` objects. Router
-  1.x does not read that pool group. Use the objects in this directory.
+- `AutoscalingMetric` (`autoscaling.gke.io/v1beta1`, Preview, announced 2026-09-23) gives a PromQL metric to the HPA.
+  It can replace the adapter of step 6. It needs GKE 1.36.2-gke.2771000 or later. The lab keeps the adapter.
+- The getting-started samples of Google on GitHub still use the retired `inference.networking.x-k8s.io/v1alpha2`
+  objects. Router 1.x does not read that pool group. On the deploy page of Google's documentation, the `InferencePool`
+  sample is `inference.networking.k8s.io/v1`, and only the `InferenceObjective` has the alpha group. Use the objects in
+  this directory.
 - The chart of v1.1.0 also sets a backend timeout of 300 s in the `GCPBackendPolicy`. `provider.name=gke` no longer
   selects Managed Prometheus, so `epp-values.yaml` sets `monitoring.provider.name: gmp`.
 - The L4 Spot node cost \$0.42/h in us-central1. Notebook 05 keeps the price of September 2026, \$0.28/h.

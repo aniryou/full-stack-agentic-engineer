@@ -1040,7 +1040,7 @@ checkpoint, the recipe and vLLM are the same as on other GPUs.
 | FP8 tensor cores (§2, §5) | G2 and Cloud Run (L4), A3 (H100, H200) | GA | [`deploy/gcp`](quant-lab/deploy/gcp/) on an L4 |
 | FP4 tensor cores (§2, §5) | G4 and Cloud Run (RTX PRO 6000), A4 (B200), A4X (GB200) | GA | not in a deploy. Lab notebook [05](quant-lab/notebooks/05_fp4_and_the_blackwell_path.ipynb) has the commands. |
 | LUT-B and FP4 on Rubin (§2) | A5X (Vera Rubin) | GA 2026-11-06, by reservation | not in a lab |
-| FP8 and FP4 on a TPU (§2) | Ironwood (TPU7x) has FP8 math, but no FP4 math. TPU 8t and 8i add FP4. | Ironwood: available. TPU 8: announced 2026-04-22, "coming soon". | not in a lab |
+| FP8 and FP4 on a TPU (§2) | Ironwood (TPU7x) has FP8 math, but no FP4 math. TPU 8t and 8i add FP4. | Ironwood: GA, 2026-03-31. TPU 8: announced 2026-04-22, "coming soon". | not in a lab |
 | Weight-only INT4 kernels (§4) | Marlin on G2, Machete on A3 | GA | `deploy/gcp` with `SCHEME=w4a16` |
 | FP8 KV cache (§6) | FlashInfer on G2, FlashAttention on A3 (FA3 at v0.30.0, FA4 at v0.36.0) | GA | `deploy/gcp` with `KV_CACHE_DTYPE=fp8` |
 | QAT (§7) | Gemma 4 QAT checkpoints from Google | available, checked 2026-12-27 | not in a lab |
@@ -1197,6 +1197,8 @@ Google Cloud, read on 2026-12-27:
 
 - The [accelerator-optimized](https://cloud.google.com/products/compute/pricing/accelerator-optimized),
   [Spot](https://cloud.google.com/spot-vms/pricing) and [Cloud Run](https://cloud.google.com/run/pricing) price pages.
+- On `docs.cloud.google.com`: the T4 end-of-support page (`compute/docs/eol/t4-eos`), the Cloud Run release notes and
+  the Cloud Run page on GPUs.
 - The [A5X announcement](https://cloud.google.com/blog/topics/ai-infrastructure/google-cloud-infrastructure-at-nvidia-gtc-berlin-2026)
   and the [TPU 8 technical article](https://cloud.google.com/blog/products/compute/tpu-8t-and-tpu-8i-technical-deep-dive).
 - GoogleCloudPlatform/kubernetes-engine-samples `ai-ml/llm-quantize/llm-compressor-gptq/`, and
@@ -1270,6 +1272,7 @@ The lab keeps its pins. The check did not include the ModelOpt note and the Hub 
 - Prices: L4 ~$0.70/hr and H100 ~$11/GPU-hr on demand in us-central1, and RTX 4090 ~$0.3–0.4/hr on Vast/RunPod.
 - Prices on 2026-12-27: the table in "On Google Cloud", and the RTX 4090 at ~\$0.35–0.9/hr. The RTX 4090 price comes
   from search results only.
-- Google Cloud: the stages in the map of "On Google Cloud". The end of T4 support, the Cloud Run GPU jobs and the
-  Gemma 4 dates come from search results only.
+- Google Cloud: the stages in the map of "On Google Cloud". The end of T4 support is on Google's page
+  `compute/docs/eol/t4-eos` (2026-12-17). The Cloud Run GPU jobs of up to 12 hours are in the Cloud Run release notes
+  of 2026-10-30. The Gemma 4 dates come from search results only.
 - llama.cpp k-quant sizes (Q4_K_M 4.89 bpw on Llama-3.1-8B), and the Hub ids of pre-quantized checkpoints.

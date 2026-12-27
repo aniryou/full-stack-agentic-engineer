@@ -8,7 +8,8 @@
 #
 # ## The one-minute version
 #
-# On GKE, the router of notebooks 01–04 becomes managed infrastructure:
+# On GKE, the router of notebooks 01–04 has two parts. Google manages the Gateway and its load balancer.
+# You install and operate the endpoint picker (EPP):
 #
 # ```
 # client ─HTTP─▶ Gateway (gke-l7-regional-external-managed: a regional external Application LB,

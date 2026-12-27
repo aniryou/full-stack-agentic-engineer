@@ -276,10 +276,12 @@ SeqKD needs no logits, so it works through any API. It is the recipe behind the 
 off-policy stage of the strong-to-weak distillation of Qwen3. The recipe and its numbers are in the
 [RL primer §1 and §5](../rl-and-thinking-models/PRIMER.md#5-thinking-models).
 
-> **New on Google Cloud (stage not confirmed, checked 2026-12-27).** On the Gemini platform (the former Vertex AI), a
-> managed service generates a teacher's answers to your prompts and tunes a student on them. The types of the SDK have
-> no field for logits or for scores of the student's samples, so read it as SeqKD. This check did not read Google's
-> documentation, so the permitted models are not confirmed. (verify)
+> **New on Google Cloud (Early Access for a Gemini teacher, 2026-05-08).** On the Gemini platform (the former Vertex
+> AI), a managed service generates a teacher's answers to your prompts and tunes a student on them. The types of the
+> SDK have no field for logits or for scores of the student's samples, so read it as SeqKD. For open models, Google's
+> documentation (2026-12-23) permits one teacher, GLM 5.2 MaaS. It permits eight students: Qwen 3 4B, 8B, 14B and 32B,
+> and Gemma 3 1B, 4B, 12B and 27B IT. For a Gemini teacher, the Gemini Distillation Service is in Early Access on an
+> allowlist, and its models are not confirmed (verify).
 
 **The pipeline and its bookkeeping** (`seqkd.pipeline()`) has four stages:
 
@@ -355,8 +357,9 @@ tokens. The output price includes the reasoning tokens, so you pay for the full 
 
 > **New on Google Cloud (GA, November 2026).** The Deferred tier runs work that can wait, also multi-turn agent loops,
 > at half of the standard price. On Gemini 4, the price page gives it for Argon and Carbon on the global endpoint, but
-> not for Hydrogen. At \$10 per million output tokens on Argon, a teacher writes the 2 × 10⁸ tokens of the example for
-> \$2,000. (verify)
+> not for Hydrogen. The Deferred-tier page and the model pages (2026-12-25) also list Hydrogen, Neon and Helium, so try
+> `service_tier="deferred"` on your model. At \$10 per million output tokens on Argon, a teacher writes the 2 × 10⁸
+> tokens of the example for \$2,000. (verify)
 
 SFT of the 1.5B student for one epoch is
 6·N·D = 1.85 × 10¹⁸ FLOPs ([transformer primer §6.2](../transformers/docs/transformer-primer.md#62-what-scale-means)).
@@ -943,7 +946,7 @@ service. At low volume, distil for latency or for control, not for cost.
 > **New on Google Cloud (available, blog of 2026-12-10).** A tuned Gemini 3.8 Flash costs the same per token as the base model, on
 > the global, US and EU endpoints. The one-off bill is then the teacher data and the tuning job, at \$10 per million
 > training tokens. You have no idle GPU at low volume, and the model can use the Provisioned Throughput quota of the base
-> model. (verify)
+> model.
 
 **The same example at other prices (2026-12-27, verify).** On demand, an H100 on Google Cloud is still ~\$11 per hour.
 But Spot is not at the ~\$3.7 of September 2026: it was \$6.59 in us-central1, and DWS flex-start was \$4.79. With the
@@ -1019,13 +1022,13 @@ is an open-weight model that you run.
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
 | Teacher data and its bill (§3) | a Gemini model on the Gemini platform: Batch, Flex (Gemini 3.x) or Deferred, each at half price | available. Deferred: GA, November 2026 | not in a lab. Notebook [`02`](distill-lab/notebooks/02_teacher_data_and_a_real_student.ipynb) calculates the bill of a Gemini teacher. |
-| SeqKD as one managed job (§3) | distillation in the tuning API (`DistillationSpec`) | in the SDK from 2026-01-30. A search extract gives early access for a Gemini teacher. | not in a lab |
-| SFT of the student on your rows (§3) | managed supervised tuning of Gemini and of open models such as Qwen 3 4B (\$1.35 per million training tokens) | on the price page. 3.8 Flash: GA, 2026-11-20 (search extract) | not in a lab. The lab uses TRL. |
+| SeqKD as one managed job (§3) | distillation in the tuning API (`DistillationSpec`) | in the SDK from 2026-01-30. Open models: in the documentation (2026-12-23), with no stage label. A Gemini teacher: Early Access from 2026-05-08, on an allowlist. | not in a lab |
+| SFT of the student on your rows (§3) | managed supervised tuning of Gemini and of open models such as Qwen 3 4B (\$1.35 per million training tokens) | on the price page. 3.8 Flash: GA, 2026-11-20 (release notes) | not in a lab. The lab uses TRL. |
 | Logit KD (§2) | no managed form found. Run your own GPU job with an open-weight teacher in-process, on a Compute Engine GPU VM or on GKE. | GA | [`any-gpu/`](distill-lab/deploy/any-gpu/), `METHOD=kd` |
 | On-policy distillation (§4) | TRL in the same GPU job, or the recipe of Tunix on GKE TPUs | open source | `any-gpu/`, `METHOD=gkd`. Tunix is not in a lab. |
 | Reasoning traces (§5) | an open thinking model in vLLM on Cloud Run GPUs or GKE | GA | [`distill-lab/deploy/gcp/`](distill-lab/deploy/gcp/) |
 | A distilled draft (§7) | vLLM with `--speculative-config` on a `g2-standard-4` VM (one L4) or on GKE. Google also has a sample notebook with an EAGLE-3 draft for Llama 4 Scout. | GA. The notebook is a sample. | [`serve_with_draft.sh`](distill-lab/deploy/any-gpu/serve_with_draft.sh) |
-| A long offline run: teacher data or an evaluation (§3, §8) | a GKE Job, or a Cloud Run job with a GPU for up to 12 hours | GKE: GA. The 12 hours: Preview, 2026-10-30 (search extract) | not in a lab |
+| A long offline run: teacher data or an evaluation (§3, §8) | a GKE Job, or a Cloud Run job with a GPU for up to 12 hours. Cloud Run does not live migrate a GPU task, so maintenance stops a task of several hours at least once. Use retries and checkpoints. | GKE: GA. The 12 hours: Preview, 2026-10-30 (Cloud Run release notes) | not in a lab |
 | The serving cost of the student (§9) | GPU-hours for your own student, or the token price of a tuned Gemini model | available | notebook [`05`](distill-lab/notebooks/05_is_the_student_worth_it.ipynb), for your own student |
 
 **Which one to select.** If the volume is low or not constant, tune a Gemini model and pay per token. If you need
@@ -1173,7 +1176,10 @@ v0.36.0 on 2026-12-27):
   (DistilBERT, Gemma 2, Gemma 3).
 - Google Cloud (read 2026-12-27): the price page
   `cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing`, the Gemini post of 2026-12-10 on the Google
-  Cloud blog, `google-genai` 3.12.0 (`types.py`), and `github.com/google/tunix` (`tunix/examples/rl/opd/`).
+  Cloud blog, `google-genai` 3.12.0 (`types.py`), and `github.com/google/tunix` (`tunix/examples/rl/opd/`). On
+  `docs.cloud.google.com`: the release notes of the platform and of Cloud Run, the pages `open-model-tuning`,
+  `supervised-tuning`, `deferred-tier` and `task-timeout`, and the Gemini model pages. This check read no other page of
+  the documentation.
 - In this repo:
     - the [transformer primer](../transformers/docs/transformer-primer.md),
     - the [capacity primer](../gpu-capacity-planning/PRIMER.md) and [`capacity.py`](../gpu-capacity-planning/capacity.py),
@@ -1265,8 +1271,9 @@ vLLM removed three methods and one option, and the \$3.75 price ends on 2026-12-
   AdamW with an fp32 master, 2.49 GB of fp32 logits per 4,096 tokens) are predictions.
   [`COMPUTE.md`](../../COMPUTE.md) and the lab keep them current.
 - **Google Cloud (2026-12-27):**
-    - managed distillation: the permitted teachers and students, the stage and the regions,
-    - the Deferred tier: its models and its price,
+    - the Gemini teacher and student of the Gemini Distillation Service. Its English page gave 404 on 2026-12-27. A
+      German copy of 2026-09-16 names `gemini-3.1-pro` and `gemini-2.5-flash` in us-central1,
+    - the Deferred tier: its Gemini 4 models, where Google's pages disagree, and its price,
     - the serving price of a tuned model. The price page gives 1.5 times the base price in non-global regions for Gemini
       3.1 Flash-Lite, 3.5 Flash and 3.5 Flash-Lite,
     - the Tunix recipe, Cloud Run jobs with a GPU for up to 12 hours, and all prices.

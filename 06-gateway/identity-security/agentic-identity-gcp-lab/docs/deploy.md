@@ -214,14 +214,14 @@ Examine `terraform output agent_gateway_mtls_endpoint`. Remember the limits of t
 - Registered destinations only (≤ 5,000).
 - Publicly trusted certificates by default. An agent connectivity template with a trust config lets the gateway accept a
   private CA (verify). This lab does not create one.
-- No VPC-SC for a gateway that has no such template. An unconfirmed extract of the documentation says that VPC-SC covers a gateway
-  with a template and VPC egress, if you created it after 2026-09-08 (verify).
+- No VPC-SC for a gateway that has no such template. VPC-SC supports only a gateway that you created after 2026-09-08
+  and that uses such a template in `ALL_TRAFFIC` egress mode (platform release notes, 2026-09-09).
 
 ### 6b. VPC Service Controls
 
 ```bash
 terraform apply -var enable_vpc_sc=true -var access_policy_id=<org access policy id>
-# MCP-attribute rule (read-only tools only), dry-run first:
+# The egress rule for the agents, dry-run first. Its MCP conditions are comments in the file:
 gcloud access-context-manager perimeters dry-run update agentsec_$PROJECT_NUMBER \
   --policy=<id> --set-egress-policies=infra/scripts/vpc_sc_mcp_rule.yaml
 ```
@@ -282,7 +282,9 @@ Nobody ran this runbook on Google Cloud on that date. Each item has the tag (ver
 
 - **Model.** The default is `gemini-3.8-flash`, because the Gemini 2.5 line passed its retirement date on 2026-10-20.
   The Gemini 4 family is current (Argon, Carbon, Hydrogen, Neon). Hydrogen (`gemini-4-hydrogen`) is its model for
-  high-volume agent steps. The model is a setting: `AGENTSEC_MODEL`, or `agent_model` in Terraform. Make sure that your
+  high-volume agent steps. Gemini Helium (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in
+  select regions.
+  The model is a setting: `AGENTSEC_MODEL`, or `agent_model` in Terraform. Make sure that your
   location has the model. Nobody called the API on 2026-12-27 (verify).
 - **Terraform.** The provider can now do steps 2 and 4 of this runbook. It has the identity type of a Cloud Run service
   (8.4.0), its functional type (`google-beta`), and the IAM of auth providers (8.9.0). `infra/terraform/README.md` gives the

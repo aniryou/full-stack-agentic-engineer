@@ -411,10 +411,10 @@ scores +1 / −1 by answer equivalence. The rewards are sparse (one number per c
 makes the group statistics of GRPO work. On-policy distillation is the dense-reward cousin: a teacher scores every
 token that the student samples ([distillation §4](../distillation/PRIMER.md#4-on-policy-distillation)).
 
-> **New on Google Cloud (Preview, stage not confirmed, checked 2026-12-27).** The Gemini platform (the former
-> Vertex AI) tunes a Gemini model by RL. Your reward is an LLM judge, a Python function, a string or JSON match, or
-> your own Cloud Run service. The service samples `samples_per_prompt` answers for each prompt, updates an adapter,
-> and keeps the model near the original Gemini. (verify)
+> **New on Google Cloud (Preview, 2026-06-15).** The Gemini platform (the former Vertex AI) tunes a Gemini model by RL.
+> Your reward is an LLM judge, a Python function, a string or JSON match, or your own Cloud Run service. The service
+> samples `samples_per_prompt` answers for each prompt, updates an adapter, and keeps the model near the original
+> Gemini. (verify)
 
 **GRPO.** For each prompt, sample a group of $G$ completions from $\pi_{\text{old}}$ and score them. Give every token
 of completion $i$ the same advantage. This is the GRPO of DeepSeekMath, which R1 used. TRL's `GRPOTrainer` implements the same method.
@@ -640,7 +640,7 @@ keeps Qwen3, because its small models still fit T0 and T1.
 | Qwen's two-call recipe | Call 1 with `max_tokens` = budget. If the model still thinks, append a text and continue. The text is "Considering the limited time by the user, I have to give the solution based on the thinking directly now.\n</think>.\n\n" | two requests, and the second request does the prefill again |
 | `reasoning_effort` | vLLM accepts none … max. For Qwen3, any value but `"none"` only sets `enable_thinking=True` | on Qwen3 it is a switch, not a length control (verify) |
 | gpt-oss effort | low / medium / high, written into the system prompt (Harmony format, default medium) | other values give an error (verify) |
-| Gemini `thinking_level` | MINIMAL, LOW, MEDIUM, HIGH, and XHIGH from google-genai 3.3.0 (2026-11-12). The other control, `thinking_budget`, is a token count (0 = off, −1 = automatic) | for Gemini 4, a search extract gives LOW as the lowest level. Thus you can make the thinking short, but not stop it (unconfirmed, verify) |
+| Gemini `thinking_level` | MINIMAL, LOW, MEDIUM, HIGH, and XHIGH from google-genai 3.3.0 (2026-11-12). The other control, `thinking_budget`, is a token count (0 = off, −1 = automatic). Google deprecated it for Gemini 3 and later models, and it returns an error on Argon and later models | Gemini 4 Argon and Carbon take LOW, MEDIUM and HIGH. Hydrogen and Neon take LOW, MEDIUM, HIGH and XHIGH. On these four models MINIMAL returns HTTP 400, thus you can make the thinking short, but not stop it. Gemini Helium accepts MINIMAL |
 
 ![Where three controls cut the output of a thinking model: max_tokens cuts inside the think block and leaves no answer, a thinking budget forces the end of the think block and then the model answers, and the two-call recipe continues in a second request.](figures/thinking-budget-cuts.svg)
 
@@ -1087,9 +1087,9 @@ generate. The consequences:
 - Tool latency adds its own tail to the step.
 - Credit assignment spans turns.
 
-> **New on Google Cloud (GA, September 2026).** GKE Agent Sandbox has an RL SDK, with warm pools and with reuse of a
-> pod between rollouts. In Google's benchmark, a rollout gets its sandbox in 1–9 s, against 45–85 s with plain
-> pods. The SDK returns each failed sandbox as retriable, because a silent drop "is reward bias". (verify)
+> **New on Google Cloud (GA by Google's post, September 2026).** GKE Agent Sandbox has an RL SDK, with warm pools and
+> with reuse of a pod between rollouts. In Google's benchmark, a rollout gets its sandbox in 1–9 s, against 45–85 s
+> with plain pods. The SDK returns each failed sandbox as retriable, because a silent drop "is reward bias". (verify)
 
 Reward design and evals are the same discipline as in the platform lab of 07
 ([`08_evals_trajectory_judge_gates`](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/notebooks_src/08_evals_trajectory_judge_gates.py):
@@ -1126,30 +1126,32 @@ thinking model has the same choice: Gemini with a thinking level, or your own vL
 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
-| SFT before RL (§1, §5) | supervised tuning on the Gemini platform, for Gemini and for some open models | GA for Gemini 3.8 Flash, 2026-11-20 (search extract) | not in a lab |
+| SFT before RL (§1, §5) | supervised tuning on the Gemini platform, for Gemini and for some open models | GA for Gemini 3.8 Flash, 2026-11-20 (release notes) | not in a lab |
 | Preferences and DPO (§3) | preference tuning on the Gemini platform. The price page lists it for Gemini 2.5 Flash and Flash-Lite, and the 2.5 models passed their retirement date (2026-10-20) | in the SDK from 2025-10-29 | not in a lab. The core's notebook [02](rl-core/notebooks/02_preferences_reward_models_and_dpo.ipynb) has DPO at T0 |
-| Verifiable rewards and the RL loop (§4) | RL fine-tuning of Gemini, with a test of the reward before the job (`ValidateReward`). The price page lists it for Gemini 3.5 Flash and Gemini 3.1 Flash-Lite | Preview (search extract, not confirmed). In the SDK from 2026-05-27 | not in a lab |
-| Thinking control (§5) | `thinking_level` or `thinking_budget` in a Gemini request | in google-genai 3.12.0 | the [06 scaling primer](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md) |
+| Verifiable rewards and the RL loop (§4) | RL fine-tuning of Gemini, with a test of the reward before the job (the `ValidateReinforcementTuningReward` API). The documentation and the price page list it for Gemini 3.5 Flash and Gemini 3.1 Flash-Lite | Preview (Public Preview from 2026-06-15, API `v1beta1` only). In the SDK from 2026-05-27 | not in a lab |
+| Thinking control (§5) | `thinking_level` in a Gemini request. Google deprecated `thinking_budget` for Gemini 3 and later models, and it returns an error on Argon and later models | in google-genai 3.12.0 | the [06 scaling primer](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md) |
 | Best-of-n offline (§6) | Batch or Flex requests, at half the standard price | on the price page | not in a lab. Lab notebook [03](thinking-lab/notebooks/03_test_time_compute_for_real.ipynb) uses your own server |
 | Long outputs on your own engine (§7) | vLLM on a Cloud Run GPU service or on GKE | GA | [`deploy/gcp`](thinking-lab/deploy/gcp/) |
 | Rollout server and trainer (§8) | verl, or NeMo RL with KubeRay, on GKE. Tunix is a JAX library for TPUs, with DPO and GRPO | recipes and open source | not in a lab. Lab notebook [05](thinking-lab/notebooks/05_rl_rollouts_with_an_engine.ipynb) does one step on one GPU |
 | GPUs for a gang (§8) | Kueue with DWS flex-start | GA | [`deploy/gke`](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) of the layer 03 lab, with a sample Job |
 | Idle GPUs in a step (§8) | time-slicing from the llm-d incubation project. The GKE RL Scheduler routes rollouts to make the long tail shorter | time-slicing: open source, July 2026. RL Scheduler: Preview, April 2026 | not in a lab |
 | Weight sync (§8) | RDMA between GPU nodes. TPU Sync moves weights between TPU layouts | the RL module of TPU Sync: experimental, November 2026 | not in a lab |
-| Environments for agentic RL (§8) | GKE Agent Sandbox with its RL SDK, or Agent Substrate | RL SDK: GA, September 2026. Agent Substrate: 1.0 and GA, November 2026 | an [optional manifest](../../07-application-agent-framework/sandboxed-execution/sandbox-lab/deploy/gke/optional/) of the 07 sandbox lab, without the RL SDK |
+| Environments for agentic RL (§8) | GKE Agent Sandbox with its RL SDK, or Agent Substrate | RL SDK: GA by Google's post, September 2026. Agent Substrate: 1.0 and GA, 2026-11-09 | an [optional manifest](../../07-application-agent-framework/sandboxed-execution/sandbox-lab/deploy/gke/optional/) of the 07 sandbox lab, without the RL SDK |
 
 **Managed RL or your own loop.** The managed service applies when a Gemini model is acceptable and a program or an LLM judge can
-score the answer. Its stage is not confirmed: a search extract says Preview. You then operate no engine and no trainer. Google does not name the
+score the answer. It is a Preview. You then operate no engine and no trainer. Google does not name the
 algorithm, so do not call it GRPO.
 
-Google's guide says that the service cannot "teach a skill the model never demonstrates", which is the limit of §2. If
-the base model almost never succeeds, do a short SFT first.
+Google's guide says that the service cannot "teach a skill the model never demonstrates", which is the limit of §2.
+Google's documentation says that RL is less effective when the reward is almost always 0 or almost always 1. If the
+base model almost never succeeds, do a short SFT first.
 
 Operate your own loop on GKE when you need an open model, the settings of §4 or multi-turn environments.
 
-**Cost.** Google serves a tuned Gemini 3.8 Flash at the price of the base model (blog, 2026-12-10). That is \$3.75 per
-million output tokens through 2026-12-31, and \$7.50 from 2027-01-01. You operate no GPU for it. For
-your own policy, you also pay for the GPU while it is idle.
+**Cost.** An RL-tuned Gemini 3.5 Flash or 3.1 Flash-Lite costs 1.5 times the price of its base model per token (the RL
+fine-tuning page, 2026-12-23). A supervised-tuned Gemini 3.8 Flash costs the same as its base model (blog, 2026-12-10).
+That is \$3.75 per million output tokens through 2026-12-31, and \$7.50 from 2027-01-01. You operate no GPU for a tuned
+Gemini model. For your own policy, you also pay for the GPU while it is idle.
 
 For your own loop, one L4 (`g2-standard-4`) costs \$0.71 per hour on demand and \$0.42 on Spot. An A3 High VM costs
 \$52.70 per hour on Spot and \$38.32 with flex-start, for 8 H100s. All are us-central1 prices of 2026-12-27 (verify).
@@ -1335,7 +1337,9 @@ Google Cloud, read on 2026-12-27:
   [TPU Sync](https://cloud.google.com/blog/topics/ai-infrastructure/introducing-tpu-sync-fast-kv-cache-and-weight-transfer-on-tpu)
   and the [AI infrastructure news of 2026-12-22](https://cloud.google.com/blog/topics/ai-infrastructure/whats-new-in-ai-infrastructure-this-month),
 - the [accelerator-optimized](https://cloud.google.com/products/compute/pricing/accelerator-optimized) and
-  [Spot](https://cloud.google.com/spot-vms/pricing) price pages.
+  [Spot](https://cloud.google.com/spot-vms/pricing) price pages,
+- on `docs.cloud.google.com`: the release notes of the platform and of GKE, and the pages on RL fine-tuning, supervised
+  fine-tuning, thinking and the latest Gemini models. This check read no other page of the documentation.
 
 ## Verify list
 
@@ -1425,11 +1429,9 @@ below. That check did not include the numbers from the papers. The labs keep the
 - **Where to run:** Colab/Kaggle T4 availability, rented 24 GB GPU prices and GCP deploy details.
   [`COMPUTE.md`](../../COMPUTE.md) and the 04 lab's deploy READMEs keep these facts up to date.
 - **Google Cloud (2026-12-27):**
-  - the stages in the map of "On Google Cloud". The Preview stage of RL tuning and the GA date of supervised
-    tuning come from search extracts only,
+  - the stages in the map of "On Google Cloud",
   - time-slicing: the code is in `llm-d-incubation/llm-d-rl-time-slicing`. The llm-d 1.1.0 repository has only the
     proposal,
   - the RL SDK: Google's post says GA, but its changelog in agent-sandbox 1.0.15 says `0.1.0.dev0`,
-  - the thinking levels of Gemini 4 (search extracts only),
   - the Gemini and GPU prices of that date,
   - Google's own benchmarks: 1–9 s for a sandbox, up to 70% busy GPUs, and 53.4 s to 19.9 s for the step at Snap.

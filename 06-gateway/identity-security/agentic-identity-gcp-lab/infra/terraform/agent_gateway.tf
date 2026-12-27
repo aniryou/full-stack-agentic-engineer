@@ -11,9 +11,9 @@
 # gateway), destinations need publicly trusted CA certificates by default, and Gemini Enterprise
 # supports egress mode only. An agent connectivity template with a trust config lets the gateway
 # accept a private CA (google_network_services_agent_connectivity_template, tls_config since
-# google 8.5.0; not used here). VPC Service Controls did not cover the gateway in Sep 2026; a
-# docs extract of Dec 2026 says they cover a gateway created after 2026-09-08 with such a
-# template and VPC egress (unconfirmed, verify).
+# google 8.5.0; not used here). VPC Service Controls support only a gateway that was created
+# after 2026-09-08 and that uses such a template in ALL_TRAFFIC egress mode (platform release
+# notes of 2026-09-09).
 
 locals {
   gateway_count = var.enable_agent_gateway ? 1 : 0

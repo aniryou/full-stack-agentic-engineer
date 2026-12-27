@@ -17,14 +17,14 @@ Install the extra first: `pip install -e ".[gemini]"`.
 The default is `gemini-3.8-flash`. The `model` argument changes it. These are the reasons for this default:
 
 - Google's post of 2026-12-08 on Gemini 4 compares the new family with 3.8 Flash, as the model in service (verify).
-- Its listed end date is "2 Sep 2027 or later" (from a search extract, verify). 3.6 and 3.7 Flash
-  retire on 2027-01-28 (from a search extract, verify).
+- Its listed end date is "September 2, 2027 or later" (the lifecycle page, 2026-12-25). 3.6 and 3.7 Flash
+  retire on 2027-01-28 (the same page).
 - `adk create` offers it in ADK 2.17.1, together with `gemini-3.5-flash` (verify).
 
-Gemini 4 is the current family: Argon, Carbon, Hydrogen and Neon. Its model for agent steps at a high volume is
-Hydrogen, with the identifier `gemini-4-hydrogen`. This name follows the pattern of `gemini-4-argon`, which
-Google's post of 2026-10-13 gives (verify). Hydrogen costs \$1.50 / \$7.50 per million input / output tokens on
-2026-12-27 (verify).
+Gemini 4 is the current family: Argon, Carbon, Hydrogen and Neon. Gemini Helium (`gemini-helium`) is GA from
+2026-12-18 for verified enterprise customers in select regions. The Gemini 4 model for agent steps at a high
+volume is Hydrogen. Its identifier is `gemini-4-hydrogen` (the model page, 2026-12-25). Hydrogen costs
+\$1.50 / \$7.50 per million input / output tokens on 2026-12-27 (verify).
 
 Before 2026-12-27, the default was `gemini-3-flash`. The price page now lists 3 Flash only as a preview (verify).
 The price tables of the lab keep that name as an example of September 2026. Nobody called the API on 2026-12-27.

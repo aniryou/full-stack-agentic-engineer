@@ -159,7 +159,7 @@ The engine makes the retries *explicit* (a new attempt, a delayed task). Thus th
 
 **GCP.** Cloud Tasks `schedule_time` gives the backoff that the engine manages. Cloud Tasks `RetryConfig` is only for the 503 "lease held" case. Pub/Sub dead-letter topics are for the consumers. The model adapter itself handles short 429/5xx failures. Thus a 2-second outage does not cause a retry at the step level.
 
-**Trade-offs.** Engine-managed retries cost one Firestore write for each attempt, but they give observability and control. Queue-managed retries are free. But you cannot see into them, and they cannot tell the failure classes apart. From 2026-11-17, a Cloud Tasks task can carry its own retry settings (GA in gcloud, verify). This does not change the trade-off.
+**Trade-offs.** Engine-managed retries cost one Firestore write for each attempt, but they give observability and control. Queue-managed retries are free. But you cannot see into them, and they cannot tell the failure classes apart. From 2026-09-30, a Cloud Tasks task can carry its own retry settings (GA, Cloud Tasks release notes, verify). This does not change the trade-off.
 
 **Repo.** The error branches of `_run_step` are in `core/engine.py`. The retry loop is in `GeminiLLM.generate`. `StepFailed` is in `core/workflow.py`.
 

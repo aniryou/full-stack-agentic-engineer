@@ -237,7 +237,7 @@ The Kubernetes side of DRA is now ahead of the GPU driver. These parts became GA
 - **1.38**: partitionable devices, consumable capacity and binding conditions. The first two are the parts that shared
   GPUs need (section 9).
 
-> **New on Google Cloud (GA, April 2026).** GKE **managed DRANET** is a DRA driver that Google runs for the network
+> **New on Google Cloud (GA, 2026-04-08).** GKE **managed DRANET** is a DRA driver that Google runs for the network
 > cards. A pod claims RDMA NICs beside its GPUs, from the DeviceClass `mrdma.google.com` (A3 Ultra, A4, A4X, A5X) or
 > `netdev.google.com`. The node label `cloud.google.com/gke-networking-dra-driver: "true"` turns it on. (verify)
 
@@ -821,9 +821,10 @@ and ends at 3,900 s, and the autoscaler removes its node at 4,500 s. The only sc
 unneeded time sets the limit. The result is **1.25 node-hours billed for 1 hour of work**, before any image or
 weights.
 
-> **New on Google Cloud (GKE 1.37, gcloud flag of 2026-11-17).** With `--enable-cluster-scale-to-zero`, the autoscaler takes
-> a full Standard cluster to zero nodes, not only one pool. It does this after a delay with no user workloads (three hours
-> by default). Also, an HPA with an external metric can go to `minReplicas: 0` on GKE 1.37 without KEDA. (verify)
+> **New on Google Cloud (from GKE 1.37.1-gke.3020000, gcloud flag of 2026-11-17).** With
+> `--enable-cluster-scale-to-zero`, the autoscaler takes a full Standard cluster to zero nodes, not only one pool. It
+> does this after a delay with no user workloads (three hours by default). Also, an HPA with an external metric can go
+> to `minReplicas: 0` on GKE 1.37 without KEDA. (verify)
 
 ### 7.2 Obtainability
 
@@ -843,8 +844,9 @@ The prices move. In us-central1 on 2026-12-27, Spot was approximately 40% lower 
 `g2-standard-4` (one L4), Spot cost \$0.42 against \$0.71, and flex-start gave no discount. Thus, for a gang of H100
 nodes, flex-start had a lower price than Spot, without the reclaims.
 
-Before you create a VM,
-`gcloud compute advice capacity` reports how easy it is to get the shape (GA, 2026-10-13, verify).
+Before you create a VM, `gcloud compute advice capacity` estimates how easily you can get Spot or flex-start VMs of a
+machine type. It gives no advice for on-demand capacity, and it reserves nothing. The command is in gcloud's GA track
+from 2026-10-13, but Google's guide "View resource availability" marks the feature as a Preview (verify).
 
 On GCP, two account facts are gates for all of this. GPUs are not usable on a Free Trial billing account. GPU
 quota often starts at zero. Layer 01 §10.1 and [`COMPUTE.md`](../../COMPUTE.md) give the machine families and
@@ -926,8 +928,9 @@ capacity is `Provisioned`. The cloud creates the whole gang at once. Thus the qu
 (simulated), as the chart above shows.*
 
 A **custom ComputeClass** (`cloud.google.com/v1`, verify) gives one class of workload an ordered fallback list.
-An example is reservation, then Spot, then on-demand, then flex-start. GKE's node pool auto-creation (the former node auto-provisioning, verify) creates node
-pools that match, on demand. Pods select the class with a node selector (verify the field names against the CRD).
+An example is reservation, then Spot, then on-demand, then flex-start. GKE's node pool auto-creation creates node pools
+that match, on demand. A ComputeClass turns it on, or cluster-level node auto-provisioning does so for the whole
+cluster. Pods select the class with a node selector (verify the field names against the CRD).
 The lab's `deploy/gke/` has an example.
 
 **Autopilot** removes node pools completely. A pod requests `nvidia.com/gpu` and selects an accelerator type. Then
@@ -980,18 +983,19 @@ weights from a fast cache (4 GB/s). It takes **70 s**, most of it warm-up. These
   [`04-inference-engine/serving-engine/PRIMER.md`](../../04-inference-engine/serving-engine/PRIMER.md) §1 tells
   what the engine does at start-up.
 
-> **New on Google Cloud (GA, 2026-11-11).** A **capacity buffer** (`CapacityBuffer`, from GKE 1.37)
+> **New on Google Cloud (GA, 2026-11-11).** A **capacity buffer** (`CapacityBuffer`, from GKE 1.37.1-gke.3020000)
 > declares spare nodes for a pod template, in place of balloon pods. An active buffer is ready to use, and a standby
-> buffer costs less and refills it. Google's pages disagree about GPU nodes, so do a test before you remove the balloon
-> pods. (verify)
+> buffer costs less and refills it. For GPU nodes, use an active buffer that you create yourself, with a pod template
+> that requests GPUs. A standby buffer and a buffer in a ComputeClass do not support GPUs or TPUs. (verify)
 
 A cold start takes minutes. Thus the autoscaling of LLM replicas needs headroom and scale-ahead signals
 ([`05-orchestrator/serving-orchestration/PRIMER.md`](../../05-orchestrator/serving-orchestration/PRIMER.md) §4.3 *Cold start
 anatomy*). For the same reason, "scale to zero" is a cost decision with a latency price.
 
-> **New on Google Cloud (gcloud flags GA, 2026-04-28).** **Pod snapshots** save the CPU and GPU memory of a warm pod and
+> **New on Google Cloud (GA, 2026-05-06).** **Pod snapshots** save the CPU and GPU memory of a warm pod and
 > restore it in place of a cold start. Google reports 37 s for a 70B model and 15 s for an 8B model. The limits are the
-> gVisor runtime, one GPU per pod (more only on L4) and no MIG. (verify)
+> gVisor runtime, one GPU per pod (more only on L4) and no MIG. You cannot restore a pod from a snapshot if it mounts
+> its weights through the Cloud Storage FUSE CSI sidecar. (verify)
 
 ![The two cases of autoscaler.startup_latency() on one time scale: on a new node, the replica takes 380 s for node, driver, image, weights and warm-up, and on a warm node with image streaming and a weights cache, it takes 70 s, most of it warm-up.](figures/startup-latency-timeline.svg)
 
@@ -1111,28 +1115,28 @@ the capacity type. The check found no managed Kueue, so you install the open-sou
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
 | Device plugin and drivers ([§1.2](#12-the-device-plugin-api), [§2](#2-gpu-operator-vs-managed-drivers)) | Google's GPU device plugin and automatic driver installation | GA | [`deploy/gcp`](k8s-gpu-lab/deploy/gcp/README.md), driver `LATEST` |
-| DRA ([§1.5](#15-dynamic-resource-allocation-dra)) | managed DRANET for the NICs. For GPUs, you install NVIDIA's DRA driver, on Standard clusters only (verify) | DRANET GA from 1.35.2-gke.1842000 (verify) | not in a lab |
+| DRA ([§1.5](#15-dynamic-resource-allocation-dra)) | managed DRANET for the NICs. For GPUs, you install NVIDIA's DRA driver, on Standard clusters only (verify) | DRANET GA, 2026-04-08, from 1.35.2-gke.1842000. On Standard, the DRANET page now asks for 1.34.1-gke.1829001 or later (verify) | not in a lab |
 | Gangs, queues, quota ([§4](#4-gangs), [§6](#6-queues-quotas-and-multi-tenancy-with-kueue)) | open-source Kueue, JobSet and LWS on a GKE cluster | upstream releases | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `10-kueue-gke.yaml` |
-| Topology ([§5.2](#52-kueue-topology-aware-scheduling)) | compact placement, the `gce-topology-*` node labels and Kueue TAS. For TPUs, dynamic slicing builds a slice at run time | labels documented. TPU slicing GA, 2026-11 | [`deploy/kind`](k8s-gpu-lab/deploy/kind/README.md) with fake labels |
+| Topology ([§5.2](#52-kueue-topology-aware-scheduling)) | compact placement, the `gce-topology-*` node labels and Kueue TAS. For TPUs, dynamic slicing builds a slice at run time | labels documented. TPU slicing GA, 2026-08-03 (GKE release notes) | [`deploy/kind`](k8s-gpu-lab/deploy/kind/README.md) with fake labels |
 | Multi-node NVLink racks ([§1.5](#15-dynamic-resource-allocation-dra), [§5](#5-topology-aware-placement)) | A4X and A5X, with NVIDIA ComputeDomains and managed DRANET | A5X GA, 2026-11-06. On GKE, from 1.37.3-gke.1247000, with a Cluster Toolkit blueprint (verify) | not in a lab |
 | Node autoscaling ([§7.1](#71-the-cluster-autoscaler-for-gpu-pools)) | cluster autoscaler, node pool auto-creation, cluster scale to zero | GA. Cluster scale to zero from GKE 1.37.1-gke.3020000 (verify) | [`deploy/gcp`](k8s-gpu-lab/deploy/gcp/README.md), Spot L4 pool from zero |
-| Capacity for a gang ([§7.2](#72-obtainability), [§7.3](#73-queued-provisioning-computeclass-autopilot)) | DWS flex-start with queued provisioning, and calendar mode | queued GA. Calendar mode GA, 2026-03-20 (verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `20-dws-sample-job.yaml` |
-| Fallback list ([§7.3](#73-queued-provisioning-computeclass-autopilot)) | custom ComputeClass. A `CapacityQuota` limits the nodes or GPUs of a class (from 1.36.2-gke.2064000, verify) | GA. `CapacityQuota` is in Preview (Google blog, 2026-12-21, verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `30-computeclass-l4.yaml` |
+| Capacity for a gang ([§7.2](#72-obtainability), [§7.3](#73-queued-provisioning-computeclass-autopilot)) | DWS flex-start with queued provisioning, and calendar mode | queued GA. Calendar mode GA, 2025-12-17 (Compute Engine release notes, verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `20-dws-sample-job.yaml` |
+| Fallback list ([§7.3](#73-queued-provisioning-computeclass-autopilot)) | custom ComputeClass. A `CapacityQuota` limits the nodes or GPUs of a class (from 1.36.2-gke.2064000, verify) | GA. `CapacityQuota` is in Preview (the CapacityQuota page, 2026-12-16, and Google's monthly digest of 2026-12-22, verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `30-computeclass-l4.yaml` |
 | Warm nodes ([§8](#8-startup-latency)) | capacity buffers | GA, 2026-11-11, from GKE 1.37.1-gke.3020000 (verify) | not in a lab |
 | Fast start ([§8](#8-startup-latency)) | image streaming, secondary boot disks, Cloud Storage FUSE, Hyperdisk ML, Managed Lustre, Pod snapshots | GA | image streaming and FUSE in [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md) |
-| Shared GPUs ([§9](#9-sharing-gpus-at-the-cluster-level)) | time-sharing, MPS and MIG per node pool, and G4 machine types with a part of one GPU | GA. Fractional G4 not confirmed (verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `50-time-sharing-l4.yaml` |
+| Shared GPUs ([§9](#9-sharing-gpus-at-the-cluster-level)) | time-sharing, MPS and MIG per node pool, and G4 machine types with a part of one GPU | GA. Fractional G4 from 2026-04-22 (Compute Engine release notes) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `50-time-sharing-l4.yaml` |
 
 **Select the capacity first.** Use these cases:
 
 - A gang with a flexible start: flex-start with queued provisioning, behind Kueue. One request holds one pod set, a run
   lasts at most 7 days, and GKE does not repair its nodes (verify).
-- A gang with a known date: calendar mode, up to 90 days, only for machines with 8 GPUs. You pay for the full block
-  (verify).
+- A gang with a known date: calendar mode, up to 90 days, only for some machine series (the A4 and A3 families, H4D) and
+  TPUs. You pay for the full block (verify).
 - A service: a ComputeClass with a reservation or on-demand first, and warm nodes for the startup latency.
 - Batch with checkpoints: a Spot pool from zero.
 
 **Know the version of your channel.** On 2026-12-27, the default version of a new cluster is GKE 1.37 on Rapid, 1.36 on
-Regular and 1.35 on Stable. The release notes also list 1.37 as available on Regular (search extract, verify). Thus the
+Regular and 1.35 on Stable. The release notes also list 1.37 as available on Regular. Thus the
 taint message without a name and the `DynamicResources` score (§3.1) apply on each channel. Native gangs (§4.2) are off
 by default in each of these versions. The check did not find a way to turn them on in GKE (verify).
 
@@ -1260,7 +1264,11 @@ and weights come from a cache."
   * the gcloud release notes (594.0.0) and the changelog of the Terraform google provider (8.12.0),
   * `GoogleCloudPlatform/cluster-toolkit` v1.111.0,
   * the accelerator price page, and the blog posts on scale to zero and on Pod snapshots,
-  * search extracts of the GKE documentation, not the pages. Thus these facts keep (verify).
+  * the release notes of GKE and Compute Engine,
+  * the GKE pages on Pod snapshots, capacity buffers, the cluster autoscaler, scale to zero with an HPA,
+    `CapacityQuota`, node pool auto-creation and managed DRANET,
+  * the Compute Engine pages on calendar mode, the accelerator-optimized machines and VM availability,
+  * search extracts only, for the other pages of the GKE documentation. Thus the facts from them keep (verify).
 * Google:
   * `GoogleCloudPlatform/container-engine-accelerators` (GKE GPU device plugin: the rules to share GPUs, MIG
     partition sizes),
@@ -1289,11 +1297,11 @@ the Kueue `v1beta1` API.
 | GKE GPU taint `nvidia.com/gpu=present:NoSchedule` and ExtendedResourceToleration on. `cloud.google.com/gce-topology-{block,subblock,host}` labels. | Cluster Toolkit v1.111.0 confirms the taint and the labels. That GKE turns the plugin on: (verify). The plugin is default-off upstream, also in 1.38. |
 | GKE driver auto-install from 1.32.2-gke.1297000. `gpu_driver_version` DEFAULT / LATEST / INSTALLATION_DISABLED. | from session research |
 | GKE `optimize-utilization` profile makes the scheduler bin-pack | verify |
-| ProvisioningRequest class for GKE queued provisioning `queued-provisioning.gke.io`, DWS flex-start up to 7 days, calendar mode up to 90 days | verify |
+| ProvisioningRequest class for GKE queued provisioning `queued-provisioning.gke.io`, DWS flex-start up to 7 days, calendar mode up to 90 days | verify. On 2026-12-27: Google's overview page of calendar mode gives a period of 1 to 90 days. |
 | ComputeClass `cloud.google.com/v1` field names (`priorities`, `spot`, `flexStart`, reservations, `nodePoolAutoCreation`) | verify against the CRD |
 | Autopilot GPU selectors and limits, image streaming and secondary boot disk sources, GCS FUSE CSI caching options, Hyperdisk ML, model streamers per engine | verify |
 | Spot discount 60–91% (GCP), Spot reclaim rates | The discount is from session research in September 2026. The price page of 2026-12-27 shows approximately 40% for most GPU machines in us-central1. The $\lambda$ that §7.2 uses is illustrative, not a measured rate. |
 | cluster-autoscaler defaults: least-waste expander, 10 min unneeded and delay-after-add, 0.5 thresholds, 15 min provision time | from the FAQ on master |
 | MIG profile counts per GPU (A100 40 GB 1g.5gb ×7, 2g.10gb ×3, 3g.20gb ×2, and H100 80 GB 1g.10gb ×7) | from GKE's device plugin source (verify for your driver) |
 | NFD PCI label form `feature.node.kubernetes.io/pci-10de.present` | depends on NFD configuration |
-| GKE managed DRANET, cluster scale to zero, HPA to zero, best-effort node pools, capacity buffers (GPU support), Pod snapshots (limits), GKE versions per channel | 2026-12-27: gcloud and Terraform release notes and Google's blog. The minimum versions and the limits come from search extracts of the documentation (verify). |
+| GKE managed DRANET, cluster scale to zero, HPA to zero, best-effort node pools, capacity buffers (GPU support), Pod snapshots (limits), GKE versions per channel | 2026-12-27: the GKE, gcloud and Terraform release notes, Google's blog and the documentation pages that the Sources section lists. The minimum versions and the limits come from these pages. For best-effort node pools, the limits come from search extracts (verify). |

@@ -112,7 +112,7 @@ The alternative is Cloud Monitoring alerting policies with a PromQL condition (T
 
 **Checked 2026-12-27 (verify).** Nobody ran the manifests on a cluster on this date. The nccl-tests Job pins v2.20.0, and
 v2.22.0 is current with the same busbw definition. For traces and metrics of your own workloads, Managed OpenTelemetry
-for GKE (GA, 2026-07-14) is an OTLP path that needs no collector of your own.
+for GKE (GA, 2026-10-29) is an OTLP path that needs no collector of your own.
 
 Some items in the manifests have the mark `VERIFY:`. Examples are image tags, GKE node-label values
 and MIG profiles. These items are product details. Before you rely on them, examine them again against the

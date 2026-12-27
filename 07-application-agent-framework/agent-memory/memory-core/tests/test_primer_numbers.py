@@ -157,6 +157,12 @@ def test_s5_layouts_time_and_money():
             f"memory before the history costs **{pct0(sess[4000]['before_history'] / sess[4000]['pinned'] - 1)}** more than a "
             f"pinned profile and {pct0(sess[4000]['before_history'] / sess[4000]['none'] - 1)} more than no memory")
     assert sess[2000]["before_history"] == sess[2000]["pinned"] == sess[2000]["tail"]
+    # A minimum on the shared prefix (Google's wording for Gemini 4) and not on the request, as `billed_cached` has it:
+    # with memory before the history, the cached prefix is the system prompt on every turn, so it never reaches 4,096.
+    stable = {x.cached for x in hits_per_turn("before_history", system_tokens=4000)[1:]}
+    assert len(stable) == 1 and max(stable) < 4096
+    assert min(x.cached for x in hits_per_turn("pinned", system_tokens=4000)[1:]) >= 4096
+    present(f"because its cached prefix stays at {max(stable):,} tokens")
     assert [t.cached for t in hits_per_turn("pinned")][1:3] == [2544, 2544 + 160]
     cold = lambda g, m: f"{prefill_seconds(g, m, 2000, 0) * 1e3:.1f}"
     warm = lambda g, m: f"{prefill_seconds(g, m, 2000, 1800) * 1e3:.1f}"

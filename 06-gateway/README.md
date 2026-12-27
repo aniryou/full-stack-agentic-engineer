@@ -100,9 +100,9 @@ model routing are in this layer, and replica routing and autoscaling are in laye
 [identity](identity-security/agentic-identity-gcp-lab/docs/primer.md#10-gcp-mapping-and-the-reference-architecture)
 and [admission and cost](scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#on-google-cloud) map
 their concepts to Google Cloud products. [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#06--gateway) has the table for the
-layer. Agent Gateway (GA, June 2026, search extract, verify) is one entry for LLM, MCP and A2A traffic, but its GKE
-paths are Preview (2026-11-30). A Unified Access Policy (Preview, 2026-11-21, verify) holds the allow and deny rules
-for an agent in one place. Spend caps on budgets (GA, 2026-10-30, verify) are the last limit on the bill of an
+layer. Agent Gateway (GA, 2026-06-18, platform release notes) is one entry for LLM, MCP and A2A traffic, but its GKE
+paths are Preview (2026-11-12). A Unified Access Policy (Preview, 2026-11-02, verify) holds the allow and deny rules
+for an agent in one place. Spend caps on budgets (GA, 2026-10-13, verify) are the last limit on the bill of an
 eligible service, after the budget of the turn.
 
 ## Caveats

@@ -121,7 +121,7 @@ The fundamental trade-off is a triangle. Its three corners are **recall**, **que
 
 IVF has three weaknesses. Recall depends on the quality of the clusters. Boundary effects occur: a true neighbor can be in a cluster that the query does not probe. Also, the lists need new training when the data distribution drifts. General rules: `nlist` $\approx 4\sqrt{N}$ to $16\sqrt{N}$, and train on at least ~30–50 × `nlist` samples.
 
-> **New on Google Cloud (Preview, 2026-08-20).** The ScaNN index of AlloyDB is also a tree of partitions, and it can now have four levels. Google gives the search cost as $O(N^{1/2})$ with two levels and $O(N^{1/4})$ with four. In [Google's own test](https://cloud.google.com/blog/products/databases/alloydb-scann-index-four-level-tree-improves-vector-search), ten billion vectors gave a p95 latency of at most 51 ms at 95% recall. (verify)
+> **New on Google Cloud (GA, 2026-10-28).** The ScaNN index of AlloyDB is also a tree of partitions, and it can now have four levels. The four-level index is GA for PostgreSQL 17 and later (AlloyDB release notes). Google's post of 2026-08-20 gives the search cost as $O(N^{1/2})$ with two levels and $O(N^{1/4})$ with four. In [Google's own test](https://cloud.google.com/blog/products/databases/alloydb-scann-index-four-level-tree-improves-vector-search), ten billion vectors gave a p95 latency of at most 51 ms at 95% recall. (verify)
 
 **Graph-based (NSW, HNSW, NSG, Vamana/DiskANN, CAGRA).** Build a proximity graph in which each vector links to a small number of near neighbors and to a few far neighbors. Then search with a greedy traversal: start at a point, and move to the neighbor that is nearest to the query. Do this step again and again, and keep a candidate beam.
 
@@ -324,7 +324,7 @@ flowchart LR
 
   Milvus 3.0 (July 2026) goes one step more: it searches data in place in a data lake, through external collections (from a search extract, verify).
 
-> **New on Google Cloud (GA, 2026-08-07).** [BigQuery](https://cloud.google.com/blog/products/data-analytics/bigquery-search-innovations-unify-structured-unstructured-data) keeps the vectors in the warehouse, beside the rows. A column with `GENERATED ALWAYS AS (AI.EMBED(...))` gets its embeddings asynchronously when the source text changes, and `AI.SEARCH` takes the query as text and uses the same model. The hybrid mode (BM25 and RRF) was in Preview on that date. (verify)
+> **New on Google Cloud (GA, announced 2026-08-07).** [BigQuery](https://cloud.google.com/blog/products/data-analytics/bigquery-search-innovations-unify-structured-unstructured-data) keeps the vectors in the warehouse, beside the rows. A column with `GENERATED ALWAYS AS (AI.EMBED(...))` gets its embeddings asynchronously when the source text changes, and `AI.SEARCH` takes the query as text and uses the same model. The generated column is GA from 2026-06-17 (BigQuery release notes). The hybrid mode (BM25 and RRF) is a Preview from 2026-06-25 (the same notes). (verify)
 
 ---
 
@@ -483,17 +483,17 @@ Google Cloud has vector search in three forms: a managed vector service, vector 
 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
-| Embedding step (§2, §13) | Gemini Embedding 2 on the Gemini platform (the former Vertex AI). It gives 3,072 dimensions. A pgvector index takes at most 2,000 for `vector` and 4,000 for `halfvec`, so truncate the vector or use `halfvec`. EmbeddingGemma 2 is the open-weight model. | Preview on the price page. GA from 2026-04-22 in search extracts of Google's launch post and model page | T0 only, with other models: [`rag-from-scratch/`](rag-from-scratch/README.md) |
+| Embedding step (§2, §13) | Gemini Embedding 2 on the Gemini platform (the former Vertex AI). It gives 3,072 dimensions. A pgvector index takes at most 2,000 for `vector` and 4,000 for `halfvec`, so truncate the vector or use `halfvec`. EmbeddingGemma 2 is the open-weight model. | GA, 2026-04-22 (model page and release notes). The price page still says Preview (verify) | T0 only, with other models: [`rag-from-scratch/`](rag-from-scratch/README.md) |
 | Flat, exact search (§5) | An Agent Retrieval collection with no index does exact k-NN. | GA, March 2026 | T0 only: [`flat.py`](vector_stores/minifaiss/flat.py) |
-| IVF and ScaNN (§5) | The ScaNN index of AlloyDB, and the ScaNN index of Agent Retrieval. | GA. Four levels in AlloyDB: Preview, 2026-08-20 | T0 only: [`ivf.py`](vector_stores/minifaiss/ivf.py) |
-| HNSW (§5, §6) | pgvector on Cloud SQL (0.8.7, from a search extract) and on AlloyDB. | GA | T0: [`hnsw.py`](vector_stores/minifaiss/hnsw.py). T3: [the deploy of the memory lab](../agent-memory/memory-lab/deploy/gcp/README.md) |
+| IVF and ScaNN (§5) | The ScaNN index of AlloyDB, and the ScaNN index of Agent Retrieval. | GA. Four levels in AlloyDB: GA, 2026-10-28, for PostgreSQL 17 and later | T0 only: [`ivf.py`](vector_stores/minifaiss/ivf.py) |
+| HNSW (§5, §6) | pgvector on Cloud SQL (0.8.7 for PostgreSQL 13 and later, the extensions page of 2026-12-22) and on AlloyDB. | GA | T0: [`hnsw.py`](vector_stores/minifaiss/hnsw.py). T3: [the deploy of the memory lab](../agent-memory/memory-lab/deploy/gcp/README.md) |
 | Index on SSD (§5, §11) | The storage-optimized mode of Agent Retrieval: each capacity unit includes 1 TB of SSD. | GA, March 2026 | not in a lab |
 | Quantization (§5, §7) | PCA and SQ8 in the ScaNN index of AlloyDB. | announced 2026-12-03 | T0 only: [`pq.py`](vector_stores/minifaiss/pq.py) |
 | Filtering (§9) | Agent Retrieval filters inside the index, on the fields that you list in `filter_fields`. With an index, it rejects most unsupported filters, but it ignores some silently. On Cloud SQL, set `hnsw.iterative_scan` yourself while pgvector is 0.8.x. | GA | T0 only: [the filter trap in notebook 04](embeddings-lab/notebooks/04_vector_search.ipynb) |
-| Hybrid search and RRF (§10) | Weighted RRF in Agent Retrieval, and the hybrid mode of BigQuery. | GA. The BigQuery mode: Preview, 2026-08-07 | T0 only: [notebook 03](rag-from-scratch/notebooks/03_hybrid_search.ipynb) |
-| Reranking (§10) | The Ranking API, with `semantic-ranker-default-005` (from a search extract). | stage not confirmed, 2026-09-01 | T0 only: [notebook 04](rag-from-scratch/notebooks/04_reranking.ipynb) |
+| Hybrid search and RRF (§10) | Weighted RRF in Agent Retrieval, and the hybrid mode of BigQuery. | GA. The BigQuery mode: Preview, 2026-06-25 | T0 only: [notebook 03](rag-from-scratch/notebooks/03_hybrid_search.ipynb) |
+| Reranking (§10) | The ranking API, with `semantic-ranker-default-005` and `semantic-ranker-fast-005`. | the API: GA (2024-05-31). The 005 models: release date 2026-09-01 | T0 only: [notebook 04](rag-from-scratch/notebooks/04_reranking.ipynb) |
 | Vectors beside the rows (§15, C) | BigQuery, AlloyDB, Cloud SQL, and k-NN search in Firestore. | GA | not in a lab, except Cloud SQL (HNSW row) |
-| Managed pipeline (§12) | RAG Engine. Its serverless mode is new (from a search extract). | serverless: Preview, 2026-04-03 | T0 only: the notebooks of [`rag-from-scratch/`](rag-from-scratch/README.md) write each step by hand |
+| Managed pipeline (§12) | RAG Engine. Its serverless mode is new. | serverless: Preview, 2026-04-03, in `us-central1` only | T0 only: the notebooks of [`rag-from-scratch/`](rag-from-scratch/README.md) write each step by hand |
 
 The decision is question 2 of §16: where is the source of truth?
 

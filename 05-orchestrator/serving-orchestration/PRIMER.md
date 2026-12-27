@@ -326,9 +326,9 @@ them. A `latency-scorer` and a `weighted-random-picker` follow (llm-d Router v1.
 The model does not know the hardware of an endpoint. Thus the
 pool must have one GPU type, one model and one serving configuration.
 
-> **New on Google Cloud (Preview, April 2026).** GKE Inference Gateway has predictive latency routing: the picker uses
-> the predicted latency instead of the weights of the scorers. Google claims up to 70 % lower TTFT. We found no later
-> stage on 2026-12-27. (verify)
+> **New on Google Cloud (Preview, announced 2026-04-22).** GKE Inference Gateway has predicted latency-based routing:
+> the picker uses the predicted latency instead of the weights of the scorers. Google claims up to 70 % lower TTFT. The
+> how-to page of 2026-12-10 gives the stage as Preview. (verify)
 
 ### 2.5 The locality-vs-load tension, in numbers
 
@@ -709,10 +709,14 @@ each endpoint. With no endpoint there is no series, and nothing starts the first
 needs the `flowControl` gate: the EPP holds the first request, and `llm_d_epp_flow_control_queue_size` goes above zero
 (llm-d 1.1, verify).
 
-> **New on Google Cloud (2026-09-23).** An `AutoscalingMetric` object (Preview) holds a PromQL query on Managed Service
-> for Prometheus, and the HPA reads it as an External metric with no adapter. From GKE 1.37 (the default version on the
-> Rapid channel only), such an HPA can have `minReplicas: 0`. Google recommends a small capacity buffer, shared by the
-> workloads at zero, to hide the start of the node. Google's pages disagree about buffers of GPU nodes. (verify)
+> **New on Google Cloud (announced 2026-09-23).** An `AutoscalingMetric` object (Preview) holds a PromQL query on
+> Managed Service for Prometheus. The HPA reads it as an External metric with no third-party adapter, because GKE runs
+> a managed metrics adapter. From GKE 1.37 (the default version on the Rapid channel only), such an HPA can have
+> `minReplicas: 0`.
+>
+> Google recommends a small capacity buffer, shared by the workloads at zero, to hide the start of the node. For GPU
+> nodes, use an active buffer that you create yourself: a `CapacityBuffer` whose PodTemplate requests GPUs. A standby
+> buffer and a buffer in a ComputeClass do not support GPUs or TPUs. (verify)
 
 The cost is that the first requests of each burst wait for the full cold start. Also, on a GPU node pool, you save
 money only when the *node* goes:
@@ -1031,6 +1035,7 @@ This section describes the stack of September 2026. A second check on 2026-12-27
 - **GKE Inference Gateway** is the managed Gateway implementation of the same model in GKE. It has InferencePool v1,
   an EPP, `gke-l7-regional-external-managed` or internal
   GatewayClasses, a proxy-only subnet, and Managed Prometheus for autoscaling metrics. GKE manages the InferencePool v1 CRD from 1.34.0-gke.1626000.
+  You install the `InferenceObjective` CRD yourself.
 - **NVIDIA Dynamo** (1.x) is a full serving stack with its own frontend and KV router, or an EPP behind a GIE
   gateway. The release of 2026-12-18 is 1.8.0 (verify).
 - **Ray Serve LLM** serves engines as Ray deployments, with the autoscaling and routing of Ray. It is the choice
@@ -1041,11 +1046,13 @@ This section describes the stack of September 2026. A second check on 2026-12-27
 These parts work together, and they do not compete. The Gateway API routes, the EPP selects endpoints, the engine
 batches, and autoscaling (HPA/KEDA, a planner) sets the size of the pools.
 
-> **New on Google Cloud (2026-10-20).** Google now describes GKE Inference Gateway as the llm-d router in Gateway mode.
+> **New on Google Cloud (llm-d 1.0, 2026-10-20).** Google now describes GKE Inference Gateway as the llm-d router in
+> Gateway mode. Google operates the Gateway, the load balancer and the InferencePool CRD.
 >
-> Google operates the Gateway, the load balancer and the InferencePool CRD. The blog calls the router a managed service.
-> But a search extract of the documentation says that you manage the EPP, and the lab installs it with Helm. The CRD
-> version that GKE installs can be older than the version that the llm-d guides pin. (verify)
+> The documentation says that the EPP is user-managed, and Google's guide and the lab install it with Helm. GKE manages
+> only the v1 InferencePool CRD, and Google's guide installs `InferenceObjective` as the alpha CRD
+> `inference.networking.x-k8s.io/v1alpha2`. The CRD version that GKE installs can be older than the version that the
+> llm-d guides pin. (verify)
 
 ```mermaid
 sequenceDiagram
@@ -1099,15 +1106,15 @@ Prometheus. Google operates the gateway. You operate the endpoint picker, the en
 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
-| Routing signals and the endpoint picker (§2) | GKE Inference Gateway with the llm-d EPP. Predictive latency routing is an option (§2.4). | GA. Predictive routing: Preview. | [`deploy/gke`](inference-gateway-lab/deploy/gke/) on the cluster of [`deploy/gcp/terraform`](inference-gateway-lab/deploy/gcp/terraform/) |
-| Flow control and priorities (§3) | the `flowControl` gate and `InferenceObjective` of the EPP that you run. We found no GKE page that documents flow control. | llm-d 1.1, gate off by default | priorities with the gate off in [`deploy/gke`](inference-gateway-lab/deploy/gke/) |
-| Autoscaling signal (§4.2) | HPA on Managed Service for Prometheus: `AutoscalingMetric` with PromQL, or the Custom Metrics Stackdriver Adapter | `AutoscalingMetric`: Preview, 2026-09-23 | [`deploy/gke`](inference-gateway-lab/deploy/gke/) uses the adapter |
-| Cold start (§4.3) | GKE Pod snapshots, which restore CPU and GPU memory in GKE Sandbox. Capacity buffers hold spare nodes. | Snapshots: GA (gcloud flags GA 2026-04-28). Buffers: GA, 2026-11-11, from GKE 1.37.1-gke.3020000 (verify). | not in a lab |
+| Routing signals and the endpoint picker (§2) | GKE Inference Gateway with the llm-d EPP. Predicted latency-based routing is an option (§2.4). | GA. Predicted latency-based routing: Preview. | [`deploy/gke`](inference-gateway-lab/deploy/gke/) on the cluster of [`deploy/gcp/terraform`](inference-gateway-lab/deploy/gcp/terraform/) |
+| Flow control and priorities (§3) | the `flowControl` gate and `InferenceObjective` of the EPP that you run. The concept page of GKE Inference Gateway documents a queue with priorities. The gateway drops requests with a priority below 0 first, with a 429. The page names no `flowControl` gate. | llm-d 1.1, gate off by default | priorities with the gate off in [`deploy/gke`](inference-gateway-lab/deploy/gke/) |
+| Autoscaling signal (§4.2) | HPA on Managed Service for Prometheus: `AutoscalingMetric` with PromQL, or the Custom Metrics Stackdriver Adapter | `AutoscalingMetric`: Preview, announced 2026-09-23 | [`deploy/gke`](inference-gateway-lab/deploy/gke/) uses the adapter |
+| Cold start (§4.3) | GKE Pod snapshots, which restore CPU and GPU memory in GKE Sandbox. Capacity buffers hold spare nodes. | Snapshots: GA, 2026-05-06 (GKE release notes). Buffers: GA, 2026-11-11, from GKE 1.37.1-gke.3020000 (verify). | not in a lab |
 | Scale to zero (§4.4) | HPA with `minReplicas: 0` from GKE 1.37 | beta in Kubernetes 1.37. On 2026-12-27, GKE 1.37 is the default version on the Rapid channel only (verify). | not in a lab. The lab scales only its node pool to zero. |
 | Size before you deploy (§4.5) | GKE Inference Quickstart: measured profiles of model, engine and accelerator, with manifests (`gcloud container ai profiles`) | GA | not in a lab |
-| Prefill/decode disaggregation (§5) | separate vLLM or SGLang pools behind GKE Inference Gateway, on RDMA nodes (A3 Ultra, A4, A4X) with managed DRANET | GA, April 2026 | not in a lab. The core's [notebook 04](orchestrator-core/notebooks/04_prefill_decode_disaggregation.ipynb) simulates it. |
+| Prefill/decode disaggregation (§5) | separate vLLM or SGLang pools behind GKE Inference Gateway, on RDMA nodes (A3 Ultra, A4, A4X) with managed DRANET | GA by Google's posts of 2026-04-22 and 2026-04-25. The GKE release notes and the gateway pages do not name it (verify). Managed DRANET: GA, 2026-04-08 (GKE release notes). | not in a lab. The core's [notebook 04](orchestrator-core/notebooks/04_prefill_decode_disaggregation.ipynb) simulates it. |
 | KV cache beyond HBM (§6) | KV tiers on host RAM, Local SSD, Managed Lustre and Cloud Storage | no stage found | not in a lab. The core's [notebook 05](orchestrator-core/notebooks/05_kv_cache_tiers_and_agent_sessions.ipynb) simulates it. |
-| Multi-model and LoRA routing (§7) | body-based routing and LoRA affinity in GKE Inference Gateway (from a search extract) | part of the GA gateway | not in a lab. The core's [notebook 02](orchestrator-core/notebooks/02_cache_aware_routing_and_the_load_tradeoff.ipynb) simulates adapters. |
+| Multi-model and LoRA routing (§7) | body-based routing and LoRA affinity in GKE Inference Gateway | Body-based routing: in the GA note of the gateway (GKE release notes, 2025-12-03). LoRA affinity: a documented feature of the gateway. | not in a lab. The core's [notebook 02](orchestrator-core/notebooks/02_cache_aware_routing_and_the_load_tradeoff.ipynb) simulates adapters. |
 | Wide-EP (§8) | the `gke` overlay of the llm-d guide (32 H200, RoCE). For A4X, Google publishes NVIDIA Dynamo recipes. | guides, not a product | not in a lab |
 | Many clusters: spill-over as in §3, one level up | multi-cluster GKE Inference Gateway: one entry point, with an EPP in each cluster | Preview, 2026-03-17. We found no GA text. | not in a lab |
 
@@ -1116,15 +1123,17 @@ Three decisions stay with you:
 - **Who runs the engines.** Use GKE Inference Gateway when you need your own routing profile, LoRA adapters or P/D. If
   you do not want a cluster, Cloud Run has GPUs that scale to zero. An endpoint of the Gemini platform (the former
   Vertex AI) can also scale to zero (Preview).
-- **Which path feeds the HPA.** `AutoscalingMetric` needs no adapter, but its stage is Preview. The HPA goes to zero
-  without KEDA from GKE 1.37. On 2026-12-27, 1.37 is the default version on the Rapid channel only (verify). Thus keep
-  the adapter for a metric in production, and keep KEDA for scale to zero on an older cluster.
+- **Which path feeds the HPA.** `AutoscalingMetric` needs no third-party adapter, but its stage is Preview. The HPA
+  goes to zero without KEDA from GKE 1.37. On 2026-12-27, 1.37 is the default version on the Rapid channel only
+  (verify). Thus keep the adapter for a metric in production, and keep KEDA for scale to zero on an older cluster.
 - **Which signal.** Use `llm_d_epp_inflight_requests` if the pool keeps one replica or more. For a pool that goes to
   zero, turn on the `flowControl` gate and add the queue metric (§4.4). Nobody ran this combination for this
   repository.
 
-Checked 2026-12-27 (verify). `docs.cloud.google.com` was not readable during the check. Examine the stages and the GKE
-versions there before you rely on them.
+Checked 2026-12-27 (verify). On that date, we read these pages of `docs.cloud.google.com`: the GKE release notes, and
+the pages on GKE Inference Gateway and its routing options. We also read the pages on `AutoscalingMetric`, scale to
+zero with the HPA, capacity buffers, Pod snapshots and DRANET. We did not read other pages of the documentation.
+Examine the stages and the GKE versions there before you rely on them.
 
 ---
 
@@ -1234,6 +1243,7 @@ freely, I use a shared KV store instead."
 - llm-d guides, `github.com/llm-d/llm-d/tree/main/guides` (fetched 2026-09-26). The guides cover the optimized baseline, precise prefix-cache routing, tiered prefix cache, P/D disaggregation and flow control (and `router/flow-control.values.yaml`). They also cover workload autoscaling (queue-based, token-aware and SLO-aware KEDA paths), agentic serving and wide-EP.
 - Read again on 2026-12-27: llm-d Router v1.1.0 (CRDs, `docs/architecture.md`, `docs/operations.md`, chart values) and the llm-d v1.1.0 guides. Also vLLM v0.36.0, NVIDIA Dynamo v1.8.0, Kubernetes v1.38.0 (`kube_features.go`, `pkg/controller/podautoscaler`), KServe v0.21.0 and Ray 2.61.0.
 - Google Cloud blog, read 2026-12-27: [llm-d 1.0](https://cloud.google.com/blog/topics/ai-infrastructure/llm-d-1-0-an-open-source-stack-for-distributed-inference), [scale to zero on GKE](https://cloud.google.com/blog/products/containers-kubernetes/gke-adds-native-scale-to-zero-capabilities), [Prometheus metrics for the HPA](https://cloud.google.com/blog/products/containers-kubernetes/native-support-for-prometheus-metrics-in-gke) and [GKE at Next '26](https://cloud.google.com/blog/products/containers-kubernetes/whats-new-in-gke-at-next26). Also [TPU Sync](https://cloud.google.com/blog/topics/ai-infrastructure/introducing-tpu-sync-fast-kv-cache-and-weight-transfer-on-tpu), [KV offload to Managed Lustre](https://cloud.google.com/blog/topics/developers-practitioners/scaling-llm-inference-multi-node-kv-cache-offloading-with-gke-managed-lustre) and [multi-cluster GKE Inference Gateway](https://cloud.google.com/blog/products/containers-kubernetes/multi-cluster-gke-inference-gateway-helps-scale-ai-workloads).
+- Google Cloud documentation (`docs.cloud.google.com`), read 2026-12-27: the GKE release notes and the pages on GKE Inference Gateway. Also the pages on body-based routing, predicted latency-based routing and the multi-cluster set-up of the gateway. Also the pages on metrics for the HPA, scale to zero with the HPA, capacity buffers, Pod snapshots and DRANET.
 - NVIDIA Dynamo: README, router design, planner guide, `github.com/ai-dynamo/dynamo` (fetched 2026-09-26).
 - Kubernetes: Horizontal Pod Autoscaling (algorithm details, behavior, tolerance, scale to zero) and feature-gate pages, `github.com/kubernetes/website` (fetched 2026-09-26). Controller source `kubernetes/kubernetes` `pkg/controller/podautoscaler/replica_calculator.go` (`groupPods`, `calcPlainMetricReplicas`) and `pkg/features/kube_features.go`.
 - vLLM: V1 metrics (`vllm/v1/metrics/loggers.py`), automatic prefix caching design, KV connectors / disaggregated prefill docs.
@@ -1265,4 +1275,4 @@ these versions on a cluster. Examine each item again before you rely on it.
 - The tier bandwidths in §6 (DRAM 50 GB/s over PCIe, NVMe 6 GB/s, 20 GB/s RDMA store) are assumptions. The L4 price (\$0.70/hour on demand, `g2-standard-4`) is approximate. The us-central1 price on 2026-12-27 is \$0.71.
 - KServe's LLM resource and Ray Serve LLM feature details (P/D, prefix-aware routing): examine the current releases. On 2026-12-27: KServe 0.21.0 (`LLMInferenceService` in `v1alpha1` and `v1alpha2`) and Ray 2.61.0 (P/D, prefix-aware routing, multi-LoRA).
 - llm-d 1.1: predicted-latency profile, pod snapshots, fast model actuation, ModelExpress and router redundancy. The numbers are from the guides, `docs/operations.md` and the README of Dynamo.
-- Google Cloud, 2026-12-27: the stages, dates and GKE versions of "On Google Cloud" (§10), and the numbers of the callouts, which are Google's own.
+- Google Cloud, 2026-12-27: the stages, dates and GKE versions of "On Google Cloud" (§10), and the numbers of the callouts, which are Google's own. For prefill/decode disaggregation, Google's posts of Next '26 say GA: the [post on cloud networks](https://cloud.google.com/blog/products/networking/whats-new-in-cloud-networking-at-next26) (2026-04-22) and the [summary](https://cloud.google.com/blog/topics/google-cloud-next/google-cloud-next-2026-wrap-up) (2026-04-25, item 164). The GKE release notes and the pages on GKE Inference Gateway do not name it.

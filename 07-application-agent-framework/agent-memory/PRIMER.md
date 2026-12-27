@@ -488,9 +488,9 @@ $9.00 per M (5 Sep 2026, the same price on 2026-12-27, verify). Its cost is **$0
 The `token_cost` of the 07.2 lab, at its illustrative Gemini 3 Flash prices, gives $0.002335 for the same shape.
 
 But a provider bills the cached rate only after a request clears its caching minimum. This minimum is **4,096 tokens** on Gemini 3.x (the
-scaling primer §5.5, with 6,144 on 3.7 and 3.8 Flash). The minimum applies to the request or to the shared prefix, and which one
-is `(verify)`. The §3.4 call of the scaling primer agrees with "the request". `memcore.budget.turn_cost` applies the minimum (`billed_cached`). It
-assumes that the cache of the provider hits the same prefix as the cache of vLLM.
+scaling primer §5.5, with 6,144 on 3.7 and 3.8 Flash). Google's pages give the minimum as a cache token count and, for Gemini 4, as a shared
+prompt prefix of 4,096 tokens or more. The §3.4 call of the scaling primer agrees with a minimum on the request. `memcore.budget.turn_cost`
+assumes a minimum on the request (`billed_cached`). It also assumes that the cache of the provider hits the same prefix as the cache of vLLM.
 
 Each prompt of the session in the layout table is under 4,096 tokens (3,560 at turn 8). Thus on Gemini, **the provider bills no token as
 cached, and the layout does not change the bill**. Now give the agent a 4,000-token system prompt (tools and policies). The support turn of
@@ -509,10 +509,11 @@ smaller one, because the provider caches the larger one. This is a threshold, no
 
 *Each step down is one more turn whose prompt clears the 4,096-token minimum, so a larger system prompt can cost less. With a small system prompt, the three memory layouts cost the same. With a large one, memory before the history costs the most. `memcore.budget.hits_per_turn` and `memcore.budget.turn_cost` compute the values, and `tests/test_figures.py` pins the chart.*
 
-**Gemini 4, the current family on 2026-12-27, has implicit caching only** (the source of ADK 2.17.1). Gemini 4 Hydrogen costs \$1.50 input, \$0.075 cached,
-\$7.50 output and, from 2027-01-12, \$1.875 for a cache write, per M (verify). Thus a cache write is not free from that date. We did not confirm
-the minimum prompt size for a cache hit on Gemini 4, because we were not able to read its caching page. Read that page before you apply this
-model to Gemini 4 (verify). The minimum of Claude Opus 5.6 is 512 tokens (verify).
+**Gemini 4, the current family on 2026-12-27, has implicit caching only** (the model pages and the source of ADK 2.17.1). Gemini 4 Hydrogen costs
+\$1.50 input, \$0.075 cached, \$7.50 output and, from 2027-01-12, \$1.875 for a cache write, per M (verify). Thus a cache write is not free from
+that date. On Gemini 4, the cache applies to a shared prompt prefix of 4,096 tokens or more (the caching page and the model pages,
+2026-12-25). With that rule, `before_history` gets no cached price in the 4,000-token row, because its cached prefix stays at 4,000 tokens.
+The minimum of Claude Opus 5.6 is 512 tokens (verify).
 
 **Extraction has a price too.** An extraction call after every turn (600 tokens in, 60 out) costs
 **$0.00144** — 72% of a cached turn-8 answer ($0.00199, pinned, 4,000-token system prompt). It is also 22% of one billed at full price
@@ -579,7 +580,7 @@ flight"), the words of the user name nothing in memory.
 facts and the standing preferences that the agent always needs to know. The agent selects them by importance under a token budget. The
 platform client of mem0 got a profile of this type in 2.2.0 (2026-09-23): `get_profile()` returns one record per user, in a JSON schema (verify).
 
-> **New on Google Cloud (GA, blog of 2026-07-29).** Memory Bank is the managed memory of Agent Runtime (the former Vertex AI Agent Engine). It can now keep a structured profile for each scope, in a schema that you define, beside its natural-language memories. `retrieve_profiles` reads the profile without a similarity search, so it is a direct source for a pinned profile. (verify)
+> **New on Google Cloud (GA, 2026-07-15, platform release notes).** Memory Bank is the managed memory of Agent Runtime (the former Vertex AI Agent Engine). It can now keep a structured profile for each scope, in a schema that you define, beside its natural-language memories. `retrieve_profiles` reads the profile without a similarity search, so it is a direct source for a pinned profile. (verify)
 
 memcore's `MemoryAgent(mode="tools" | "implicit" | "pinned")` runs all three modes on the loop of agent-core, which it implements again.
 These are the results on the harness (`memcore.harness.compare_modes`). There are 30 users. The last session asks five questions about the
@@ -773,7 +774,7 @@ verify). Also, embeddings are the data. It is possible to invert a vector of a d
 ADK has `delete_memory()` in its base memory service from 2.13.0 (2026-10-22), but each service must implement it. In 2.17.1, the in-memory
 service does this and the Memory Bank service does not (verify). Do a test of the call on the service that you use.
 
-> **New on Google Cloud (in the SDK, stage not confirmed, checked 2026-12-27).** Memory Bank can have one TTL for each path: memories that you create, that it generates, and that it updates. It also keeps a revision of each change, for 365 days by default, and a revision holds the earlier text. From a search extract, the revisions of a deleted memory stay readable for 48 hours at most, so your deletion policy must include this period. (verify)
+> **New on Google Cloud (in the SDK, stage not confirmed, checked 2026-12-27).** Memory Bank can have one TTL for each path: memories that you create, that it generates, and that it updates. It also keeps a revision of each change, for 365 days by default, and a revision holds the earlier text. After a deletion, the revisions of the memory stay accessible for 48 hours at most (the page "Memory revisions", 2026-12-23). A rollback can recover the memory in that period, so your deletion policy must include it. (verify)
 
 ## 8. Tenancy, trust and memory poisoning
 
@@ -831,7 +832,7 @@ In memcore, each agent serves one principal. `recall` has no user argument, and 
 search. `memcore.agent.fence()` puts recalled memory between `<<<MEMORY …>>>` and `<<<END MEMORY>>>`, with a standing instruction. It
 escapes any delimiter inside the memory. Thus a stored `<<<END MEMORY>>>` cannot close the block.
 
-> **New on Google Cloud (2026-12-07, from a search extract).** The broad predefined roles of the platform, except the administrator role, no longer give access to the memories and the sessions of an agent. An agent with its own service account must have a narrow role, for example `roles/aiplatform.memoryUser` or `roles/aiplatform.sessionUser`, or a custom role. Agents on Agent Runtime with Agent Identity or the default service agent do not change. (verify)
+> **New on Google Cloud (IAM change, 2026-12-07, platform release notes).** The broad predefined roles of the platform, except the administrator role, no longer give access to the memories and the sessions of an agent. An agent with its own service account must have a narrow role, for example `roles/aiplatform.memoryUser` or `roles/aiplatform.sessionUser`, or a custom role. Agents on Agent Runtime with Agent Identity or the default service agent do not change.
 
 Audit events use the field names of the identity lab's `AuditEvent` (`event_type`, `agent`, `authority`, `user`, `tool`, `decision`,
 `reasons`, `args_hash`, `result_hash`, `provenance`, `session_id`, `invocation_id`). They add the new event types `memory.write`,
@@ -891,9 +892,9 @@ Google Cloud gives this layer in two forms. The managed form is Memory Bank and 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
 | Working memory and long-term memory (§1) | Sessions keeps the events and the state of a conversation. Memory Bank keeps the long-term memories. | GA, billed from 2026-09-01 | not in a lab, only listed in the [deploy README](memory-lab/deploy/gcp/README.md) |
-| The write path (§2, §5) | Memory Bank: `generate`, `create`, and `ingest_events` with a trigger rule: an event count, an interval or an idle time | in the SDK, stage not confirmed | not in a lab |
+| The write path (§2, §5) | Memory Bank: `generate`, `create`, and `ingest_events` with a trigger rule: an event count, an interval or an idle time | GA. `ingest_events`: 2026-07-08 (platform release notes) | not in a lab |
 | Retrieval in one partition (§3) | Memory Bank: a similarity search in one scope that must match exactly, 3 memories by default and 100 at most | GA | not in a lab |
-| Your own store (§3, §9) | Cloud SQL or AlloyDB with pgvector. Cloud SQL lists 0.8.7 (search extract), so set `hnsw.iterative_scan` there yourself. Agent Retrieval (the former Vector Search 2.0) has filters in the index and weighted RRF. | GA, Agent Retrieval from March 2026 | the store of [`deploy/gcp`](memory-lab/deploy/gcp/README.md) (Postgres) |
+| Your own store (§3, §9) | Cloud SQL or AlloyDB with pgvector. Cloud SQL lists 0.8.7 for PostgreSQL 13 and later (the extensions page, 2026-12-22), so set `hnsw.iterative_scan` there yourself. Agent Retrieval (the former Vector Search 2.0) has filters in the index and weighted RRF. | GA, Agent Retrieval from March 2026 | the store of [`deploy/gcp`](memory-lab/deploy/gcp/README.md) (Postgres) |
 | The context budget and the prefix cache (§5) | Implicit caching on the Gemini platform (the former Vertex AI), and explicit caches on Gemini 3.x. On your own vLLM, `cache_salt` and the block rules. | GA | [notebook 03](memory-lab/notebooks/03_memory_layouts_and_the_prefix_cache.ipynb) |
 | Consolidation (§7) | Memory Bank consolidates when it generates, and `REQUIRE_EXACT_MATCH` can limit this to memories with equal metadata. Your own job: a Cloud Run job and Cloud Scheduler. | GA, the metadata rule in the SDK | [notebook 04](memory-lab/notebooks/04_consolidation_as_a_scheduled_job.ipynb) and `deploy/gcp` |
 | Forgetting and deletion (§7) | Memory Bank: a TTL for each path, `DeleteMemory`, revisions | in the SDK, stage not confirmed | [notebook 05](memory-lab/notebooks/05_evaluate_forget_and_audit.ipynb), on your own store |
@@ -1063,7 +1064,7 @@ verified token, and the audit log records every read, write and forget."
   The serving-engine primer §5, `minengine.kv`, `minengine.perf`. vllm-serving-lab notebook 04. The vllm-internals primer §4.3. `capacity.py`.
   The sandboxed-execution primer §1.
 - **Read again on 2026-12-27**, libraries: pgvector 1.0.0, graphiti-core 1.0.1, vLLM v0.36.0, google-adk 2.17.1, mem0 2.2.1, the GenAI conventions v0.1.0.
-  For Google Cloud: the `google-cloud-aiplatform` SDK 2.13.0, the Memory Bank protos and the price pages of Google Cloud.
+  For Google Cloud: the `google-cloud-aiplatform` SDK 2.13.0, the Memory Bank protos, the price pages and the documentation pages that this primer names.
 
 ---
 
@@ -1085,11 +1086,11 @@ block size, the pgvector iterative scans, Graphiti 1.0 and the Gemini 4 cache ru
 | Qwen2.5 tool calls with `--tool-call-parser hermes`. Model sizes and licences (Qwen2.5-1.5B-Instruct, bge-small-en-v1.5). | vLLM docs. The Hugging Face cards were not reachable. |
 | pgvector 0.8.6: index dimension limits, HNSW defaults, iterative scans from 0.8.0 and on by default in 1.0.0, Docker tags | pgvector repo, tags v0.8.6 and v1.0.0 |
 | SQLite FTS5 `secure-delete` from 3.42.0. Colab's SQLite version. | The test has the date 2023-02-17. We did not examine the release. The lab does a check for the feature. |
-| Gemini 3.5 Flash $1.50 / $0.15 / $9.00 per M (5 Sep 2026). Gemini 3 Flash illustrative $0.50 / $0.05 / $3.00. The 4,096-token caching minimum on Gemini 3.x, and if it applies to the request or the shared prefix. That the provider caches the same prefix as vLLM. | From the scaling primer and the 07.2 lab. The last two are assumptions of our model. |
+| Gemini 3.5 Flash $1.50 / $0.15 / $9.00 per M (5 Sep 2026). Gemini 3 Flash illustrative $0.50 / $0.05 / $3.00. The 4,096-token caching minimum on Gemini 3.x. That it applies to the request. That the provider caches the same prefix as vLLM. | From the scaling primer and the 07.2 lab. The last two are assumptions of our model. Google's pages give the minimum as a cache token count and, for Gemini 4, as a shared prompt prefix. |
 | L4 121 TFLOP/s bf16 dense, 300 GB/s. H100-SXM 989 TFLOP/s, 3.35 TB/s (roofline inputs). | datasheet values as in `minengine.perf` |
 | OTel GenAI memory operations and `gen_ai.memory.*` attributes | tagged in v0.1.0, stability `development` |
 | Cloud Scheduler to Cloud Run job with an OAuth token. That `roles/run.invoker` is sufficient for `jobs.run`. | We read the samples. We did not examine the role. |
 | Managed services: Memory Bank, AgentCore Memory, Anthropic memory tool, mem0 Platform, Zep Cloud, Letta Cloud | SDK and repo sources only, no prices (Memory Bank: the next row) |
-| Memory Bank: price from 2026-09-01, profiles, trigger rules, TTL paths, 365-day revisions, 48 hours after a deletion, 3 and 100 memories. The IAM change of 2026-12-07. pgvector 0.8.7 on Cloud SQL. | Price page, blog, SDK and protos. The IAM change, the 48 hours and the pgvector version are only from search extracts. The API sources do not say if `DeleteMemory` removes revisions. |
-| Gemini 4: implicit caching only, prices, cache-write price from 2027-01-12. The minimum prompt size for a cache hit. The 512-token minimum of Claude Opus 5.6. | ADK source, price page and Anthropic's caching page. The Gemini 4 minimum is not confirmed: its caching page was not reachable. |
+| Memory Bank: price from 2026-09-01, profiles, trigger rules, TTL paths, 365-day revisions, 48 hours after a deletion, 3 and 100 memories. The IAM change of 2026-12-07. pgvector 0.8.7 on Cloud SQL. | Price page, SDK and protos. On 2026-12-27 we read the platform release notes on `docs.cloud.google.com`. They give GA for the profiles from 2026-07-15 and for `ingest_events` from 2026-07-08, and they give the IAM change. The page "Memory revisions" gives the 48 hours, and the Cloud SQL extensions page gives the pgvector version. A deletion adds a revision, and the revisions stay accessible for 48 hours at most. The revisions page does not say when Memory Bank erases the data. The Vertex AI release notes of 2025-11-07 give a Preview for the revisions. No later entry names their stage, and the page "Memory revisions" has no Preview label. The GA note of `ingest_events` includes the revision settings of ingested events. |
+| Gemini 4: implicit caching only, prices, cache-write price from 2027-01-12. The minimum for a cache hit: a shared prompt prefix of 4,096 tokens. The 512-token minimum of Claude Opus 5.6. | ADK source, price page and Anthropic's caching page. For the Gemini 4 cache rules: Google's caching page and model pages on `docs.cloud.google.com` (2026-12-25). |
 | AgentPoison, MINJA, PoisonedRAG headline rates and venues | Not examined (papers unreachable). |

@@ -363,7 +363,7 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 
 The scores in this table are from index v4.1.1. On 2026-12-27 the board used index v5 with a new scale, so do not put a v5 score in this table. The closed tier also has newer models. The Google Cloud price pages list Claude Fable 5.2 and Opus 5.6, GPT 6.3 Astra, Grok 4.7, Muse Spark 1.3 and Gemini 4 (verify).
 
-> **New on Google Cloud (available, October to November 2026).** The platform page lists four Gemini 4 models: Argon (2026-10-13), Hydrogen (2026-11-12), Neon (2026-11-18) and Carbon (November). Only the Argon date comes from a Google page, and the other dates come from search extracts. The four models have a 1M context and 64K output tokens, or up to 1M output tokens with Long Decode. (verify)
+> **New on Google Cloud (GA, October to December 2026).** The platform has four Gemini 4 models, each GA: Argon (2026-10-13), Carbon (2026-11-10), Hydrogen (2026-11-12) and Neon (2026-11-18). The dates are in the release notes and on the model pages. Gemini Helium (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in select regions. The start page for the latest models lists it with these four. The four Gemini 4 models have a 1M context and 64K output tokens, or up to 1M output tokens with Long Decode.
 
 **The open frontier:**
 
@@ -604,8 +604,8 @@ On Google Cloud, an open model has two forms. It is a managed endpoint with a pr
 |---|---|---|---|
 | Select an open-weight model (§4) | Model Garden, "over 200 models" from Google, partners and open labs | available | not in a lab |
 | Google's open family (§4.7) | Gemma 4: a Model Garden endpoint, a managed 26B MoE, Cloud Run, GKE, or TPU | available, 2026-04-02 | not in a lab |
-| Closed frontier models (§6) | Gemini 4: Neon, Hydrogen, Carbon, Argon | available, October to November 2026 | not in a lab. The agent labs of layer 07 use a Gemini Flash model. |
-| Closed models of other labs (§6) | Claude, Grok, Muse Spark and GPT models in Model Garden | GPT: private preview, 2026-10-21. Later stage not found. | not in a lab |
+| Closed frontier models (§6) | Gemini 4: Neon, Hydrogen, Carbon, Argon. Also Gemini Helium. | GA. Gemini 4: October to November 2026. Helium: 2026-12-18, for verified enterprise customers in select regions | not in a lab. The agent labs of layer 07 use a Gemini Flash model. |
+| Closed models of other labs (§6) | Claude, Grok, Muse Spark and GPT models in Model Garden | GPT: limited GA, with access on application (the partner page, 2026-12-23). Private preview from 2026-10-21. | not in a lab |
 | Hosted open endpoints (§8) | managed open models, with a price per token | available | not in a lab |
 | Self-hosted open model (§8) | `gcloud ai model-garden models deploy` to an endpoint of the Gemini platform | in gcloud from 523.0.0, 2025-05-20 | not in a lab |
 | Self-hosted open model, your own engine (§8) | vLLM on Cloud Run GPUs or on GKE | GA | [`deploy/gcp/cloud-run`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/cloud-run/) and [`deploy/gcp/gke`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/gke/) |
@@ -664,6 +664,7 @@ Checked 2026-12-27 (verify).
 
 - vLLM v0.36.0: `docs/models/supported_models.md` and the files in `recipes/models/`. They give the sizes, the experts, the attention and the dates of the new models. The other vendor pages were not readable. Statements from search extracts say so.
 - Google Cloud prices: https://cloud.google.com/model-garden/pricing · https://cloud.google.com/model-garden/partner-models/pricing · Machines for a deployment: https://cloud.google.com/products/gemini-enterprise-agent-platform/pricing · Gemini platform: https://cloud.google.com/gemini/platform
+- Google Cloud documentation, release notes: https://docs.cloud.google.com/gemini-enterprise-agent-platform/release-notes · Latest Gemini models, with their model pages: https://docs.cloud.google.com/gemini/platform/models/start/get-started-with-gemini-4 · OpenAI partner models: https://docs.cloud.google.com/gemini/platform/models/partner-models/openai. This check read no other page of the documentation.
 - Google Cloud blog, the next OLMo on TPUs: https://cloud.google.com/blog/products/ai-machine-learning/co-designing-the-next-olmo-model-on-google-cloud-tpus
 - Google Cloud blog, Gemma 4: https://cloud.google.com/blog/products/ai-machine-learning/gemma-4-available-on-google-cloud
 - Google Cloud blog, OpenAI models: https://cloud.google.com/blog/products/ai-machine-learning/google-cloud-brings-openai-models-to-customers

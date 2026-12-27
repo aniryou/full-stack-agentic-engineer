@@ -48,8 +48,8 @@ Nobody ran `terraform apply` or a deployment on this date.
   1.17.3 and the google provider 8.12.0. The image pin is vLLM v0.30.0, and the current release is v0.36.0.
 * **A teacher that you do not serve.** The Batch mode of a Gemini model costs half of its standard price. Compare that
   bill with the L4 time of this deploy (PRIMER §3 and §10, "On Google Cloud"). You get text, not logits.
-* **A long run.** Cloud Run jobs with a GPU can run for up to 12 hours (Preview, 2026-10-30, from a search extract). This
-  lab uses a service, not a job.
+* **A long run.** Cloud Run jobs with a GPU can run for up to 12 hours (Preview, Cloud Run release notes of 2026-10-30).
+  This lab uses a service, not a job.
 
 ## Cost and cleanup
 

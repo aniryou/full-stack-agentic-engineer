@@ -661,10 +661,10 @@ time approaches the time of the slower hop, not the sum (`load_time(..., streame
 behind safetensors loaders that read directly into device memory. It is also the idea behind model
 streamers such as the Run:ai Model Streamer load format in vLLM (verify).
 
-> **New on Google Cloud (GA, 2026-04-22).** Cloud Storage has two products that move the limit of the service.
-> **Rapid Bucket** (zonal buckets, the former Rapid Storage) became GA on that date and gives more than 15 TB/s.
-> **Rapid Cache** is the new name of Anywhere Cache. It adds up to 2.5 TB/s of zonal reads to a bucket that you have,
-> with no code change. (verify)
+> **New on Google Cloud (GA, 2026-03-10).** Cloud Storage has two products that move the limit of the service.
+> **Rapid Bucket** (zonal buckets, the former Rapid Storage) became GA on that date (Cloud Storage release notes) and
+> gives up to 15 TB/s. **Rapid Cache** is the new name of Anywhere Cache, from 2026-03-24. It adds up to 2.5 TB/s
+> of zonal reads to a bucket that you have, with no code change. (verify)
 
 Host-to-device copies from pinned memory run near the PCIe rate. But for pageable memory, the driver must
 stage the data through a pinned bounce buffer. The assumptions here are 25 GB/s (pinned) against 12 GB/s (pageable) on PCIe Gen4.
@@ -760,9 +760,11 @@ adds $R/{M}$ on top, and it does not move $\tau^{*}$. At this failure rate, a 10
 costs more than everything a 10 s checkpoint wastes (4.2%). Thus fast restart is a lever next to fast
 checkpoints: hot spare nodes, checkpoints replicated in peer memory, pre-initialised jobs.
 
-> **New on Google Cloud (GA, November 2026).** For TPUs, **GKE dynamic slicing** makes a slice from nodes that already
-> run, through optical switches, for slices of up to 8,000 chips. This decreases $R$: Google reports a recovery that is
-> 4.5× faster. **Cloud Pathways on GKE** adds elastic training and the replacement of a slice during a job. (verify)
+> **New on Google Cloud (GA, 2026-08-03, GKE release notes).** For Ironwood TPUs, **GKE dynamic slicing** makes a
+> slice from nodes that already run, through optical switches. This decreases $R$: Google reports a recovery that is
+> up to 4.5× faster. Google's monthly digest of 2026-12-22 gives slices of up to 8,000 chips. **Pathways on Cloud**
+> (GA on GKE, 2026-11-09, AI Hypercomputer release notes) adds elastic training and the replacement of a slice during
+> a job. (verify)
 
 ![The share of wall-clock time that a 16,384-GPU job loses at each checkpoint interval, for a 60 s and a 10 s checkpoint and for a 60 s checkpoint with a 10-minute restart.](figures/checkpoint-waste-vs-interval.svg)
 
@@ -929,26 +931,29 @@ Derived entries:
 
 - The table gets the RTX PRO 6000 tensor rates from its 4 PFLOPS sparse-FP4 headline. It halves that
   value, then halves it again for each wider precision.
-- The table assumes that Ironwood's bf16 is half its 4,614 TFLOPS fp8. Google's TPU table gives the same value (2,307,
-  verify).
+- The table assumes that Ironwood's bf16 is half its 4,614 TFLOPS fp8. Google's TPU7x page gives the same value (2,307).
 - B200 is the HGX board (192 GB physical, 180 GB usable).
 - FP4 on the MI355X is MXFP4.
 
-The T4 has no bf16, tf32 or fp8 paths. Do not compare the three ICI values directly. The value of the v5e is probably
-for one direction, and the value of Ironwood is for both directions (verify).
+The T4 has no bf16, tf32 or fp8 paths. Do not compare the three ICI values directly. The value of Ironwood is for both
+directions (the TPU7x page), and the value of the v5e is probably for one direction (verify).
 
 **Parts after the table.** NVIDIA Vera Rubin and AMD's MI400 series are not in the catalogue. For more about them, see
 the [deployment primer §6](../gpu-deployment/gpu-deployment-primer.md#6-the-rack-is-the-new-unit-of-deployment).
 
 - **Vera Rubin NVL72** ships (November 2026). Each GPU has 288 GB of HBM4 at 19.2 TB/s and 3.6 TB/s of NVLink 6, in a
-  domain of 72 GPUs (verify). NVIDIA gives 17.5 PFLOPS at fp8. The check did not find if this rate is dense, so
-  `specs.py` does not have the part.
+  domain of 72 GPUs (verify). Google's A5X machine page (2026-12-17) prints 22 TBps for the same HBM4. NVIDIA gives
+  17.5 PFLOPS at fp8. The check did not find if this rate is dense, so `specs.py` does not have the part.
 - **AMD Instinct MI455X** is the AI part of the MI400 series: 432 GB of HBM4, in a Helios rack of 72 GPUs (verify). AMD's
   documents disagree about its bandwidth (23.3 or 19.6 TB/s).
 
 > **New on Google Cloud (GA, 2026-11-06).** **A5X** is Vera Rubin NVL72 as bare-metal machines of 4 GPUs and 8 ConnectX-9
-> NICs, with up to 72 GPUs in one NVLink domain. It needs a project on the allowlist and a reservation through the account
-> team. On GKE, it needs version 1.37.3-gke.1247000 or later. (verify)
+> NICs, with up to 72 GPUs in one NVLink domain. It needs a reservation through the account team (the machine page,
+> 2026-12-17). It also needs a project on the allowlist (the A5X blueprint of Google's Cluster Toolkit on GitHub). On
+> GKE, it needs version 1.37.3-gke.1247000 or later.
+>
+> The Compute Engine Service Level Agreement does not apply to the A5X, A4X Max and A4X series (the machine page).
+> (verify)
 
 **Vendors now make different silicon for decode.** Google announced its eighth TPU generation as two chips on 2026-04-22,
 and its product page still said "Coming soon" on 2026-12-27 (verify):
@@ -1006,33 +1011,35 @@ product for the weights and a way to get the capacity. The table maps the concep
 | Parallel weight fetch ([§6.1](#61-parallel-and-streamed-loading)) | Cloud Storage with the Run:ai Model Streamer or Cloud Storage FUSE, Rapid Bucket, Rapid Cache | GA | FUSE in [layer 03's `deploy/gke`](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) |
 | Shared disk for weights ([§6](#6-storage-and-cold-start)) | Hyperdisk ML, up to 2 TiB/s for one volume | GA | not in a lab |
 | Checkpoint storage ([§7.2](#72-how-often-to-checkpoint-youngdaly)) | Managed Lustre, up to 10 TB/s | GA. GPUDirect Storage on A5X announced, 2026-10-21 | not in a lab |
-| Failures and repair ([§7](#7-reliability-at-scale)) | Cluster Director makes Slurm GPU clusters and replaces faulty nodes. GPU Health Recovery finds the fault on A4X and A4X Max. | Cluster Director GA, 2025-12-18. GPU Health Recovery Preview, 2026-12 | not in a lab |
+| Failures and repair ([§7](#7-reliability-at-scale)) | Cluster Director makes Slurm GPU clusters and replaces faulty nodes. GPU Health Recovery, a module of Google's Cluster Toolkit on GitHub, finds the fault on A4X and A4X Max. | Cluster Director GA, 2025-12-18. GPU Health Recovery Preview, 2026-12 | not in a lab |
 | Price of a GPU-hour ([§8](#8-the-cost-of-a-token)) | on demand, Spot, DWS flex-start, calendar mode, 1-year and 3-year commitments | GA | core notebook `04_loading_reliability_and_cost`, September 2026 prices |
-| Obtainability ([§10](#10-getting-hardware)) | Spot, DWS, reservations, and `gcloud compute advice capacity` | GA. Capacity advice GA, 2026-10-13 | Spot in [`deploy/gcp`](gpu-bench-lab/deploy/gcp/README.md), flex-start in [layer 03](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) |
+| Obtainability ([§10](#10-getting-hardware)) | Spot, DWS, reservations, and `gcloud compute advice capacity` | GA. Capacity advice: Preview (command GA in gcloud from 2026-10-13) | Spot in [`deploy/gcp`](gpu-bench-lab/deploy/gcp/README.md), flex-start in [layer 03](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) |
 
 GPU families (September 2026, checked again on 2026-12-27, verify):
 
 - **G2** (L4, for example `g2-standard-4` = 1 L4, \$0.71/hr on demand and \$0.42/hr on Spot in us-central1),
-- **N1 + T4**. The T4 reaches its end of support on Google Cloud on 2027-08-01 (verify), so use G2 for new work.
+- **N1 + T4**. The T4 reaches its end of support on Google Cloud on 2027-08-01 (Compute Engine release notes,
+  2026-09-22), so use G2 for new work.
 - **A2** (A100 40 GB `a2-highgpu-*`, 80 GB `a2-ultragpu-*`),
 - **A3** (H100). On demand, it is available only as `a3-highgpu-8g`, ~$88/hr. Smaller A3 shapes come
   through Spot or flex-start. **A3 Mega** adds GPUDirect-TCPXO to the network.
 - **A3 Ultra** (H200) and **A4** (B200, NVLink 1.8 TB/s per GPU), **A4X** (GB200 NVL72) and **A4X Max**
   (GB300 NVL72). These use GPUDirect RDMA over ConnectX NICs on a rail-aligned network. The NICs are
-  ConnectX-7 on A3 Ultra, A4 and A4X, and ConnectX-8 on A4X Max (verify).
+  ConnectX-7 on A3 Ultra, A4 and A4X, and ConnectX-8 on A4X Max (verify). Google's machine page gives 279 GB for each
+  GPU of A4X Max, and the §9 table has the physical 288 GB of the GB300.
 - **A5X** (Vera Rubin NVL72, ConnectX-9, §9).
 - **G4** (RTX PRO 6000 Blackwell, 96 GB): \$4.50/hr on demand and \$1.78/hr on Spot for `g4-standard-48`.
 
-> **New on Google Cloud (stage not confirmed, checked 2026-12-27).** The price list has G4 machines with a **part of one
-> GPU**. `g4-standard-6`, `-12` and `-24` have 1/8, 1/4 and 1/2 of an RTX PRO 6000. The 1/4 part, approximately 24 GB,
-> costs \$0.51/hr on Spot in us-central1, near an L4, and it has fp4. (verify)
+> **New on Google Cloud (GA, 2026-04-22).** The Compute Engine release notes and the price list have G4 machines with a
+> **part of one GPU**. `g4-standard-6`, `-12` and `-24` have 1/8, 1/4 and 1/2 of an RTX PRO 6000. The 1/4 part,
+> approximately 24 GB, costs \$0.51/hr on Spot in us-central1 (verify), near an L4, and it has fp4.
 
-**Cloud Run** has L4 and RTX PRO 6000 GPUs, with per-second billing and scale to zero. A search extract also
-gives half of an RTX PRO 6000, in Preview from 2026-11-18, but we did not confirm it (verify).
+**Cloud Run** has L4 and RTX PRO 6000 GPUs, with per-second billing and scale to zero. It also has half of an
+RTX PRO 6000, in Preview from 2026-11-18 (Cloud Run release notes).
 
-**TPUs**: v5e, v6e and TPU7x "Ironwood" are available as Compute Engine VMs or through GKE (verify). The
-release notes give 2026-03-31 as the GA date of Ironwood (verify). An Ironwood chip costs \$12.00 per hour on demand and \$4.53 on Spot in us-central1 (2026-12-27,
-verify).
+**TPUs**: v5e, v6e and TPU7x "Ironwood" are available as Compute Engine VMs or through GKE (verify). Ironwood is GA
+from 2026-03-31 (TPU release notes). An Ironwood chip costs \$12.00 per hour on demand and \$4.53 on Spot in
+us-central1 (2026-12-27, verify).
 
 The ability to get the capacity is as important as the price. **On-demand** is the simplest, and it is the
 most difficult to get for large parts. **Spot** is up to 91% lower in cost, and the provider can preempt it
@@ -1046,9 +1053,9 @@ The Spot price depends on the region, and it can change one time per day. An H10
 7 days). On GKE, you use it through Kueue ProvisioningRequest (layer 03). A Compute Engine VM can also ask for it
 directly (verify).
 
-Two more options reserve capacity. In **calendar mode**, you reserve a future block of 1 to 90 days. The GPU
-machines must have 8 GPUs, and you pay for the full block (verify). With **reservations**, you hold capacity that you pay
-for, if you use it or not.
+Two more options reserve capacity. In **calendar mode**, you reserve a future block of 1 to 90 days. It is only for
+some machine series (the A4 and A3 families, H4D) and TPUs. You pay for the full block (verify). With
+**reservations**, you hold capacity that you pay for, if you use it or not.
 
 **Which one to use** (prices of us-central1, 2026-12-27, verify):
 
@@ -1185,7 +1192,11 @@ $/M tokens is $/GPU-hr over tokens/s × utilisation."
   - The Cloud TPU product page and the technical article on TPU 8t and 8i.
   - Google's posts on A5X (GTC Berlin 2026), on storage (Google Cloud Next 2026) and on AI infrastructure (monthly recap).
   - Cluster Toolkit v1.111.0, and the SkyPilot price catalogue for the prices of other regions and of Lambda.
-  - Search extracts only, not the pages: Google Cloud documentation, NVIDIA, AMD and Kaggle.
+  - Google Cloud documentation: the release notes of Compute Engine, Cloud Run, Cloud Storage, GKE, AI Hypercomputer,
+    the TPUs and the Cloud SDK. Also the pages for the accelerator-optimized machines (2026-12-17), TPU7x, the T4 end
+    of support, calendar mode, GKE dynamic slicing and "View resource availability". This check read no other page of
+    the documentation.
+  - Search extracts only, not the pages: NVIDIA, AMD and Kaggle.
 - R. Pope et al., "Efficiently Scaling Transformer Inference", MLSys 2023. It analyses inference cost and
   model partitions in the same spirit.
 - J. Kaplan et al., "Scaling Laws for Neural Language Models", 2020. It gives the count of 2N FLOPs per
@@ -1239,8 +1250,16 @@ Product facts in this primer and in `roofline-core/roofline/specs.py`, as of Sep
   GPUs and NICs, and the availability of small A3 shapes. DWS flex-start (up to 7 days) and calendar mode. Cloud Run GPU
   types, the TPU7x GA date (2026-03-31 in the release notes), and quota behaviour for new accounts.
 - Google Cloud facts of the second check: the DWS price for the region, because two Google pages disagree. The access rules
-  and the GKE version of A5X. The stage of the G4 parts, of TPU 8t and 8i, and of GPUDirect Storage on A5X. The throughput
-  of Rapid Bucket, Rapid Cache, Hyperdisk ML and Managed Lustre. The end of support of the T4 (2027-08-01).
+  and the GKE version of A5X. The price of the G4 parts, and the stage of TPU 8t and 8i and of GPUDirect Storage on A5X.
+  The throughput of Rapid Bucket, Rapid Cache, Hyperdisk ML and Managed Lustre. For Rapid Bucket, the product page
+  (2026-12-14) says up to 15 TB/s, and Google's post of April 2026 says more than 15 TB/s. The end of support of the T4
+  (2027-08-01, on the page `compute/docs/eol/t4-eos`).
+- The memory bandwidth of the Rubin GPU. The primer keeps 19.2 TB/s from NVIDIA's pages, and Google's A5X machine page
+  (2026-12-17) prints 22 TBps.
+- The memory of the GB300. The catalogue has 288 GB, the physical value, and Google's machine page gives 279 GB for each
+  GPU of A4X Max.
+- The memory of TPU7x. Google's TPU7x page says "192 GiB of HBM", approximately 206 GB, and the catalogue has 192 in a
+  GB column.
 - Free and low-cost tiers: Colab (T4, no published quota), Kaggle (2×T4, 30 GPU-hours per week), and
   the Vast.ai, RunPod, Lambda and Modal offers. The up-to-date list is in [`COMPUTE.md`](../../COMPUTE.md).
 - The Run:ai Model Streamer as a vLLM load format. The loader behaviour of safetensors.

@@ -73,7 +73,7 @@ after you deploy the agent, and Terraform cannot express every binding. The runb
   these.
 * **VPC Service Controls** must have an organisation access policy. If the perimeter is incorrect,
   VPC Service Controls can lock *you* out of the project. Start with the gcloud dry-run YAML in
-  `../scripts/vpc_sc_mcp_rule.yaml` for the MCP-attribute rule.
+  `../scripts/vpc_sc_mcp_rule.yaml`. Its MCP conditions are comments, because neither shape is the documented one.
 * **Org policy custom constraints / PAB** are organisation-scoped. One of the constraints
   (`aiplatform.googleapis.com/ReasoningEngine`) is illustrative, and it has the mark `# VERIFY:`.
 * **Terraform-deployed engine** (`deploy_agent_with_terraform`) must have a source archive and a
@@ -105,8 +105,8 @@ snapshot in `docs/sources.md` (5 Sep 2026) did not confirm. These facts are:
   does not remove the identity that `../scripts/deploy_mcp_cloud_run.sh` sets. The field does not exist before provider 8.4.0,
   thus the minimum provider version is now 8.4. We read this plan behavior from the provider schema, where the field is
   optional and not computed. Nobody ran a plan against a project (verify).
-* An unconfirmed extract of the documentation says that VPC-SC covers a gateway created after 2026-09-08. The gateway
-  must use an agent connectivity template with VPC egress (verify). The gateway in this folder has no template.
+* VPC-SC supports only a gateway that you created after 2026-09-08 (platform release notes, 2026-09-09). The gateway
+  must use an agent connectivity template in `ALL_TRAFFIC` egress mode. The gateway in this folder has no template.
 * The default of `agent_model` is `gemini-3.8-flash`. The Gemini 2.5 line passed its retirement date on 2026-10-20 (verify).
 
 ## Cost and cleanup

@@ -217,8 +217,9 @@ This section covers capacity and cost. The map of the stack to Google Cloud prod
    `(verify)`, and Cloud Run GPUs have their own quota `(verify)`.
 3. **Approval.** T4 and L4 requests are usually approved quickly. A100 and H100 are hard to obtain for new or
    individual accounts: plan GCP work around L4 and rent A100/H100 elsewhere (§4) unless you already hold the quota
-   (§5.3 compares the prices). `gcloud compute advice capacity` (GA, 2026-10-13) reports how obtainable a shape is
-   before you create a VM `(verify)`.
+   (§5.3 compares the prices). `gcloud compute advice capacity` estimates how obtainable Spot or flex-start VMs of a
+   shape are before you create one; it gives no advice for on-demand capacity and reserves nothing. The command is in
+   gcloud's GA track from 2026-10-13, but Google's guide still marks the feature as a Preview `(verify)`.
 4. **One project per lab,** with a budget and alerts (§8), so a whole lab can be torn down or shut down at once.
 
 ### 5.2 GPUs on GCP: shapes, prices, obtainability
@@ -229,11 +230,11 @@ Prices are per hour for the whole machine in us-central1, read on 2026-12-27 `(v
 |---|---|---|---|---|---|
 | T4 16 GB | N1 with T4s attached; end of support on 2027-08-01 `(verify)`, so use G2 for new work | \$0.35 for the GPU alone, ~\$0.54 with an `n1-standard-4` | \$0.21 for the GPU alone, ~\$0.31 with the VM | — | quota usually approved quickly |
 | L4 24 GB | G2: `g2-standard-4` (1 GPU) … `g2-standard-24` (2 GPUs) | \$0.71 (1 GPU), \$2.00 (2 GPUs) | \$0.42 (1 GPU), \$1.20 (2 GPUs) | no discount: the on-demand price | easy; also on Cloud Run and GKE |
-| RTX PRO 6000 96 GB | G4: `g4-standard-48` (1 GPU); the price list also has 1/8, 1/4 and 1/2 of a GPU (`g4-standard-6`, `-12`, `-24`), stage not confirmed `(verify)` | \$4.50 (1 GPU) | \$1.78 (1 GPU); \$0.51 for the 1/4 part, ~24 GB | \$2.25 (1 GPU) | generally available; also on Cloud Run |
+| RTX PRO 6000 96 GB | G4: `g4-standard-48` (1 GPU); the price list also has 1/8, 1/4 and 1/2 of a GPU (`g4-standard-6`, `-12`, `-24`), GA from 2026-04-22 | \$4.50 (1 GPU) | \$1.78 (1 GPU); \$0.51 for the 1/4 part, ~24 GB | \$2.25 (1 GPU) | generally available; also on Cloud Run |
 | A100 40 GB | A2: `a2-highgpu-1g`; `a2-highgpu-2g` and up for NVLink between GPUs | \$3.67 (1 GPU), \$7.35 (2 GPUs) | \$2.20 (1 GPU), \$4.41 (2 GPUs) | \$2.00 (1 GPU), \$4.00 (2 GPUs) | hard |
 | A100 80 GB | `a2-ultragpu-1g` and up | \$5.07 (1 GPU) | \$3.04 (1 GPU) | \$2.40 (1 GPU) | hard |
 | H100 80 GB | A3: on demand only as `a3-highgpu-8g`; the 1-, 2- and 4-GPU shapes have Spot and flex-start prices only | \$88.49 for 8 GPUs (\$11.06 per GPU) | \$52.70 for 8 GPUs; \$6.59 per GPU, also as one `a3-highgpu-1g` | \$38.32 for 8 GPUs (\$4.79 per GPU) | hard; one on-demand NVLink hour costs ~\$88 |
-| H100 Mega, H200, B200 | A3 Mega (GPUDirect-TCPXO); A3 Ultra and A4 (GPUDirect RDMA over ConnectX-7 NICs) | \$93.40; \$84.81; A4 not listed | \$52.60; \$50.87; \$43.60 | \$40.32; \$42.40; \$64.44 | not a learning-budget option: 8 GPUs at a time |
+| H100 Mega, H200, B200 | A3 Mega (GPUDirect-TCPXO); A3 Ultra and A4 (GPUDirect RDMA over ConnectX-7 NICs) | \$93.40; \$84.81 (a list price: Google's machine page says that A3 Ultra and A4 cannot be created on demand); A4 not listed | \$52.60; \$50.87; \$43.60 | \$40.32; \$42.40; \$64.44 | not a learning-budget option: 8 GPUs at a time |
 | GB200, GB300 and Vera Rubin NVL72 | A4X (ConnectX-7), A4X Max (ConnectX-8), A5X (ConnectX-9, GA 2026-11-06 `(verify)`) | no price found | — | — | reserved capacity through the account team `(verify)` |
 
 **The Spot price is regional.** Google's pages advertise up to 91 % off, but in us-central1 most of these shapes are
@@ -249,7 +250,7 @@ before you choose a zone.
 | On-demand (`STANDARD`) | a VM or node now, if the zone has capacity and you have quota | list price | A100/H100 stock-outs; H100 only as an 8-GPU VM | fallback when Spot is unavailable |
 | Spot (`SPOT`) | the same machine on spare capacity | ~40 % below on demand for G2, A2 and A3 in us-central1, ~60 % for G4; the lowest of Google's prices for G2, G4 and A4, but not for an A100 or H100 | can be preempted at any time with ~30 s notice `(verify)`; no capacity guarantee; the price moves by region and day | the default for every GPU VM and node pool in the labs' Terraform |
 | DWS flex-start (`FLEX_START`) | ask for N GPUs; they are provisioned when capacity frees up and then run for a bounded time (10 minutes to 7 days `(verify)`), without preemption during the run `(verify)`; on GKE with queued provisioning the request is all-or-nothing, through a Kueue ProvisioningRequest | below Spot for A100 and H100 (\$4.79 against \$6.59 per H100-hour), above it for G4 and A4, no discount on L4 | an unknown wait; a bounded run; not offered for A4X, A4X Max or A5X `(verify)` | layer 03's optional flex-start pool (on L4, so it shows the queueing and saves nothing); the practical way to try A100/H100 without a reservation |
-| DWS calendar mode | a block of capacity booked for fixed future dates: 1–90 days, requested at least 87 hours ahead `(verify)` | \$41.60/hr for `a3-highgpu-8g` (\$5.20 per GPU), \$90.22 for `a4-highgpu-8g` | 8-GPU shapes only (and TPUs), and you pay for the whole window | not needed for the labs |
+| DWS calendar mode | a block of capacity booked for fixed future dates: 1–90 days, requested at least 87 hours ahead (GA from 2025-12-17) | \$41.60/hr for `a3-highgpu-8g` (\$5.20 per GPU), \$90.22 for `a4-highgpu-8g` | only some machine series (A4, A3 Ultra, A3 Mega, A3 Edge, A3 High with 8 GPUs, H4D) and TPUs, and you pay for the whole window | not needed for the labs |
 | Reservations and committed use | capacity held in a zone; 1- or 3-year commitments for discounts | billed whether used or not | idle cost | production only; a ComputeClass fallback list usually starts from one ([`CURRICULUM.md`](CURRICULUM.md) module 03.5) |
 
 **Two price lists.** Google publishes flex-start and calendar prices twice, and both price the same thing: the whole
@@ -318,7 +319,7 @@ and 03 rows add metric ingestion, the 05 row the load balancer.*
 | 01 [`gpu-bench-lab/deploy/gcp/terraform`](01-hardware-gpu-fabric/roofline-and-fabric/gpu-bench-lab/deploy/gcp/terraform/) | one Spot `g2-standard-4` (L4) VM from a Deep Learning VM image; a startup script runs the suite and uploads JSON to a GCS bucket; `max_run_duration` ends it; a variable switches to `a2-highgpu-2g` for NVLink | the boot disk until deleted; the bucket |
 | 02 [`cuda-nccl-lab/deploy/gcp/terraform`](02-cuda-nccl-runtime/cuda-and-nccl/cuda-nccl-lab/deploy/gcp/terraform/) | zonal GKE Standard: a CPU system pool, an L4 Spot pool scaling 0→N, an optional time-sharing pool, an optional A100 MIG pool (off by default), DCGM and Managed Prometheus | the cluster fee, the system pool, metric ingestion |
 | 03 [`k8s-gpu-lab/deploy/gcp/terraform`](03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gcp/terraform/) | zonal GKE Standard: a system pool, an L4 Spot pool 0→N, an optional flex-start queued-provisioning pool, GCS FUSE CSI, image streaming, Managed Prometheus | the cluster fee, the system pool, metric ingestion |
-| 04 [`vllm-serving-lab/deploy/gcp/cloud-run`](04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/cloud-run/) | a Cloud Run service with one L4, scaling to zero; weights from GCS or a Hugging Face token in Secret Manager | ~$1.42/h while an instance exists (8 vCPU, 32 GiB), idle or not; an idle one is scaled in after at most ~15 minutes `(verify)`; the weights bucket |
+| 04 [`vllm-serving-lab/deploy/gcp/cloud-run`](04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/cloud-run/) | a Cloud Run service with one L4, scaling to zero; weights from GCS or a Hugging Face token in Secret Manager | ~$1.42/h while an instance exists (8 vCPU, 32 GiB), idle or not; an idle GPU instance is scaled in after at most 10 minutes `(verify)`; the weights bucket |
 | 04 [`vllm-serving-lab/deploy/gcp/gke`](04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/gke/) | a vLLM Deployment on an L4 node pool, scraped by PodMonitoring | the GPU node for as long as the Deployment has replicas |
 | 05 [`inference-gateway-lab/deploy/gcp/terraform`](05-orchestrator/serving-orchestration/inference-gateway-lab/deploy/gcp/terraform/) | zonal GKE Standard with the Gateway API, a proxy-only subnet, an L4 Spot pool 0→N, Managed Prometheus; the Gateway creates a regional external managed load balancer | the load balancer (~\$0.025/h, `(verify)`), the cluster fee, the system pool: ~\$0.16/h in all, with the free tier covering the fee |
 | 06 [`gateway-lab/deploy/gcp`](06-gateway/llm-gateway/gateway-lab/deploy/gcp/) (a README with the commands' shape, not a tested script; no Terraform) | the gateway as a CPU Cloud Run service scaled from zero, built from the lab's image in Artifact Registry, with two Secret Manager secrets `(verify)`; its upstreams are the 04 lab's Cloud Run or GKE vLLM or the 05 lab's GKE Inference Gateway, which those labs create | nothing for the gateway itself at zero instances `(verify)`; its two secrets and the image storage (cents a month); the upstreams' own idle costs (the 04 and 05 rows above) |
@@ -337,7 +338,7 @@ Notes that apply across labs:
   is nothing to install. The cluster autoscaler removes an empty GPU node only after it has been unneeded for a while
   (about ten minutes by default `(verify)`).
 - **A cluster at zero nodes.** `--enable-cluster-scale-to-zero` (gcloud, 2026-11-17) takes a whole Standard cluster to
-  zero nodes, system pool included, after three idle hours by default, from GKE 1.37.1-gke.3020000 `(verify)`. The labs'
+  zero nodes, system pool included, after three idle hours by default, from GKE 1.37.1-gke.3020000. The labs'
   Terraform does not use it, so their system node keeps billing.
 - **CPU nodes.** An `e2-standard-2` costs \$0.067/h on demand and \$0.040 on Spot in us-central1. GKE Autopilot bills
   pods instead of nodes: \$0.0445 per vCPU-hour and \$0.0049 per GiB-hour on demand (2026-12-27, `(verify)`). These are
@@ -350,17 +351,18 @@ Notes that apply across labs:
   in. Against a `g2-standard-4` that stays up all the time (\$0.71/h on demand), the smallest L4 instance is cheaper
   only if it exists for less than about 68 % of the time (0.707 ÷ 1.046); against Spot (\$0.42/h), less than about
   40 %. The 04 lab's larger instance (\$1.42/h) lowers the two figures to about 50 % and 30 %. A VM that you delete after
-  the run costs less per hour than either, so Cloud Run pays off for sporadic requests. Search extracts also report
-  half of an RTX PRO 6000 and GPU jobs of up to 12 hours, both in Preview; neither is confirmed `(verify)`.
+  the run costs less per hour than either, so Cloud Run pays off for sporadic requests. Two Previews widen the
+  range: half of an RTX PRO 6000 (48 GB of GPU memory, 10 to 16 vCPU and at least 40 GiB; release notes of 2026-11-18
+  and the GPU page) and GPU jobs of up to 12 hours (release notes of 2026-10-30).
 - **Everything else:** boot and persistent disks (a PVC's disk can outlive its cluster), GCS buckets for weights and
   results, Artifact Registry images, static IPs, Cloud NAT if you use private nodes. Downloading a model is ingress
   and free; results leaving the region are egress.
 
 ### 5.5 TPUs
 
-No module needs a TPU. TPU v5e, v6e (Trillium) and v7 (Ironwood: 192 GB of HBM and ~4.6 PFLOPS FP8 per chip) are
-available through GKE and as Compute Engine VMs `(verify)`. Ironwood has been generally available since spring 2026: the
-release notes say 2026-03-31, the announcement 2026-04-22 `(verify)`. In us-central1 an Ironwood chip costs \$12.00 per
+No module needs a TPU. TPU v5e, v6e (Trillium) and v7 (Ironwood: 192 GiB of HBM and ~4.6 PFLOPS FP8 per chip) are
+available through GKE and as Compute Engine VMs `(verify)`. Ironwood has been generally available since 2026-03-31
+(TPU release notes; Google announced it on 2026-04-22). In us-central1 an Ironwood chip costs \$12.00 per
 hour on demand, \$6.00 with flex-start and \$4.53 on Spot (2026-12-27, `(verify)`).
 
 The eighth generation, TPU 8t for training and TPU 8i for serving, was announced on 2026-04-22 and is still "coming
@@ -578,11 +580,11 @@ gcloud billing budgets create --billing-account=XXXXXX-XXXXXX-XXXXXX \
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
 ```
 
-- A budget can also carry a **spend cap** (GA, 2026-10-30), which pauses the pay-as-you-go use of one service in one
-  project at a monthly limit and deletes nothing. It covers "eligible services" only: the Preview listed the Gemini API,
-  Agent Platform, Cloud Run and Cloud Run functions, not Compute Engine or GKE, and the GA announcement gives no list
-  `(verify)`. Provisioned Throughput is never halted. So a cap suits the 04 lab's Cloud Run service, but do not count on
-  it to stop a GPU VM or node: use the auto-stop below.
+- A budget can also carry a **spend cap** (GA in the Cloud Billing release notes of 2026-10-13, announced on
+  2026-10-30), which pauses the pay-as-you-go use of one service in one project at a monthly limit and deletes nothing.
+  It covers "eligible services" only: at GA the guide lists the Gemini API, the Gemini platform, Cloud Run and Cloud Run
+  functions, not Compute Engine or GKE `(verify)`. Provisioned Throughput is never halted. So a cap suits the 04 lab's
+  Cloud Run service, but do not count on it to stop a GPU VM or node: use the auto-stop below.
 - Keep secrets out of git — the repo is public. Hugging Face tokens go in environment variables or Secret Manager,
   never in a notebook. Before your first commit in a deploy directory, confirm that `terraform.tfvars` and state are
   ignored: `git check-ignore -v deploy/gcp/terraform/terraform.tfvars`.
@@ -624,11 +626,13 @@ gcloud storage buckets list
 
 ## 9. Verify list — 2026-12-27
 
-*Rebuilt on 2026-12-27; the first list was of 2026-09-26, with the Distill lab row added on 2026-09-27.
-Prices of Google Cloud come from its price pages. Google's documentation site was not reachable, so limits, quotas and
-end-of-support dates come from search extracts: check those first. A price read on a Google page is listed because it
-moves, not because it is unread. The labs keep their September pins, except layer 05's llm-d Router (now v1.1.0), and
-nobody ran a GPU, cluster or cloud path on 2026-12-27.*
+*Rebuilt on 2026-12-27; the first list was of 2026-09-26, with the Distill lab row added on 2026-09-27. Prices of Google
+Cloud come from its price pages. Google's documentation site was opened later the same day. The Cloud Run limits, the T4
+end-of-support date, the stage of the G4 parts of one GPU, the Ironwood GA date, the services of a spend cap, calendar
+mode's limits, the version for cluster scale to zero and the `MICROVM` stage were read there; other limits and quotas
+still come from search extracts: check those first. A price read on a Google page is listed because it moves, not
+because it is unread. The labs keep their September pins, except layer 05's llm-d Router (now v1.1.0), and nobody ran a
+GPU, cluster or cloud path on 2026-12-27.*
 
 | Item | Value used here | Where it matters |
 |---|---|---|
@@ -638,22 +642,22 @@ nobody ran a GPU, cluster or cloud path on 2026-12-27.*
 | Vast.ai | medians: RTX 4090 ~\$0.45/hr, A100 80 GB ~\$0.74–1.14/hr, H100 ~\$3.3–3.5/hr (from \$1.73) (aggregators); billing granularity; storage billed when stopped; `vastai` | §4, §8 |
 | Lambda | A100 40 GB \$1.99/hr, H100 PCIe \$3.79, SXM \$4.89, 2× SXM \$9.58, 8× SXM \$36.72, B200 \$7.99 (catalogue of 2026-12-01); billing granularity; terminate-only; preinstalled stack | §4, §5.3, §7, §8 |
 | Modal | $30 of free credit a month (aggregator); per-second billing; GPUs per container; `modal app stop` | §4, §8 |
-| GCP billing | Free Trial cannot use GPUs; upgrading keeps credits; trial usable for CPU-only work; no Gemini on the credit for accounts created from 2026-11-16; which services a spend cap covers | §5.1, §3.1, §8 |
+| GCP billing | Free Trial cannot use GPUs; upgrading keeps credits; trial usable for CPU-only work; no Gemini on the credit for accounts created from 2026-11-16; a spend cap's four services at GA (the Gemini API, the Gemini platform, Cloud Run, Cloud Run functions), one project and one service for each budget, not Compute Engine or GKE | §5.1, §3.1, §8 |
 | GCP GPU quota | `GPUS_ALL_REGIONS` plus per-region, per-model metrics; when Spot uses the preemptible metrics; Cloud Run GPU quota; console path; approval times | §5.1 |
-| GCP GPU prices (us-central1) | the §5.2 table, from the accelerator and Spot price pages; the T4 with its VM and the regional Spot prices from a price catalogue of 2026-12-24; Spot changes up to once a day; the stage of the G4 parts of one GPU | §5.2 |
-| T4 on Google Cloud | end of support on 2027-08-01 (search extract) | §2, §5.2 |
+| GCP GPU prices (us-central1) | the §5.2 table, from the accelerator and Spot price pages; the T4 with its VM and the regional Spot prices from a price catalogue of 2026-12-24; Spot changes up to once a day; the G4 parts of one GPU (GA from 2026-04-22, Compute Engine release notes) | §5.2 |
+| T4 on Google Cloud | end of support on 2027-08-01 (the end-of-support page; announced in the Compute Engine release notes of 2026-09-22) | §2, §5.2 |
 | A3 shapes and NICs | on-demand H100 only as `a3-highgpu-8g`; 1g/2g/4g only via Spot or flex-start; ConnectX-7 on A3 Ultra, A4 and A4X, ConnectX-8 on A4X Max, ConnectX-9 on A5X; A5X GA 2026-11-06, reservation only | §5.2 |
 | Spot | preemption notice (~30 s; the `--preemption-notice-duration` flag is GA in gcloud since 2026-09-22); separate quota | §5.3 |
 | DWS | which of the two price lists applies (§5.3); flex-start run limits (10 minutes to 7 days), the wait and the quota; queued provisioning via ProvisioningRequest; calendar mode's 1–90 days and 87 hours of lead time | §5.3 |
 | GKE | \$0.10/h management fee and the \$74.40 monthly credit; automatic driver install from 1.32.2-gke.1297000; GPU node taint; autoscaler scale-down delay; cluster scale to zero from 1.37.1-gke.3020000 (1.37 is the default version on the Rapid channel only); Inference Gateway GatewayClass names; load-balancer pricing; `e2-standard-2` and Autopilot CPU prices | §5.4 |
-| Cloud Run GPU | L4 (min 4 vCPU/16 GiB) and RTX PRO 6000 (min 20 vCPU/80 GiB); the per-second prices with and without zonal redundancy; instance-based billing; ~15 minutes before scale-in; regions; half a GPU and 12-hour jobs in Preview (search extracts) | §5.4 |
+| Cloud Run GPU | L4 (min 4 vCPU/16 GiB) and RTX PRO 6000 (min 20 vCPU/80 GiB); the per-second prices with and without zonal redundancy; instance-based billing; up to 10 minutes before the scale-in of an idle GPU instance (15 without a GPU); regions; half a GPU (release notes of 2026-11-18) and 12-hour jobs (2026-10-30) in Preview | §5.4 |
 | GPU capabilities | the §2 table (memory, bandwidth, compute capability, BF16/FP8, NVLink, MIG incl. RTX PRO 6000); vLLM v0.30.0 minimum compute capability 7.5 and its Triton attention fallback on a T4 (still so in v0.36.0, 2026-12-24); FP8 and INT4/INT8 kernels in the pinned vLLM | §2, §6 |
-| TPUs | Ironwood: GA date (2026-03-31 or 2026-04-22), availability as Compute Engine VMs, 192 GB HBM and ~4.6 PFLOPS FP8 per chip, prices; TPU 8t and 8i "coming soon"; `vllm-torchtpu` and vLLM JAX, names and status | §5.5 |
+| TPUs | Ironwood: GA on 2026-03-31 (TPU release notes), availability as Compute Engine VMs, 192 GiB HBM and ~4.6 PFLOPS FP8 per chip, prices; TPU 8t and 8i "coming soon"; `vllm-torchtpu` and vLLM JAX, names and status | §5.5 |
 | Tooling | Terraform google provider 8.12.0 with Terraform 1.17.3 validates every root in the repo (most labs pin `>= 8.0`, the identity lab `>= 8.4`, `lra-gcp` `>= 5.30`); the four GKE roots print a deprecation warning for `remove_default_node_pool`; Kueue pinned at v0.19.6 (current: v0.21.2); llm-d Router pinned at v1.1.0; `gcloud billing budgets create` flags; project-deletion recovery window | §6, §8 |
 | MoE lab | model ids (`allenai/OLMoE-1B-7B-0924(-Instruct)`, `Qwen/Qwen1.5-MoE-A2.7B` and its GPTQ-Int4, `Qwen/Qwen3-30B-A3B-GPTQ-Int4`, the granite-3.0 MoE models); vLLM v0.30.0 `--enable-expert-parallel`, `--cpu-offload-gb`, `--enable-return-routed-experts`; MXFP4 (gpt-oss) needs compute capability 8.0, so not a T4; PCIe peer bandwidths on Kaggle's 2×T4. From v0.34.0 vLLM sizes the KV cache from measured memory on CUDA, so the smallest `--cpu-offload-gb` can differ | §6 (moe-lab) |
 | Thinking lab | model ids (`Qwen/Qwen3-0.6B`, `-1.7B`, `-4B`, `-4B-Thinking-2507`, `deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B`, `Qwen/Qwen2.5-0.5B-Instruct`); vLLM v0.30.0 `--reasoning-parser` and the `reasoning` response field; TRL 1.14.0 `GRPOConfig` defaults; Qwen3 in fp16 on a T4; the GRPO step's fit in 15 GB; Cloud Run's maximum request timeout. Current releases: vLLM 0.36.0 and TRL 1.20.0, which accepts vLLM only up to 0.35.x; a KV block is 64 tokens by default from vLLM 0.34.0, not 16 | §6 (thinking-lab) |
 | Distill lab | model ids and shapes (`Qwen/Qwen2.5-0.5B-Instruct`, `-1.5B-Instruct`, `-7B-Instruct`, `Qwen/Qwen3-0.6B`, `-1.7B`, `-4B`, `deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B`) and `vocab_size` (151,936 for the small Qwen2.5 and all Qwen3, 152,064 for Qwen2.5-7B and larger); TRL 1.14.0: `GKDTrainer` and `GKDConfig` under `trl.experimental.gkd` (not `from trl import`) and their defaults, the stable `DistillationTrainer`, `bf16` on unless `fp16` is set; vLLM v0.30.0 `--speculative-config` fields (`method`, `model`, `num_speculative_tokens`, `draft_sample_method` defaulting to `"greedy"`), the `draft_model` vocabulary check, the `vllm:spec_decode_*` counter names, `--max-logprobs` default 20; the T4 training fits (full SFT of the 0.5B, logit KD with LoRA and a chunked loss, Qwen in fp16 without NaNs); the prices it prices a student with (H100 ~\$11 on demand and \$3.7 on Spot per GPU-hour, L4 \$0.70: September 2026 inputs, see §5.2 for today's; the 06 lab's API prices of 5 September 2026). To move the pins, move TRL and vLLM together: vLLM 0.34.0 removed `use_heterogeneous_vocab` | §6 (distill-lab) |
 | Quantization lab | llm-compressor 0.14.0, compressed-tensors 0.19.0, lm-eval 0.4.13, GPTQModel 7.5.0; current on 2026-12-27: llm-compressor 0.16.0 (other default weight observers), compressed-tensors 0.21.0, GPTQModel 7.15.0; `--quantization fp8` works at vLLM 0.30.0 and raises an error from 0.31.0 (use `fp8_per_tensor`); bitsandbytes and GGUF as out-of-tree plugins; kernel floors (FP8 W8A8 from compute capability 8.9, NVFP4 W4A4 on 10.x–12.x with CUDA 12.8+, INT8 W8A8 not on 10.0+, no FP8 KV backend on 7.5); pre-quantized model ids; Blackwell rental prices | §2, §6 (quant-lab) |
 | Gateway lab | the hosted price rows in `gwcore.providers.CATALOGUE` and `gwlab/gateway/metering.py` (dated 2026-09-26; the `gemini-3.8-flash` row of the core is the list price from 2027-01-01) and their context windows; vLLM v0.30.0 behaviour the gateway depends on: `--enable-prompt-tokens-details` for `cached_tokens`, `--enable-force-include-usage` (which also turns on usage in every chunk), `stream_options` rejected without `stream`, `cache_salt` at most 128 characters and salting the first block only, a mid-stream error sent as a `data:` chunk inside an HTTP 200, reasoning text in `reasoning`, `--api-key` guarding only `/v1`, `/v2`, `/inference` and `/cohere`; the OpenTelemetry GenAI names (development stability; the labs keep the v1.41.0 names; `semantic-conventions-genai` v0.1.0, 2026-11-21, released the renames); MCP authorization revision 2026-07-28 (CIMD as SHOULD, dynamic client registration deprecated, the S256 refusal rule, `resource` in both requests, RFC 9207 `iss`); the `x-ratelimit-*` headers (prose docs only; `Retry-After` is in the OpenAPI description); the LiteLLM 1.104.0, Envoy AI Gateway v1.1.0, Kong 3.10.0 and Portkey 1.15.2 feature table (primer §9.2); Cloud Run for a CPU gateway (`--set-secrets`, an ID token for a private upstream, the 60-minute request limit); the T1 model id and image | §5.4, §6 (gateway-lab) |
-| Sandboxes | gVisor's install layout and `runsc` release channel; GKE Sandbox `sandbox_config.type = "GVISOR"` (case-sensitive in the provider), which the lab uses, and `"MICROVM"`, accepted from provider 8.8.0 (GA stage not confirmed; not on E2 machines); the `gvisor` RuntimeClass GKE creates and its node taint; kind v0.33.0 with node image K8s 1.34.11 and kindnetd's NetworkPolicy enforcement (it fails open); `e2-standard-2` $0.067/h on demand; GKE Sandbox carries no surcharge | §5.4, §6 (sandbox-lab) |
+| Sandboxes | gVisor's install layout and `runsc` release channel; GKE Sandbox `sandbox_config.type = "GVISOR"` (case-sensitive in the provider), which the lab uses, and `"MICROVM"`, accepted from provider 8.8.0 (GA from GKE 1.37.0-gke.4713000, 2026-10-07; x86 nodes with nested virtualization, not E2 or Arm machines, no GPUs); the `gvisor` RuntimeClass GKE creates and its node taint; kind v0.33.0 with node image K8s 1.34.11 and kindnetd's NetworkPolicy enforcement (it fails open); `e2-standard-2` $0.067/h on demand; GKE Sandbox carries no surcharge | §5.4, §6 (sandbox-lab) |
 | Memory lab | the `pgvector/pgvector:0.8.6-pg17` image (pgvector 0.8.6: 2,000-dimension index limit, HNSW defaults, filters applied after the index scan) and the pgvector versions Cloud SQL and AlloyDB offer (upstream is at 1.0.0, 2026-12-08, with HNSW iterative scans on by default); vLLM v0.30.0 `--runner pooling` for embeddings (no `--task`), `--enable-auto-tool-choice --tool-call-parser hermes` for tool calls, `--enable-prompt-tokens-details` for `cached_tokens`, `cache_salt` at most 128 characters; SQLite FTS5 `secure-delete` from 3.42.0; Cloud Run jobs and Cloud Scheduler (the v2 `jobs/<job>:run` URI with an OAuth token, the `gcloud run jobs create` flags, whether `roles/run.invoker` suffices); the managed memory services (Memory Bank on Agent Runtime, the former Vertex AI Agent Engine; Amazon Bedrock AgentCore Memory, mem0, Zep, Letta) and what their delete and TTL remove; the T1 chat model and embedder ids, sizes and licences; the price table and a hosted API's 4,096-token caching minimum (scalelab's, dated 2026-09-05) | §5.4, §6 (memory-lab) |

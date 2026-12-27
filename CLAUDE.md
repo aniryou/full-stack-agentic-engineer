@@ -657,15 +657,16 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   root guide [`GOOGLE-CLOUD.md`](GOOGLE-CLOUD.md) joins them: the names that changed in 2026 (the Gemini platform, the
   former Vertex AI; Agent Runtime, the former Agent Engine; Agent Retrieval, the former Vector Search 2.0; Rapid
   Bucket and Rapid Cache), eight tables that map 73 concepts to products with stage, primer section and lab, a
-  timeline of 44 launches, a route of 14 steps through the curriculum (about 90 h at T0 and 8 h at T3; also
-  `CURRICULUM.md` §3.3), the eight Terraform roots with prices, twelve design-review questions and a Verify list. Its
-  figure is `site/assets/google-cloud-map.svg`; the site generator publishes the guide (`GUIDE_PAGES`, and a rule in
-  `rewrite_target` for a root page that shows a figure under `site/`). `COMPUTE.md` has the December prices (rental
-  cards ~\$0.35–0.9/hr; a Spot L4 ~\$0.42/hr; flex-start; spend caps; TPUs), each layer README an "On Google Cloud"
-  paragraph, and `CONTRIBUTING.md` and `SPEC.md` §5 the two rules: a new primer carries the map and dated callouts
-  with the names of `GOOGLE-CLOUD.md` §2, and a fact check names its date and its sources. The writing rule of
-  2026-09-20 stands: the content addresses an engineer in a design review, never a role or an employer, and other
-  providers stay where they are (the Mistral adapters, AWS and Azure in the tables that compare them). **Process:**
+  timeline of 49 launches (44 before the source check of the next entry), a route of 14 steps through the curriculum
+  (about 90 h at T0 and 8 h at T3; also `CURRICULUM.md` §3.3), the eight Terraform roots with prices, twelve
+  design-review questions and a Verify list. Its figure is `site/assets/google-cloud-map.svg`; the site generator
+  publishes the guide (`GUIDE_PAGES`, and a rule in `rewrite_target` for a root page that shows a figure under `site/`).
+  `COMPUTE.md` has the December prices (rental cards ~\$0.35–0.9/hr; a Spot L4 ~\$0.42/hr; flex-start; spend caps;
+  TPUs), each layer README an "On Google Cloud" paragraph, and `CONTRIBUTING.md` and `SPEC.md` §5 the two rules: a new
+  primer carries the map and dated callouts with the names of `GOOGLE-CLOUD.md` §2, and a fact check names its date and
+  its sources. The writing rule of 2026-09-20 stands: the content addresses an engineer in a design review, never a role
+  or an employer, and other providers stay where they are (the Mistral adapters, AWS and Azure in the tables that
+  compare them). **Process:**
   the Agent tool, not a Workflow: sixteen research agents, each with one area and a dated sheet with a confidence
   level per fact; twenty-four apply agents, one per package of documents and code with disjoint files, under one brief
   and a shared decisions file; an independent adversarial verifier per package, never its author, that read the result
@@ -673,11 +674,13 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   and 177 minor findings). **Sources:** PyPI, git tags and raw files of public repositories, `cloud.google.com` (blog,
   product and price pages), the release notes bundled with the gcloud SDK, and HashiCorp's release server could be
   read from the build container; `docs.cloud.google.com` and most vendor documentation sites could not, so a fact from
-  those is a search extract, tagged "(search extract)" or "not confirmed (verify)" and listed with the page to read in
-  `GOOGLE-CLOUD.md` §8 and in the record's section 6. **Not done:** no GPU, Docker, kind, cluster, API call or
-  `terraform apply` (the T1 to T3 paths keep their September pins and say so); the book was not rebuilt; a few figures
-  and one H1 keep an older product name, noted in the record; the licences of four new open-weight models were not
-  read. **Housekeeping in the same change:** the printed test counts of the layer READMEs and of `CURRICULUM.md` §2
+  those was a search extract, tagged "(search extract)" or "not confirmed (verify)" and listed with the page to read in
+  `GOOGLE-CLOUD.md` §8 and in the record's section 6. The next entry is the second pass: the Google Cloud statements
+  among them were read at the source the same day, and the tags of the confirmed ones are gone. **Not done:** no GPU,
+  Docker, kind, cluster, API call or `terraform apply` (the T1 to T3 paths keep their September pins and say so); the
+  book was not rebuilt; a few figures and one H1 keep an older product name, noted in the record; the licences of four
+  new open-weight models were not read. **Housekeeping in the same change:** the printed test counts of the layer
+  READMEs and of `CURRICULUM.md` §2
   were stale from the chart tests of 2026-10-30 and from this change; 59 numbers in 19 files now match what the
   documented commands collect. The memory lab's notebook 05 gave fixed dates (2026-09-01 to 2026-12-01) to a
   consolidation job over records that the service stamps with the wall clock, so its solution stopped passing on
@@ -693,6 +696,99 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   its baseline), warnings 3,803 → 3,943 on 5,326 more sentences (product and technical names such as tuning, scaling
   and Inkling, and the verify tag). `tools/ci/labs.json` still has 40 entries and `ci.py builders` lists 30.
   **Baseline unchanged: 385 notebooks.**
+
+- **2026-12-27 — the Google Cloud facts of the fact check, read at the source.** The entry above tagged 269 lines in
+  62 files as resting on search extracts, because the build container could not open `docs.cloud.google.com`. The
+  session's environment was then given that one host, and every tagged statement was read on the product's pages and
+  in its release notes, in the same pull request. The statements made 53 claims in four groups (GKE 14; Cloud Run,
+  Compute Engine, TPUs and billing 12; the Gemini models 13; the agent platform, identity, security and data stores
+  14): **29 confirmed, 3 corrected, 11 confirmed in part, 10 on which two Google sources disagree, none left unread.**
+  The three corrections: calendar mode is GA from 2025-12-17 (2026-03-20 was Batch's support for it); Cloud Run keeps
+  an idle GPU instance for up to 10 minutes, not 15, which changed the one worked number of the pass (a burst on the
+  serving lab's L4 service costs at most about \$0.24, not \$0.35) and the default of one exercise; and the OpenAI
+  models in Model Garden are past their private preview (limited general availability by the partner page of
+  2026-12-23). The same pages contradicted statements that had no tag: GPUs on Cloud Run services are GA from
+  2025-04-07, not from June 2025; the Agent Gateway Preview on GKE is of 2026-11-12, and it does not cover Agent
+  Sandbox or Agent Substrate; agent identities in perimeter rules are GA from 2026-06-29; A3 Ultra and A4 VMs cannot
+  be created on demand, whatever the price page lists; node pool auto-creation is not a rename; a capacity buffer for
+  GPU nodes is an active one that you create yourself; the documented MCP attributes of a perimeter are snake case, in
+  a custom access level that an ingress rule names, so neither commented shape of the identity lab's rule file was the
+  documented one; a failed turn of the Deferred tier is free only when it is one model call; Gemini Helium is GA "to
+  verified enterprise customers in select regions"; and the default image family of `gpu-bench-lab`'s Terraform is
+  past its last patch (the default stays, with the dates, because nobody ran that path). The pages also gave
+  conditions that no document had: the Compute Engine SLA does not apply to the A5X, A4X Max and A4X series, and a
+  label key of a model call can have at most 1,000 different values. **Launches outside the claims.** The verifiers,
+  and then a scan of every dated callout and stage, found eleven launches that the first pass had dated by a gcloud
+  release or by a post, or had left without a stage: retry settings on a Cloud Tasks task (GA 2026-09-30), Managed
+  OpenTelemetry for GKE (GA 2026-10-29), the four-level ScaNN index of AlloyDB (GA 2026-10-28), Rapid Bucket (GA
+  2026-03-10), dynamic slicing for Ironwood (GA 2026-08-03) and Pathways on GKE (GA 2026-11-09), Firestore change
+  streams (a Preview, and only with MongoDB compatibility), Cloud Run worker pools (GA 2026-04-14), Cloud Run
+  instances (a Preview from 2026-08-25; a job task stops at its 7-day limit, but an instance with the restart policy
+  `always` or `on-failure` restarts after approximately 7 days and continues, by the restart policy page), BigQuery's
+  autonomous embedding generation (GA 2026-06-17, with the hybrid mode a Preview from 2026-06-25), and Memory Bank's
+  profiles (GA 2026-07-15) and `IngestEvents` (GA 2026-07-08). **Rules from here on** (`CONTRIBUTING.md`; the record's
+  section 8): the date of a launch is the date of the product's release notes, and a blog post dates the announcement
+  (five claims had the date of a post, one day to five weeks late); the date printed on a Google Cloud blog page
+  depends on the time zone of the server that answers, so one post can show two days, and `datePublished` in the HTML
+  is the UTC value; a command in gcloud's GA track, or a type that the Terraform provider accepts, is not a launch
+  stage (capacity advice is a GA command for a Preview feature; Pod snapshots are dated by the release note of
+  2026-05-06, not by the gcloud flags of 2026-04-28); in the release notes, the date of an entry is the heading above
+  it, not a date in the text of a neighbour; a name on one page is not a rename; where two Google pages disagree, the
+  document states both and keeps `(verify)`; and a callout that needs a limit or a condition from the pages gets a
+  second paragraph of at most four sentences. The platform's name did not change: its own overview page is titled
+  "Gemini platform", and pages of other products still write "Gemini Enterprise Agent Platform (formerly Vertex AI)".
+  **Process:** the Agent tool again, not a Workflow. Four research agents, one per group, each with a fetch helper
+  that keeps a page's text and its "Last updated" line, wrote a verdict, the fact as the page states it and verbatim
+  quotations for each claim; a script fetched every cited page again and found all 379 quotations (132 pages, 114 of
+  them on `docs.cloud.google.com`), which proves the words and not the reading; one decisions sheet then gave a ruling
+  for each claim and for each finding outside the claims; seven apply agents with disjoint files changed the layer
+  documents, and the root guides and the record were edited in the main session; an independent verifier per package,
+  never its author, read the diff against the sheet and freshly fetched pages and repaired what it found (eight
+  reports: no blocking finding, 16 major and 37 minor ones by their own counts; seven are a pass after their repairs,
+  and the report on the root documents also needed a ruling on five timeline rows). Twelve amendments to the sheet
+  followed the authors' and the verifiers' reports; most of the major findings are amendments that came after an
+  author had finished. One amendment withdrew a ruling that was wrong (it called a quotation in the RL primer
+  unsourced; the quotation is word for word in Google's tuning guide, which the primer cites, and the primer now gives
+  it beside the documentation's own sentence). The main session then ruled on the points that the verifiers left open,
+  and two more verifiers, which had written none of it, read those edits against the pages. One found an error of the
+  main session (a Cloud Run instance does restart after approximately 7 days) with one major and four minor points.
+  The other found ten major and five minor points in the root documents and the record, most of them counts and
+  omissions, and six layer statements that kept a tag although a page answers them (A2A on Agent Runtime and the
+  Decisions API are Previews; Provisioned Throughput ignores request labels). All are repaired, and a last verifier
+  read those repairs: it found a second Google post for the stage of prefill/decode disaggregation, two more places
+  with the plain stage, and eight minor points. Its one open point (callout headers that held only a date) and four of
+  its observations were applied by hand at integration, each against a page that the main session read. **What
+  changed:** 87 files. `GOOGLE-CLOUD.md` states the stages and dates of the pages (its timeline has 49 rows, was 44;
+  its §8 holds the 15 items that are still open), `COMPUTE.md` the Cloud Run, calendar-mode and capacity-advice facts,
+  and the record a new section 8 with one row per claim, with its section 6 reduced to what is still not confirmed. No
+  lab pin changed, and no module changed its behaviour. Code: the default idle tail of exercise 6.4 in the serving
+  lab's notebook 06 (10 minutes, was 15, with its check); one date string of the hardware catalogue (Ironwood: GA
+  2026-03-31); comments, docstrings, three notebook cells and one figure label of the identity lab that named the
+  announcement's attribute names; comments in the serving lab's Cloud Run deploy and beside `gpu-bench-lab`'s image
+  family; one sentence each in notebook 05 of `inference-gateway-lab` (on GKE the endpoint picker is user-managed), in
+  notebook 05 of the sandbox lab (the `MICROVM` type is GA from GKE 1.37.0-gke.4713000) and in notebook 03 of
+  `memory-core`, with a comment in its `budget.py`; and three new assertions in `memory-core`'s primer test for one
+  new sentence of the memory primer (with a caching minimum on the shared prefix, which is Google's wording for Gemini
+  4, memory before the history gets no cached price in the 4,000-token row; the cost model keeps its minimum on the
+  request). **Still open** (`GOOGLE-CLOUD.md` §8, the record's section 6): the GA date of GKE Agent Sandbox (May 2026
+  or 2026-11-12), Agent Substrate on Arm, the stage of Agent Runtime's seven-day query jobs, Agent Anomaly Detection
+  (a post says GA, its page shows a Preview), a perimeter rule on the name of an MCP tool (the announcement's example;
+  the documentation has no such attribute), the stage of Agent Identity on Cloud Run, Gemini 4 Hydrogen on the
+  Deferred tier, the stage of the KV-cache tiers and a GA of multi-cluster Inference Gateway, prefill/decode
+  disaggregation behind GKE Inference Gateway (GA only by posts), the day of the `CapacityQuota` Preview, GPU Health
+  Recovery (a Cluster Toolkit module, not in the documentation), the A5X allowlist and Rubin's 22 TBps against 19.2
+  TB/s, capacity advice (a GA command, a Preview feature), the two DWS flex-start prices, the RL SDK of GKE Agent
+  Sandbox (GA only by a post); smaller Google Cloud points that only the record's section 6 lists (the stage of Memory
+  Bank's revisions, for one); and everything that is not Google Cloud's (model licences, NVIDIA, Kaggle and
+  rental-provider facts), which nobody could read at a source. **Not done:** as in the entry above (no GPU, cluster,
+  API call or `terraform apply`; the book was not rebuilt); the pages were read once, on 2026-12-27, and they change;
+  of the documentation, only the pages that the claims and the dated callouts needed were read, so a stage that names
+  a month and no day can still have the date of a tool or of a post. Validated on the exact tree (every lab's tests;
+  the solutions of the five labs whose notebooks changed; the builders and the injector as no-ops; `ci.py check`, the
+  Colab index, the link check, the site generator, the strict site build and the tooling tests); as before, five
+  Workflows tests of the durable lab's `mistral` extra cannot download the Temporal test server in the build
+  container, and GitHub's CI runs them. The STE linter over the eight layers: errors 234 before and after (no file
+  above its baseline), warnings 3,943 → 3,949 on 243 more sentences. **Baseline unchanged: 385 notebooks.**
 
 ## Housekeeping
 - Deduped 2026-09-26: `07-.../long-running-durable/PRIMER.md` is the only copy of the durable-execution primer, and

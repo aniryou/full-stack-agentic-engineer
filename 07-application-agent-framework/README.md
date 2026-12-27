@@ -103,10 +103,10 @@ the authority of the agent.
 - [vector databases](retrieval-rag/vector-databases-primer.md#on-google-cloud)
 
 [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#07--agents-and-applications) has the table for the layer. Cloud Run sandboxes
-(public Preview, 2026-07-09, verify) run model-written code with no node pool, and the default is no egress. The
+(public Preview, 2026-07-08, verify) run model-written code with no node pool, and the default is no egress. The
 resume of ADK (stable in ADK 2.14, 2026-11-04, verify) is still at-least-once, so keep each tool idempotent. Agent
-Retrieval (the former Vector Search 2.0) makes the embeddings and does the hybrid search in one API. A search extract
-dates its GA to March 2026 (verify).
+Retrieval (the former Vector Search 2.0) makes the embeddings and does the hybrid search in one API. It is GA from
+2026-03-05 (Vertex AI release notes).
 
 ## Caveats
 

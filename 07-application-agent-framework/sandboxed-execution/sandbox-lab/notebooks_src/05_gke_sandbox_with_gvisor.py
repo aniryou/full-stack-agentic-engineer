@@ -20,7 +20,8 @@
 # * **A second, dedicated pool**: GKE Sandbox needs it, because GKE Sandbox cannot use the first pool. GKE itself
 #   puts the taints and labels on the sandbox nodes, and it creates the `gvisor` RuntimeClass.
 # * **The sandbox type is a choice**: from provider 8.8.0 (2026-10-21), the field also accepts `MICROVM`, a VM with its
-#   own guest kernel for each pod. The check of 2026-12-27 did not confirm its GA stage (verify). This lab uses `GVISOR`.
+#   own guest kernel for each pod. This type is GA from GKE 1.37.0-gke.4713000 (GKE release notes, 2026-10-07).
+#   This lab uses `GVISOR`.
 # * **No route to the internet**: private nodes and no Cloud NAT. The only destinations are Google APIs over
 #   Private Google Access. Thus images come from Artifact Registry.
 # * **The credential defence is not NetworkPolicy**: a NetworkPolicy cannot block the node-local metadata

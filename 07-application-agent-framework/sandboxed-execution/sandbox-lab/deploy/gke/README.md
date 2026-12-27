@@ -53,9 +53,14 @@ path with your repository.
 
 - **agent-sandbox.** The pin stays at v1.0.2. The current release is v1.0.15 (2026-12-17), with the same `v1beta1` API
   (verify).
-- **The template sets the node selector and the toleration of the gVisor nodes.** From GKE 1.35.5, a cluster with the
-  Agent Sandbox add-on has the policy `secure-sandbox-policy`. The policy refuses a `Sandbox` without these two fields.
-  It reads the `Sandbox` before the RuntimeClass can add them to the pod (verify). The text of the policy is in
-  agent-sandbox v1.0.15, `examples/policy/vap/`. `apply.sh` installs the open source controller and not this policy.
+- **The template sets the node selector and the toleration of the gVisor nodes.** From GKE 1.35.5 (verify), a cluster
+  with the Agent Sandbox add-on has the policy `secure-sandbox-policy`. The policy refuses a `Sandbox` without these
+  two fields. It reads the `Sandbox` before the RuntimeClass can add them to the pod (verify). The text of the policy
+  is in agent-sandbox v1.0.15, `examples/policy/vap/`. `apply.sh` installs the open source controller and not this
+  policy.
+- **The policy on Google's pages.** The migration page and the install page (2026-12-16) give no first version for the
+  policy. The policy of the add-on examines only `v1alpha1` resources. On GKE 1.36.3-gke.1767000 and later,
+  `sandbox-core-policy` and `sandbox-hardening-policy` replace it. With the open source controller, you apply and own
+  the policy, and the recommended policy permits only gVisor.
 - **Tests.** The render check and the offline tests of the lab pass with this template. Nobody ran it on GKE on
   2026-12-27.

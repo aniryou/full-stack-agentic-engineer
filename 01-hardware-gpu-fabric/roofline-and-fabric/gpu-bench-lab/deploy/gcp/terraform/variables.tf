@@ -97,6 +97,8 @@ variable "image_family" {
   description = "Deep Learning VM image family with CUDA and an NVIDIA driver. List current ones with: gcloud compute images list --project deeplearning-platform-release --no-standard-images --format='value(family)' | sort -u | grep cu12"
   type        = string
   # VERIFY: DLVM family names change with CUDA/driver releases; pick a current "common-cu12x-..." family.
+  # 2026-12-27: Google's page "Choose an image" ends the patches of this family on 2026-04-13 and its availability
+  # on 2027-04-13. The current families are common-cu129-ubuntu-2204-nvidia-580 and common-cu129-ubuntu-2404-nvidia-580.
   default = "common-cu128-ubuntu-2204-nvidia-570"
 }
 

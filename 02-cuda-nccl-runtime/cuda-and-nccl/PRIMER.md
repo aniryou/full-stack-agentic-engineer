@@ -637,7 +637,7 @@ TP and EP inside the NVLink domain, PP and DP across it.
 
 A Pod also needs the NICs. In a multi-node job, NCCL finds only the NICs that the container has.
 
-> **New on Google Cloud (GA, April 2026).** With **managed DRANET**, a Pod on GKE claims the RDMA NICs with the
+> **New on Google Cloud (GA, 2026-04-08).** With **managed DRANET**, a Pod on GKE claims the RDMA NICs with the
 > DeviceClass `mrdma.google.com` of Dynamic Resource Allocation. NCCL then sees only the NICs of that claim. Google's NCCL
 > tests for A4X Max and A5X use this path. The map in §9 gives the GKE versions. (verify)
 
@@ -835,9 +835,9 @@ request fill. The time-slicing column is the mean over arrival times from §7.4 
 
 A cloud can also sell you a part of a GPU, and then you do not configure the split.
 
-> **New on Google Cloud (Preview, 2026-11-18).** A search extract of the release notes says that a **Cloud Run** service
-> can request half of an RTX PRO 6000 (48 GB). We did not confirm this. On Compute Engine, the price list
-> has `g4-standard-6`, `g4-standard-12` and `g4-standard-24` with 1/8, 1/4 and 1/2 of the same GPU. (verify)
+> **New on Google Cloud (Preview, 2026-11-18).** A **Cloud Run** service can request half of an RTX PRO 6000, with 48 GB
+> of GPU memory (Cloud Run release notes and GPU page). On Compute Engine, `g4-standard-6`, `g4-standard-12` and
+> `g4-standard-24` have 1/8, 1/4 and 1/2 of the same GPU (GA, 2026-04-22, Compute Engine release notes). (verify)
 
 ---
 
@@ -966,10 +966,11 @@ From A100 on, the GPU **remaps rows** of HBM that show memory errors. It does no
 effect at the next GPU reset. A remap *failure* means that you must replace the GPU. `gpusim.health.alerts()` maps
 all of this to severities: page, ticket, notify.
 
-> **New on Google Cloud (Preview, 2026-12).** **GPU Health Recovery**, an open-source tool of Google, runs passive
-> checks on an A4X or A4X Max host. It finds the GPU or the node at fault and recommends one step, such as a reboot or a
-> report of the host. On GKE, its operator can quarantine the node, but never evicts a Pod, and a person does the
-> recommended step. (verify)
+> **New on Google Cloud (Preview, 2026-12).** **GPU Health Recovery**, an open-source module of Google's Cluster Toolkit
+> on GitHub, runs passive checks on an A4X or A4X Max host. It finds the GPU or the node at fault and recommends one
+> step, such as a reboot or a report of the host. On GKE, its operator can quarantine the node, but never evicts a Pod,
+> and a person does the recommended step. The Toolkit marks the module as a Preview, and Google Cloud's documentation
+> and release notes do not list it on 2026-12-27. (verify)
 
 On GKE GPU nodes, Google's device plugin also sets the node condition `XidCriticalError`. It does this for the XIDs 48,
 63, 64, 79, 119, 120, 123 and 140. A comment in the source of the plugin says that these codes do not trigger node
@@ -1006,13 +1007,13 @@ Your image brings the CUDA userland, as on any host.
 | Driver (§1.2) | GKE installs it (`gpu_driver_installation_config`). Terraform provider 8.10.0 (2026-11-03) changes it with no new node pool. | GA | [`deploy/gcp`](cuda-nccl-lab/deploy/gcp/README.md) |
 | New compute capability 10.7 (§1.3) | A5X (Vera Rubin NVL72) | GA, 2026-11-06 | not in a lab |
 | NCCL network plugin (§5.7) | gIB for RDMA machines, GPUDirect-TCPXO for A3 Mega, GPUDirect-TCPX for A3 High | stage not read | not in a lab |
-| RDMA NICs for a Pod (§5.7) | GKE managed DRANET | GA, April 2026. A search extract gives GKE 1.35.2-gke.1842000 as the first GA version. Google's Cluster Toolkit asks for 1.34.1-gke.1829001 or later (verify). | not in a lab |
+| RDMA NICs for a Pod (§5.7) | GKE managed DRANET | GA, 2026-04-08 (GKE release notes), for GKE 1.35.2-gke.1842000 or later. The DRANET page (2026-12-15) now asks for 1.34.1-gke.1829001 or later on Standard and 1.35.2-gke.1842000 or later on Autopilot (verify). | not in a lab |
 | Container gets a GPU (§6) | GKE's own device plugin, with the driver at `/usr/local/nvidia` | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `01-gpu-smoke.yaml` |
 | MIG (§7.2) | `gpu_partition_size` of the node pool | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `05-mig.yaml` |
 | MPS, time-slicing (§7.3, §7.4) | `gpu_sharing_config` of the node pool | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `04-time-sharing.yaml` |
-| A part of a GPU as a product (§7.5) | half of an RTX PRO 6000 on Cloud Run | Preview, 2026-11-18 (search extract, not confirmed) | not in a lab |
+| A part of a GPU as a product (§7.5) | half of an RTX PRO 6000 on Cloud Run | Preview, 2026-11-18 (Cloud Run release notes) | not in a lab |
 | DCGM metrics (§8.2) | GKE managed DCGM metrics in Managed Service for Prometheus | stage not read | lab notebook [`06`](cuda-nccl-lab/notebooks/06_gpu_sharing_and_dcgm_on_gke.ipynb) |
-| Engine metrics and traces (§8.5) | Managed OpenTelemetry for GKE, an OTLP path with no collector of your own | GA, 2026-07-14 | not in a lab |
+| Engine metrics and traces (§8.5) | Managed OpenTelemetry for GKE, an OTLP path with no collector of your own | GA, 2026-10-29 (GKE release notes) | not in a lab |
 | Triage and recovery (§8.4) | GPU Health Recovery for A4X and A4X Max | Preview, 2026-12 | not in a lab |
 
 GKE installs the NVIDIA driver on GPU nodes for you. From control plane 1.32.2-gke.1297000, it
@@ -1035,9 +1036,9 @@ But the A5X test of Google uses NCCL's own InfiniBand transport (`NCCL_NET=IB`) 
 
 A DaemonSet copies the plugin and NCCL to the node, and the container reads them from there. Thus the plugin sets the
 NCCL version that you can use. For example, the TCPXO release of 2026-06-26 supports NCCL 2.28.7-1 on driver
-595.71.05. On Autopilot, GKE does this installation for `a3-ultragpu-8g` and `a4-highgpu-8g` from 1.36.2-gke.1368000
-(search extract, verify). DCGM metrics can go into Cloud Monitoring through GKE's managed collection
-(verify).
+595.71.05. On Autopilot from 1.36.2-gke.1368000, and on Standard from 1.34.8-gke.1278000, GKE does this installation for
+`a3-ultragpu-8g` and `a4-highgpu-8g` when you ask for it. The installer is in the Rapid channel only (the installer
+page, 2026-12-10). DCGM metrics can go into Cloud Monitoring through GKE's managed collection (verify).
 
 **Which one to use.** Let GKE install the driver, unless you must have the GPU Operator. Give a large model whole GPUs.
 Use a MIG pool for tenants that need isolation, and a time-sharing pool for notebooks. For multi-node NCCL, start from
@@ -1151,7 +1152,9 @@ The check of 2026-12-27 used these sources:
 - NVIDIA: the source of NCCL v2.32.7, nccl-tests v2.22.0, DCGM v4.7.0, dcgm-exporter 4.8.4, 4.9.0 and 4.10.0.
 - NVIDIA: the source of Container Toolkit v1.20.3 and GPU Operator v26.7.3, and the driver headers of 620.85.02.
 - Google Cloud: `container-engine-accelerators`, `cluster-toolkit` v1.111.0 and the changelog of the Terraform provider.
-- Search extracts only, for the pages of docs.nvidia.com and docs.cloud.google.com.
+- Google Cloud's documentation: the release notes of GKE, Cloud Run and Compute Engine. Also the pages on managed
+  DRANET, the NCCL installer, GPUs on Cloud Run and the accelerator-optimized machines.
+- Search extracts only, for the pages of docs.nvidia.com and for the other pages of docs.cloud.google.com.
 
 The primer uses these sources:
 
@@ -1230,7 +1233,7 @@ limits, the vLLM flags, CUDA Graphs or the CDI versions of Docker, containerd an
 | MIG on RTX PRO 6000 Blackwell (at most 4) and GB200, and the B200 profiles | primer §7.2 | 2026-12-27, Google's `container-engine-accelerators`, verify |
 | DCGM names and units from dcgm-exporter 4.9.0, and its refusal of `DCGM_FI_DEV_CLOCKS_EVENT_REASONS` in a counters file | primer §8.2, `gpurt.dcgm.RENAMED_FIELDS` | 2026-12-27, read in the source of 4.9.0 and 4.10.0, not run, verify |
 | XIDs 120, 140, 144–150 and 154. The `XidCriticalError` condition and its codes | primer §8.4 | 2026-12-27, driver header 620.85.02 and Google's sources, verify |
-| Managed DRANET, GPU Health Recovery and Managed OpenTelemetry for GKE | primer §5.7, §8.4, §9 | 2026-12-27, Google's sources, verify |
-| Half of a GPU on Cloud Run, the NCCL installation by Autopilot | primer §7.5, §9 | 2026-12-27, search extracts only, verify |
-| The parts of a GPU in the G4 machine types | primer §7.5 | 2026-12-27, Google Cloud's price list, verify |
+| Managed DRANET, GPU Health Recovery and Managed OpenTelemetry for GKE | primer §5.7, §8.4, §9 | 2026-12-27. Managed DRANET: the GKE release notes of 2026-04-08 and the DRANET page (2026-12-15). GPU Health Recovery: a module of Google's `cluster-toolkit` on GitHub, marked Preview there. Google Cloud's documentation and release notes do not list it (verify). Managed OpenTelemetry: the GKE release notes of 2026-10-29 (GA, from 1.37.1-gke.1697000) and of 2026-03-10 (Preview), verify |
+| Half of a GPU on Cloud Run, the NCCL installation by GKE | primer §7.5, §9 | 2026-12-27, the Cloud Run release notes of 2026-11-18 and the page of the automated NCCL installer (2026-12-10), verify |
+| The parts of a GPU in the G4 machine types | primer §7.5 | 2026-12-27, the Compute Engine release notes of 2026-04-22 (GA), the machine page and the price list, verify |
 | Driver and sharing changes with no new node pool | primer §9 | 2026-12-27, changelog of Terraform provider 8.10.0, verify |

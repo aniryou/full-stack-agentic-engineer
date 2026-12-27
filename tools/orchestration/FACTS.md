@@ -16,11 +16,14 @@ Reference files downloaded from upstream repos (read them instead of guessing): 
 - `vllm-loggers.py` — vLLM V1 Prometheus metric definitions (source of truth for metric names)
 More upstream files: `curl -sS https://raw.githubusercontent.com/<org>/<repo>/main/<path>` works. (github.com web, docs.cloud.google.com,
 docs.vllm.ai, kubernetes.io, llm-d.ai, download.pytorch.org, registry.terraform.io are BLOCKED by the egress proxy; PyPI works.)
+  - 2026-12-27: which hosts are open depends on the session's environment. The source check of that date ran with
+    `docs.cloud.google.com` allowed, and read Google's documentation and release notes there.
 
 ## Kubernetes ecosystem
 - DRA (Dynamic Resource Allocation) is GA in Kubernetes 1.34 and GA in GKE. API group `resource.k8s.io` (v1 in 1.34 — verify in manifests; validate with `kubernetes-validate -k 1.34.0`).
   - 2026-12-27: Kubernetes 1.38.0 is current (2026-12-16); on GKE, 1.37 is the default version on the Rapid channel
-    only (search extract, verify).
+    only, and it is available on Regular (GKE release notes; the defaults of 2026-12-10 are Rapid 1.37.3-gke.1094000,
+    Regular 1.36.6-gke.1146000 and Stable 1.35.9-gke.1673001).
 - Kueue: API `kueue.x-k8s.io/v1beta2`; latest release v0.19.6; install: `kubectl apply --server-side -f https://github.com/kubernetes-sigs/kueue/releases/download/v0.19.6/manifests.yaml`.
   Topology-Aware Scheduling (TAS), ProvisioningRequest admission checks (DWS flex-start atomic provisioning) are Kueue features.
   - 2026-12-27: the current release is v0.21.2 (2026-12-17), without the `v1beta1` API (upstream tag). The layer 03
@@ -31,8 +34,9 @@ docs.vllm.ai, kubernetes.io, llm-d.ai, download.pytorch.org, registry.terraform.
 - Run:ai `fake-gpu-operator` (ghcr.io/run-ai/fake-gpu-operator): simulates NVIDIA GPUs (device plugin, feature discovery, MIG, Prometheus metrics) on CPU-only nodes.
 - GKE: control plane >= 1.32.2-gke.1297000 auto-installs the default NVIDIA driver on all GPU nodes (incl. node auto-provisioning).
   `gpu_driver_version`: `DEFAULT` | `LATEST` (COS only) | `INSTALLATION_DISABLED`. GPU nodes are tainted `nvidia.com/gpu=present:NoSchedule` (verify).
-  - 2026-12-27: the documentation now says "node pool auto-creation" for node auto-provisioning (search extract,
-    verify).
+  - 2026-12-27: the documentation calls the capability "node pool auto-creation". It is not a rename: node
+    auto-provisioning is still the cluster-level setting, and from GKE 1.33.3-gke.1136000 a ComputeClass can turn
+    auto-creation on without it (the two GKE pages on node pool auto-creation).
 - GKE custom ComputeClass: ordered `priorities` fallback (e.g. reservation → spot → on-demand → flex-start); `flexStart`, `spot`, `nodeRecycling` fields (CRD reference: ComputeClass, verify apiVersion `cloud.google.com/v1`).
 - DWS flex-start with queued provisioning: node pool with `--flex-start --enable-queued-provisioning`; used via Kueue ProvisioningRequest (atomic, all-or-nothing, up to 7 days).
 - Accelerator topology labels on GCP nodes for TAS: `cloud.google.com/gce-topology-block`, `cloud.google.com/gce-topology-subblock`, `cloud.google.com/gce-topology-host` (verify).
@@ -80,7 +84,8 @@ docs.vllm.ai, kubernetes.io, llm-d.ai, download.pytorch.org, registry.terraform.
 - T4 (N1): ~$0.35–0.55/hr. L4 (G2, g2-standard-4): ~$0.70/hr. Spot: 60–91% off. A100 40GB (a2-highgpu-1g) ~$3.7/hr; 80GB (a2-ultragpu-1g) ~$5/hr.
   - 2026-12-27: in us-central1, `g2-standard-4` is \$0.71 on demand and \$0.42 on Spot, `a2-highgpu-1g` is \$3.67 and
     \$2.20. Spot is about 40 % below on demand for most GPU shapes there, not 60–91 % (Google's price pages). The T4
-    reaches its end of support on 2027-08-01 (search extract, verify).
+    reaches its end of support on 2027-08-01 (Google's end-of-support page; announced in the Compute Engine release
+    notes of 2026-09-22).
 - H100: on-demand only as `a3-highgpu-8g` ≈ $88/hr (~$11/GPU-hr); Spot ≈ $3.7/GPU-hr; 1g/2g/4g A3 shapes only via Spot/flex-start (verify).
   - 2026-12-27: `a3-highgpu-8g` is \$88.49 on demand, \$52.70 on Spot (\$6.59 per GPU) and \$38.32 with DWS flex-start
     (\$4.79 per GPU), us-central1 (Google's price pages). Pinned examples keep \$3.7 as the September price.
@@ -89,13 +94,17 @@ docs.vllm.ai, kubernetes.io, llm-d.ai, download.pytorch.org, registry.terraform.
   - 2026-12-27: A4X Max has ConnectX-8 NICs, and A5X (Vera Rubin NVL72, GA 2026-11-06) has ConnectX-9
     (`cluster-toolkit` v1.111.0; Google's blog).
 - G4 = NVIDIA RTX PRO 6000 Blackwell (96 GB), GA.
-  - 2026-12-27: the price list also has machines with 1/8, 1/4 and 1/2 of the GPU; their stage is not confirmed
-    (verify).
+  - 2026-12-27: machines with 1/8, 1/4 and 1/2 of the GPU (`g4-standard-6`, `-12`, `-24`: 12, 24 and 48 GB of GPU
+    memory) are GA from 2026-04-22 (Compute Engine release notes).
 - Cloud Run GPUs (GA since June 2025): NVIDIA L4 (24 GB; min 4 vCPU/16 GiB) and RTX PRO 6000 Blackwell (96 GB; min 20 vCPU/80 GiB); per-second billing; scale to zero.
+  - 2026-12-27: GPUs on Cloud Run services are GA from 2025-04-07, not from June 2025, and GPUs on jobs from
+    2025-10-21 (Cloud Run release notes). An idle GPU instance stays for up to 10 minutes, and that time is billed.
+    Two Previews: GPU job tasks of up to 12 hours (2026-10-30) and half of an RTX PRO 6000 with 48 GB (2026-11-18).
 - TPU v7 "Ironwood" (TPU7x) GA 2026-04-22: 192 GB HBM/chip, ~4.6 PFLOPS FP8/chip, 9,216-chip superpod; used via GKE. v6e Trillium, v5e/v5p exist. vLLM has a TPU backend (verify current name/status).
-  - 2026-12-27: Ironwood is also available as Compute Engine VMs. Its GA is 2026-03-31 in the release notes (search
-    extract, verify) and 2026-04-22 in the announcement. vLLM on TPU is `vllm-torchtpu` for PyTorch models; `vllm-tpu`
-    is now vLLM JAX (the README files of the two repositories).
+  - 2026-12-27: Ironwood is also available as Compute Engine VMs. Its GA is 2026-03-31 (TPU release notes), and
+    the post of 2026-04-22 is the announcement. Google's page gives 192 GiB of HBM for each chip, about 206 GB. vLLM
+    on TPU is `vllm-torchtpu` for PyTorch models; `vllm-tpu` is now vLLM JAX (the README files of the two
+    repositories).
 - Terraform google provider **8.4.0** is current; validate with `$SP/tfcheck.sh <dir>` (uses a local provider mirror: google/google-beta 8.4.0, kubernetes 3.2.1, helm 3.3.0, random 3.7.2, null 3.2.4 — ONLY these providers/versions work offline; pin `>= 8.0` for google).
   - 2026-12-27: the current provider is 8.12.0. All eight Terraform roots validate with it and Terraform 1.17.3; four
     GKE roots print a deprecation warning for `remove_default_node_pool`.

@@ -83,8 +83,8 @@ The Cloud Run price page of 2026-12-27 gives \$0.0001867 per second for an L4 wi
 * 8 vCPU: \$0.518 per hour,
 * 32 GiB: \$0.230 per hour.
 
-An idle instance usually stays for 15 minutes, and Cloud Run bills that time. Thus each burst adds approximately
-\$0.35.
+An idle GPU instance stays for up to 10 minutes, and Cloud Run bills that time. Thus each burst adds at most
+approximately \$0.24.
 
 ```bash
 terraform destroy                                  # or:
@@ -93,8 +93,7 @@ gcloud secrets delete hf-token                     # if you created it
 ```
 
 The items with the mark `# VERIFY:` in the Terraform are product details (GPU regions, quota type,
-startup-probe limits, CPU allocation for GPU services). Make sure that they agree with the
-current Cloud Run GPU docs.
+startup-probe limits). Make sure that they agree with the current Cloud Run GPU docs.
 
 ## Checked on 2026-12-27 (verify)
 
@@ -112,5 +111,5 @@ Nobody ran `terraform apply` or a deployment on this date.
   does not set the target.
 * **Weights.** The FUSE mount of `model_source = "gcs"` is the easiest path, but its first download is not parallel.
   As an alternative, vLLM streams the weights from the bucket with `--load-format runai_streamer`. Nobody tested that path here.
-* **Preview features.** A search extract of the release notes gives two of them. One is half of an RTX PRO 6000 (48 GB)
-  for a service. The other is GPU jobs up to 12 hours. We did not confirm the two.
+* **Preview features.** The Cloud Run release notes and the GPU page give two of them. One is half of an RTX PRO 6000
+  (48 GB) for a service (2026-11-18). The other is GPU jobs up to 12 hours (2026-10-30).

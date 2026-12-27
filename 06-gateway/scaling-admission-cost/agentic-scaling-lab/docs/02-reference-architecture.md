@@ -130,7 +130,7 @@ The specifics of Vertex (see `scalelab/model.py::gemini_generate`):
 - `genai.Client(enterprise=True, location="global")`.
 - The PT request-type header and the spill-tier header.
 - Explicit context caches for the stable prefix, when the prefix reaches 4,096 / 6,144 tokens. This is for Gemini 3.x.
-  An extract of the documentation gives only implicit caching for Gemini 4 (verify).
+  Gemini 4 has only implicit caching.
 - The round trip of thought signatures.
 - A clamp on the thinking level, per model.
 - An error map: 429 maps to `RateLimited`, 5xx to `ServiceUnavailable`, and 408/504 to `ProviderTimeout`.

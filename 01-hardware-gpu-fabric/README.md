@@ -108,7 +108,7 @@ the engine, each hardware number has a use. The roofline itself needs only 00.
 primer](gpu-deployment/gpu-deployment-primer.md#on-google-cloud) map their concepts to Google Cloud products, and
 [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#01--hardware-and-fabric) has the table for the layer. For a replica larger than
 one machine, A5X (GA, 2026-11-06, verify) puts up to 72 Rubin GPUs in one NVLink domain. It needs an allowlist and a
-reservation. For a cold start, Rapid Bucket (GA, 2026-04-22, verify) gives more than 15 TB/s. Rapid Cache, the new
+reservation. For a cold start, Rapid Bucket (GA, 2026-03-10, verify) gives up to 15 TB/s. Rapid Cache, the new
 name of Anywhere Cache, adds up to 2.5 TB/s of zonal reads to a bucket that you have.
 
 ## Caveats

@@ -46,8 +46,9 @@ arithmetic.
 
 The disk of a Cloud Run instance is temporary, and SQLite has no network protocol. Thus on GCP, the store is
 Postgres with the `vector` extension. Cloud SQL for PostgreSQL and AlloyDB both give pgvector (verify the versions
-against 0.8.6, the version that the SQL of this lab is for). On 2026-12-27, Cloud SQL lists pgvector 0.8.7 (from a
-search extract, verify). There, `hnsw.iterative_scan` is off until you set it. From 1.0.0 it is on by default.
+against 0.8.6, the version that the SQL of this lab is for). On 2026-12-27, Cloud SQL lists pgvector 0.8.7 for
+PostgreSQL 13 and later (the extensions page, 2026-12-22). There, `hnsw.iterative_scan` is off until you set it. From
+1.0.0 it is on by default.
 
 `memlab.store.pgvector` holds every statement, the statements for the lease and checkpoint tables of the job
 included. The tests examine each statement offline with the parser of Postgres. The consolidation job runs on
@@ -115,13 +116,13 @@ We examined the first row again on 2026-12-27. The other rows keep the first dat
 
 | Service | What its SDK shows | Scope | Deletion / TTL |
 |---|---|---|---|
-| Memory Bank on Agent Runtime (the former Vertex AI Agent Engine) | ADK's `VertexAiMemoryBankService`, or the SDK (`client.memory_banks`): `memories.generate` / `ingest_events` / `create`, `retrieve` with a similarity search, `retrieve_profiles` for structured profiles | `{app_name, user_id}` in ADK. A retrieval must match the scope exactly. | It keeps revisions with `revision_ttl`, for 365 days by default. After you delete a memory, its revisions stay readable for 48 hours at most (from a search extract). It can have a TTL for each path. It has a consolidation toggle (verify quotas, regions). Price from 2026-09-01: \$0.30 per GiB-month, and \$0.085 per 3 million reads or 1 million writes. The model tokens have their own price (verify). |
+| Memory Bank on Agent Runtime (the former Vertex AI Agent Engine) | ADK's `VertexAiMemoryBankService`, or the SDK (`client.memory_banks`): `memories.generate` / `ingest_events` / `create`, `retrieve` with a similarity search, `retrieve_profiles` for structured profiles | `{app_name, user_id}` in ADK. A retrieval must match the scope exactly. | It keeps revisions with `revision_ttl`, for 365 days by default. After you delete a memory, its revisions stay accessible for 48 hours at most (the page "Memory revisions", 2026-12-23). A rollback can recover the memory in that period. Memory Bank can have a TTL for each path. It has a consolidation toggle (verify quotas, regions). Price from 2026-09-01: \$0.30 per GiB-month, and \$0.085 per 3 million reads or 1 million writes. The model tokens have their own price (verify). |
 | Amazon Bedrock AgentCore Memory | strategies `semanticMemoryStrategy`, `summaryMemoryStrategy`, `userPreferenceMemoryStrategy`, `episodicMemoryStrategy`, `customMemoryStrategy` | for each memory resource and actor (verify) | short-term events expire after 90 days by default (`event_expiry_days`) |
 | Anthropic memory tool | The tool type is `memory_20250818`. The commands are `view`, `create`, `str_replace`, `insert`, `delete`, `rename`. | the **client** stores the files | what your storage does |
 | mem0 Platform · Zep Cloud · Letta Cloud | mem0 2.x is ADD-only (`/v3/memories/add/`). The open-source server of Zep moved to `legacy/`, and Graphiti is the engine of Zep. The server of Letta moved to `letta-code`. | vendor-defined | Examine what "delete" removes. The open-source `delete` of mem0 keeps the text in its SQLite history table. |
 
-**IAM of Memory Bank and Sessions.** A search extract says that the broad predefined platform roles lost the access to
-memories and sessions on 2026-12-07 (verify). It excepts the administrator role, and agents on Agent Runtime with
+**IAM of Memory Bank and Sessions.** The broad predefined platform roles lost the access to memories and sessions on
+2026-12-07 (platform release notes). The change excepts the administrator role, and agents on Agent Runtime with
 Agent Identity or the default service agent. Give any other agent principal a narrow role, for example
 `roles/aiplatform.memoryUser` or `roles/aiplatform.sessionUser`. The commands of this lab do not use these services.
 

@@ -3,7 +3,7 @@
 A policy is data (YAML under ``policies/``), reviewed and versioned like IAM. The engine is
 deny-by-default: a tool that is not in the policy cannot be called, whatever the model wants.
 
-Tiers mirror MCP tool annotations and VPC-SC's ``mcp.tool.isReadOnly``:
+Tiers mirror MCP tool annotations and VPC-SC's ``mcp.tool.is_read_only``:
 
 * ``read``        — no side effects
 * ``write``       — reversible side effects

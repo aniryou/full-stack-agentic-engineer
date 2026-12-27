@@ -65,7 +65,7 @@ Everything in the rest of this primer comes from that last column.
 
 On the Gemini platform, the pay-as-you-go path ("Standard PayGo", the successor of dynamic shared quota) has no constant quota for each project. Your organisation gets a tokens-per-minute *baseline* for each model family. The baseline depends on the spend of the 30 days before now. For Flash and Flash-Lite, the baseline is 2 M, 4 M or 10 M TPM at tiers 1, 2 and 3. For Pro, it is 0.5 M, 1 M or 2 M. Your organisation can send bursts above the baseline on a best-effort basis.
 
-An extract of the documentation adds a fourth tier (§3.2, verify).
+The Standard PayGo page adds a fourth tier (§3.2).
 
 A 429 does not mean "you hit a number". It means "there is contention on the shared pool right now". The documented reaction is exponential backoff, the global endpoint, and smooth traffic in each minute. Guaranteed capacity is a separate purchase. You buy Provisioned Throughput in generative-scale units (GSUs), by the week, month, quarter or year. By default, it has a pay-as-you-go spill-over.
 
@@ -156,7 +156,7 @@ Go through this list in the first ten minutes. For each dimension, the table giv
 | State | What must survive a crash? A restart? A region failure? How long do you keep a transcript? | writes/s per collection and per document, document size, retention | checkpoints in Firestore, hot state in Redis, TTLs, compaction |
 | Tenancy and fairness | One customer or many brands? Priorities (VIP, agents-assist)? | per-tenant turns/min, priority classes | per-tenant buckets, priority bypass of the cap, separate quotas |
 | Geography and residency | Which countries? Is it necessary to process the data in the region? | regional +10 % price, fewer models on regional endpoints | global endpoint unless residency forbids it, multi-region services with failover |
-| Change | How often do prompts, tools and models change? Model retirements? | cache invalidations per change, models with 45-day retirement clocks | prompt versions in cache keys, model ids behind config, canary rollouts |
+| Change | How often do prompts, tools and models change? Model retirements? | cache invalidations per change, models whose retirement date gives at least 45 days to migrate | prompt versions in cache keys, model ids behind config, canary rollouts |
 | Observability | What tells you that it works? What sends a page to someone? | SLIs: availability, latency attainment, shed rate, cost/conversation | metrics with low-cardinality labels, traces per turn, burn-rate alerts |
 
 > **In a design review.** Say the dimensions that you will *not* design for, and why: "Single tenant, single region, and residency is not necessary. Thus I will use the global endpoint and skip per-tenant quotas in v1. I will note where they go if a later version needs them."
@@ -206,11 +206,11 @@ The calculation, out loud:
 
 The peak is three times that, 13.75 M, which is already above the tier baseline. During an incident, the demand goes to ten times the average, 46 M. That is four and a half times the baseline. The conclusion is not "buy more". It is: "the peak fits only if I cut tokens or buy PT. I must *shape* the incident, because no purchase makes 46 M TPM appear in a minute".
 
-> **Verify.** Find out if cached tokens count at full weight against the PayGo TPM baseline. They count at 0.1 against Provisioned Throughput (documented). The documents do not describe as clearly how PayGo counts them. Design as if they count at full weight. Treat any relief as an upside.
+> **Verify.** Find out if cached tokens count at full weight against the PayGo TPM baseline. They count at 0.1 against Provisioned Throughput (documented). The Standard PayGo page says that the tier thresholds count burndown-adjusted tokens, with the burndown rates of Provisioned Throughput. A cached input token counts at the cache rate of the model (0.1 with a 90 % discount). An output token counts at the output multiplier.
 >
-> On 2026-12-27, an extract of the documentation gives an answer, but nobody read the full page (verify). The baseline counts burndown tokens: cached input at a discount, and output at the multiplier of the model. The extract also gives a tier 4, for a spend above $50,000 in 30 days. Its baseline is 50 M TPM for the Flash family and 10 M TPM for the Pro family.
+> The same page, read on 2026-12-27, gives a tier 4, for a spend above $50,000 in 30 days. Its baseline is 50 M TPM for the Flash, Flash-Lite and Hydrogen models and 10 M TPM for the Pro, Neon, Carbon and Argon models.
 >
-> If the extract is correct, this example is on tier 4, because its bill is $206 k a month (§3.4). The incident is approximately 46 M TPM, in input tokens and also in burndown tokens. That is 92 % of a 50 M TPM baseline. A retry storm, or a second team on the same baseline, can still take the demand above it.
+> This example is on tier 4, because its bill is $206 k a month (§3.4). The incident is approximately 46 M TPM, in input tokens and also in burndown tokens. That is 92 % of a 50 M TPM baseline. A retry storm, or a second team on the same baseline, can still take the demand above it.
 >
 > The arithmetic in this document keeps tier 3, because the first fact check, in September 2026, read those baselines in the documentation. The method is the same for each tier. Find your tier and your baseline, and then calculate your own ratios.
 
@@ -302,9 +302,9 @@ Thus PT is not a discount unless you commit for a year *and* keep the units thre
 
 PT buys an SLA and immunity from the contention of the shared pool, for the traffic that is most important. That is why the request headers let you say, per call, "dedicated only", "spill over to Priority" or "bypass PT".
 
-The PayGo price of the model decides this result too. Gemini 3.8 Flash also gives 675 burndown tokens/s per GSU, with output ×5 (verify). At its price from 2027-01-01 ($1.50 per M input tokens), the 1-year break-even is 75 %, the same as for 3.5 Flash. Through 2026-12-31, a credit of 50 % applies to PayGo and to PT for this model. The two sides decrease by the same factor, thus the break-even stays the same (verify).
+The PayGo price of the model decides this result too. Gemini 3.8 Flash also gives 675 burndown tokens/s per GSU, with output ×5. At its price from 2027-01-01 ($1.50 per M input tokens), the 1-year break-even is 75 %, the same as for 3.5 Flash. Through 2026-12-31, a credit of 50 % applies to PayGo and to PT for this model. The two sides decrease by the same factor, thus the break-even stays the same (verify).
 
-> **New on Google Cloud (Gemini 4, checked 2026-12-27).** The prices per GSU-hour in the table did not change. An extract of the documentation gives 685 burndown tokens/s per GSU for Gemini 4 Hydrogen, with output ×5, and 260 for Carbon and Argon. If the extract is correct, one GSU of Hydrogen carries about the same load as one GSU of 3.5 Flash. (verify)
+> **New on Google Cloud (Gemini 4, checked 2026-12-27).** The prices per GSU-hour in the table did not change. The supported-models page of PT (2026-12-25) gives 685 burndown tokens/s per GSU for Gemini 4 Hydrogen, with output ×5, and 260 for Carbon and Argon. Thus one GSU of Hydrogen carries approximately the same load as one GSU of 3.5 Flash.
 
 > **In a design review.** "PT for the base load on a long term, and spill-over for the peak. For the incident, I *shape* the demand. Before anyone buys a monthly term, I examine the break-even utilisation, because a monthly term never costs less than pay-as-you-go."
 
@@ -400,9 +400,13 @@ You must shape the demand for the model before it gets to the pool. There are th
    - Flex for latency-tolerant background work at half price.
    - Batch for anything that can wait a day.
 
-> **New on Google Cloud (GA, November 2026).** The Deferred tier runs the turns of a background agent at half price, outside your real-time rate limits. A turn can use the result of the turn before it, and a Batch file does not permit that. You set `service_tier="deferred"` in the Interactions API or in the ADK `RunConfig`, on the global endpoint, and Gemini 4 Hydrogen does not support it. (verify)
+> **New on Google Cloud (GA, 2026-11-16).** The Deferred tier runs the turns of a background agent at half price, outside your real-time rate limits. A turn can use the result of the turn before it, and a Batch file does not permit that. You set `service_tier="deferred"` in the Interactions API or in the ADK `RunConfig`, on the global endpoint. Google's pages disagree on the Gemini 4 models of the tier, thus try `service_tier="deferred"` on your model before you plan with it. (verify)
 
-The announcement names Gemini 3.x, Argon and Carbon, and the price page adds Helium. In ADK, the model must also have `use_interactions_api=True`. ADK puts each model turn in the queue separately, and the process waits for the result. Thus run a Deferred agent loop in a job or a worker, not in a request handler. An extract of the documentation gives a turnaround of up to 24 hours and no fallback to Standard. The same extract says that newer models such as Argon do not support Flex (verify).
+The announcement names Gemini 3.x, Argon and Carbon, and the price page adds Helium. The Deferred-tier page and the model pages (2026-12-25) list these models, and also Neon and Hydrogen. But the price page says that Hydrogen does not support the tier.
+
+In ADK, the model must also have `use_interactions_api=True`. ADK puts each model turn in the queue separately, and the process waits for the result. Thus run a Deferred agent loop in a job or a worker, not in a request handler. The goal of the tier is 95 % of the turns in 24 hours, and it has no latency SLA.
+
+A turn of one model call that passes the 24-hour window fails, and Google does not bill it. In a server-side tool loop, Google bills the model calls that completed before the failure. The tier has no fallback to Standard. The Flex page (2026-12-25) says that newer models such as Argon do not support Flex.
 
 The *capacity* of the bucket is the burst that you tolerate. Its *rate* is the sustained tokens per second. A six-second burst allowance is a good default. A smaller allowance gives smoother traffic and fewer 429s, but more waits in the client-side queue.
 
@@ -426,7 +430,7 @@ The lab simulates 200 clients that retry against a pool with room for 40 per sec
 
 A circuit breaker per model and per tool changes repeated failures into fail-fast decisions for a cooling period. A half-open probe lets it recover. Breakers are more important for agents than for web services. The reason is that an unhealthy dependency does not only slow down one request. It holds hundreds of coroutines *with their contexts in memory* until the deadline.
 
-When the breaker of a model opens, or two consecutive 429s arrive, the gateway moves to a *sibling* model. The order is 3.5 Flash, then 3.8 Flash, then 3.5 Flash-Lite. The reason is that each family has its own pool, and the 429 rate of a sibling is almost independent of yours. Thus model ids are in configuration, never in code. Model ids in configuration are also how you survive the 45-day retirement clock on the short-lived Flash releases. For example, 3.6 and 3.7 Flash retire on 2027-01-28 (verify).
+When the breaker of a model opens, or two consecutive 429s arrive, the gateway moves to a *sibling* model. The order is 3.5 Flash, then 3.8 Flash, then 3.5 Flash-Lite. The reason is that each family has its own pool, and the 429 rate of a sibling is almost independent of yours. Thus model ids are in configuration, never in code. Model ids in configuration are also how you survive the retirement of a short-term Flash release, which gives at least 45 days to migrate. For example, 3.6 and 3.7 Flash retire on 2027-01-28.
 
 A hedge is a p99 tool for small, idempotent calls without streaming, for example intent classification. A hedge is a second identical request. You send it when the first request has not answered by a selected delay, and you keep the winner.
 
@@ -526,9 +530,9 @@ With implicit prefix caching, the identical prefix costs 10 % on Gemini 3.x when
 
 The prompt *version* is part of the cache key. Thus a prompt change invalidates the cache cleanly, and does not silently halve your hit rate. On Flash, the explicit-cache break-even is below one request per hour. Storage is not the reason to hesitate. The reason is operational (TTL refresh, prompt versions).
 
-> **New on Google Cloud (Gemini 4, checked 2026-12-27).** On Gemini 4, a cache read costs 5 % of the input price, not 10 %. From 2027-01-12, a cache write on Neon and Hydrogen costs 1.25 times the input price, also when no later call reads the prefix. An extract of the documentation says that Gemini 4 has only implicit caching, with a minimum of 4,096 tokens. (verify)
+> **New on Google Cloud (Gemini 4, checked 2026-12-27).** On Gemini 4, a cache read costs 5 % of the input price, not 10 %. From 2027-01-12, a cache write on Hydrogen and later models costs 1.25 times the input price, also when no later call reads the prefix (verify). Those models are Neon, Hydrogen and Helium, but not Carbon or Argon. The page on context caching says that Gemini 4 has only implicit caching, with a minimum of 4,096 tokens.
 
-If the extract is correct, the advice on explicit caches in this section is only for Gemini 3.x.
+Thus the advice on explicit caches in this section is only for Gemini 3.x.
 
 Compaction keeps the input bounded. When the pending history is more than a token threshold, the Lite tier summarises everything except the verbatim tail. Compaction occurs *after* the turn completes, off the critical path. Without compaction, the first model call of a twelve-turn conversation grows from under 2 k to over 7 k tokens. With compaction, the call stays near 2.4 k. Over twenty turns, that is approximately 385 k against 184 k input tokens, three times the cost.
 
@@ -658,7 +662,7 @@ Regions:
 | Hot document | Firestore write contention on a session doc | ~1 write/s/doc rule | per-turn documents, steps appended and not rewritten, no counters in docs |
 | Cold-start storm | latency spike on scale-out, Direct VPC NIC creation | min instances, startup CPU boost | pre-scale before known peaks, keep instances warm |
 | Noisy tenant | one brand's spike degrades everyone | per-tenant bucket | tenant quotas, priority classes |
-| Model retirement | 45-day clock on short-lived Flash releases. The 2.5 line had the retirement date 20 Oct 2026. 3.6 and 3.7 Flash have the date 28 Jan 2027 (verify). | model ids in config, fallbacks | pin the 12-month models for production, use a canary for the rest |
+| Model retirement | At least 45 days to migrate from a short-term Flash release. The 2.5 line had the retirement date 20 Oct 2026. 3.6 and 3.7 Flash have the date 28 Jan 2027. | model ids in config, fallbacks | pin the 12-month models for production (in Gemini 4: `gemini-4-argon` and `gemini-4-live-translate`), use a canary for the rest |
 | Prompt change | cache hit rate halves overnight, cost goes up | prompt version in cache key | put a version on each prompt, roll out with canary and watch the cached-token share |
 | Incident mix shift | 75 % "no signal" intents. The billing mainframe is not relevant, but the CRM gets a large load. | degrade level 2 with cached incident answer | prefetch, caches, canned bulletin |
 | Cost runaway | budget alert or cost-per-conversation drift | per-turn dollar budget, drift alert | budgets, spend caps, kill switch on max instances |
@@ -717,7 +721,7 @@ flowchart LR
 |---|---|
 | Tokens per call (support agent) | 4–6 k in, 300–400 out, thinking included |
 | Little's law | $\text{in-flight} = \text{rate} \times \text{duration}$. Sessions ≈ 11× in-flight turns when users think for a minute. |
-| Flash PayGo tiers | 2 / 4 / 10 M TPM. Pro: 0.5 / 1 / 2 M. Possibly a tier 4 (§3.2, verify). |
+| Flash PayGo tiers | 2 / 4 / 10 M TPM. Pro: 0.5 / 1 / 2 M. Tier 4: 50 M (Flash, Flash-Lite, Hydrogen) and 10 M (Pro, Neon, Carbon, Argon). |
 | 10 M TPM sustains | ≈ 14 turns/s of the anchor shape, ≈ 85 in flight |
 | PT, 3.5 Flash | 675 burndown tok/s per GSU. Output ×6, cached ×0.1. Break-even 75 % at 1-year term, never on a 1-month term. |
 | Cost per conversation | $0.14, then $0.09 (cache), then $0.07 (route + cache) |
@@ -786,7 +790,7 @@ The expected effects are a cost 4–5× down and a p95 of 6–8 s. You also get 
 | Edge | Global external ALB with serverless NEGs. Cloud Armor rate limits (per header/cookie/IP keys, throttle or ban) and WAF. IAP (natively on Cloud Run from March 2026). Apigee for spike arrest and quotas on API-shaped tools, and for token quotas on LLM traffic. |
 | Governance at scale | Agent Registry, Agent Gateway (policy point for LLM, MCP and A2A traffic, 5,000 registered resources per instance), Agent Identity (SPIFFE, mTLS + DPoP), Model Armor inline |
 | Observability | Cloud Trace through OTLP (`telemetry.googleapis.com`), Cloud Monitoring custom metrics and SLOs with burn-rate alerts, log-based metrics, Managed Prometheus sidecar. Agent Observability/Evaluation on the managed path. |
-| Delivery and cost | Cloud Build, Cloud Deploy canaries for Cloud Run (10/50/100 with verify). Budgets with Pub/Sub notifications. A budget without a cap does not stop spend, so connect the notification to a kill switch. Cloud Run flexible CUDs (28 % / 46 %). Spend caps on budgets, per project and service (GA, 2026-10-30, verify). |
+| Delivery and cost | Cloud Build, Cloud Deploy canaries for Cloud Run (10/50/100 with verify). Budgets with Pub/Sub notifications. A budget without a cap does not stop spend, so connect the notification to a kill switch. Cloud Run flexible CUDs (28 % / 46 %). Spend caps on budgets, per project and service (GA, 2026-10-13, verify). |
 
 Off Google Cloud, the mechanisms translate one to one:
 
@@ -806,12 +810,12 @@ On Google Cloud, this layer is a set of token tiers in front of Gemini and a sma
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
 | Capacity that you buy (§3.5) | Provisioned Throughput in GSUs, with spill-over to PayGo | available, prices checked 2026-12-27 | `scalelab/capacity.py`, [notebook 01](../notebooks/01_scaling_math.ipynb) |
-| Work that can wait (§5.1) | Batch, Flex and Deferred, each at half price | Deferred: GA, November 2026. Flex: Preview in September 2026. | not in a lab |
+| Work that can wait (§5.1) | Batch, Flex and Deferred, each at half price | Deferred: GA, 2026-11-16. Flex: Preview in September 2026. | not in a lab |
 | Smooth traffic and admission (§5.1, §5.3) | Your gateway on Cloud Run, with buckets and the degrade level in Memorystore | available | [notebook 03](../notebooks/03_rate_limits_and_admission.ipynb), simulated |
-| One token budget for many agents (§4.1, §5.12) | Token budgets in Agent Gateway, or token quotas in Apigee (`LLMTokenQuota`) | From extracts of the documentation: Agent Gateway GA, its token budgets in Preview, Apigee token quotas GA. | not in a lab |
-| Prompt cache (§5.5) | Implicit caching. Explicit caches on Gemini 3.x. | available, with a price for cache writes on Gemini 4 from 2027-01-12 | `scalelab/model.py`, simulated |
+| One token budget for many agents (§4.1, §5.12) | Token budgets in Agent Gateway, or token quotas in Apigee (`LLMTokenQuota`) | Agent Gateway: GA, 2026-06-18. Its token budgets: Preview, 2026-12-08 (platform release notes). Apigee token quotas: GA, 2025-12-23 (Apigee release notes). | not in a lab |
+| Prompt cache (§5.5) | Implicit caching. Explicit caches on Gemini 3.x. | available, with a price for cache writes on Gemini 4 Hydrogen and later models from 2027-01-12 | `scalelab/model.py`, simulated |
 | Runtime of the loop (§4.2, §5.8) | Cloud Run services and worker pools, Agent Runtime, GKE Autopilot | Worker pools: GA, April 2026. Cloud Run instances: Preview. | [reference architecture](02-reference-architecture.md), no deployment |
-| Limit on the bill (§5.11) | Spend caps on budgets, per project and service | GA, 2026-10-30 | not in a lab |
+| Limit on the bill (§5.11) | Spend caps on budgets, per project and service | GA, 2026-10-13 (Cloud Billing release notes) | not in a lab |
 
 The decision for this layer is which tier carries which traffic:
 
@@ -819,7 +823,7 @@ The decision for this layer is which tier carries which traffic:
 - Standard or Priority PayGo carries the peak.
 - Deferred carries the agent loops where no user waits, and Batch carries a file of requests that you know in advance.
 
-An extract of the documentation says that a token budget in Agent Gateway records the output tokens at the end of a call. Then concurrent requests can go over the budget. Thus the budget does not replace the in-flight cap of §5.3.
+The policy page of Agent Gateway says that a token budget records the output tokens at the end of a call. Then concurrent requests can go over the budget. Thus the budget does not replace the in-flight cap of §5.3.
 
 Checked 2026-12-27 (verify).
 
@@ -844,17 +848,17 @@ Google's product documentation is now at docs.cloud.google.com. This list gives 
 
 The third-party latency measurements are from Artificial Analysis.
 
-The second check on 2026-12-27 read Google's price page, Google Cloud blog posts and the source of `google-genai` 3.12.0. The documentation site was not available. Thus a fact that this primer marks as an extract comes only from a search result.
+The second check on 2026-12-27 read Google's price page, Google Cloud blog posts and the source of `google-genai` 3.12.0. The documentation site was not available at first. Later on that day, the check read the release notes and the pages that this primer now names as sources. It did not read other pages of the documentation. Thus a fact that this primer marks as an extract comes only from a search result.
 
 Examine these items again before you rely on any of this information:
 
-- model ids and retirement dates: a new Flash release starts a 45-day clock for 3.6/3.7/3.8. 3.1 Pro can leave preview. The retirement date of the 2.5 line was 20 October 2026, but the second check found no source that confirms the shutdown. 3.6 and 3.7 Flash have the date 28 January 2027.
+- model ids and retirement dates: Gemini 3.8 Flash is a 12-month model (2027-09-02 or later), but 3.6 and 3.7 Flash are short-term availability models. Such a model stays active until Google releases a replacement and announces a retirement date, and the date gives at least 45 days to migrate. The replacement of 3.6 and 3.7 Flash is `gemini-4-hydrogen` (2026-11-12), and their date is 28 January 2027. New and inactive projects cannot use 3.6 Flash from 2026-11-19. 3.1 Pro can leave preview. The retirement date of the 2.5 line was 20 October 2026, but the second check found no source that confirms the shutdown.
 - Flash introductory pricing ends 31 December 2026.
 - Gemini 4: the prices, the GSU rates, the cache rules and the price of a cache write from 2027-01-12.
-- PayGo tier baselines, tier 4, and if cached tokens count against them.
-- Flex PayGo status, and the models and the turnaround of the Deferred tier.
+- PayGo tier baselines, tier 4, and if cached tokens count against them. The check of 2026-12-27 read the answers on the Standard PayGo page, and §3.2 gives them.
+- Flex PayGo status, and the Gemini 4 models of the Deferred tier, because Google's pages disagree on the models. The check of 2026-12-27 read the turnaround of the tier on the Deferred-tier page: a goal of 24 hours, and no SLA.
 - the `google-genai` 3.x line. Version 3.0.0 (2026-11-05) changed the default version of the Gemini Developer API from `v1beta` to `v1`. On 2026-12-27, the Gemini call of the lab sent the same request with 2.22.0 and with 3.12.0 to a local test server. Nobody called the Gemini API for this check, so the lab keeps `<3`.
 - Cloud Run defaults (max instances, gen2) and the Preview status of instances and scaling controls.
-- the services that a spend cap covers. Their GA announcement of 2026-10-30 gives no list.
+- the services that a spend cap covers. At GA, the documentation lists four eligible services: the Gemini API, the Gemini platform, Cloud Run and Cloud Run functions. A cap is for one project and one service, and it does not cover Compute Engine or GKE.
 - Agent Runtime quotas and concurrency formula.
 - the OTel GenAI attribute names.

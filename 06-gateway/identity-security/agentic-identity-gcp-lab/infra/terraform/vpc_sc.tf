@@ -2,12 +2,16 @@
 # VPC Service Controls (opt-in): the data boundary (primer §8). A regular perimeter around the
 # project restricts the services agents and tools touch, and Agent Identity principals are
 # first-class in ingress/egress rules — including principalSet://<trust domain>/attribute.*
-# forms (VPC-SC "Supported identities"). Combined with the MCP attributes (mcp.toolName,
-# mcp.method, mcp.tool.isReadOnly) you get "agents in this project may only call read-only
-# tools on that MCP server" as a perimeter rule; see infra/scripts/vpc_sc_mcp_rule.yaml for the
-# attribute-conditioned variant, which is kept in gcloud YAML because the condition syntax
-# should be checked against current docs before use (a search extract of the docs page of
-# 2026-12-27 spells the attributes in snake case, the announcement in camel case; verify).
+# forms (VPC-SC "Supported identities"). A perimeter can also use MCP attributes. The docs page
+# (last updated 2026-12-16) names mcp.is_mcp, mcp.tool.is_read_only and
+# request.auth.oauth.client_id. You write them in a custom access level with a CEL expression
+# (api.mcp.tool.is_read_only == true) that an ingress rule names under `sources`. The
+# announcement of June 2026 named mcp.toolName, mcp.method and mcp.tool.isReadOnly, and the docs
+# do not list them. The docs say that a perimeter cannot control MCP servers that are not
+# Google Cloud's, and they do not say if a server that you host on Cloud Run counts as one
+# (verify). The intent is "agents in this project may only call read-only tools on that MCP
+# server"; see infra/scripts/vpc_sc_mcp_rule.yaml, which keeps two attribute-conditioned
+# variants as gcloud YAML comments, because neither is the documented perimeter form.
 #
 # Requirements: an organisation-level access policy (var.access_policy_id) and
 # roles/accesscontextmanager.policyAdmin. Adding aiplatform.googleapis.com as a restricted

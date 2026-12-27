@@ -130,9 +130,9 @@ for layout in LAYOUTS:
 # its **caching minimum**. On Gemini 3.5 Flash, the cached rate is \$0.15 instead of \$1.50 per M (5 Sep 2026,
 # verify).
 #
-# The minimum is 4,096 tokens on Gemini 3.x (scaling primer §5.5). We do not know if the minimum applies to the
-# request or to the shared prefix (verify). `turn_cost` applies the minimum through `billed_cached`. It assumes that
-# the provider caches the same prefix as vLLM.
+# The minimum is 4,096 tokens on Gemini 3.x (scaling primer §5.5). Google's pages (read 2026-12-27) give it as a
+# cache token count and, for Gemini 4, as a shared prompt prefix. `turn_cost` applies the minimum to the request,
+# through `billed_cached`. It assumes that the provider caches the same prefix as vLLM.
 
 # %%
 print("caching minimum:", CACHE_MIN_TOKENS["gemini-3.5-flash"], "tokens | turn-8 prompts:",

@@ -208,9 +208,11 @@ def compute_ttft(active_b: float, prompt_tokens: int, tflops: float, mfu: float 
 PRICES = {"gemini-3.5-flash": (1.50, 0.15, 9.00),   # scaling primer §3.4, prices of 5 Sep 2026; same on 2026-12-27 (verify)
           "gemini-3-flash": (0.50, 0.05, 3.00)}     # 07.2 agentlab.estimation, illustrative, Sep 2026 (verify)
 # The provider bills the cached rate only for a request of at least this many tokens: 4,096 on Gemini 3.x (scaling
-# primer §5.5; 6,144 on 3.7/3.8 Flash and 3.1 Pro). Whether the minimum applies to the request or to the shared
-# prefix is not settled here (verify); the scaling primer's own §3.4 call - 5,000 tokens, 2,700 cached - is
-# consistent with "the request". A self-hosted engine has no such minimum: it reuses KV from the first full block.
+# primer §5.5; 6,144 on 3.7/3.8 Flash and 3.1 Pro). This model puts the minimum on the request; the scaling primer's
+# own §3.4 call - 5,000 tokens, 2,700 cached - is consistent with that. Google's pages (read 2026-12-27) give
+# the minimum as a cache token count and, for Gemini 4, as a shared prompt prefix of 4,096 tokens or more. With a
+# minimum on the prefix, a layout whose cached prefix stays under it gets no cached rate (verify).
+# A self-hosted engine has no such minimum: it reuses KV from the first full block.
 CACHE_MIN_TOKENS = {"gemini-3.5-flash": 4096, "gemini-3-flash": 4096}
 
 

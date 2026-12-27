@@ -1,6 +1,7 @@
-# VPC Service Controls egress rule: "every agent in this project may only call READ-ONLY tools
-# on the tickets MCP server" — the perimeter-level twin of the tool tiers in
-# policies/support-agent.yaml (primer §4.2, §8).
+# VPC Service Controls egress rule for the agents of this project. The intent is "every agent in
+# this project may only call READ-ONLY tools on the tickets MCP server", the perimeter-level twin
+# of the tool tiers in policies/support-agent.yaml (primer §4.2, §8). The active rule below holds
+# no MCP condition: read the VERIFY note under it before you rely on it.
 #
 # Apply in dry-run first (the perimeter is created by infra/terraform/vpc_sc.tf):
 #   gcloud access-context-manager perimeters dry-run update agentsec_<PROJECT_NUMBER> \
@@ -28,19 +29,25 @@
         methodSelectors:
           - method: "*"
   # ------------------------------------------------------------------------------------------
-  # VERIFY: MCP attribute conditions. The 27 Jun 2026 VPC-SC announcement adds conditional
-  # access on MCP attributes `mcp.toolName`, `mcp.method` and `mcp.tool.isReadOnly` for
-  # ingress/egress rules, but the rule-file syntax was not confirmable from the docs snapshot
-  # in docs/sources.md. Two candidate shapes, keep the one the current reference documents:
+  # VERIFY: MCP attribute conditions. The documented perimeter form (docs page "Control MCP
+  # use in a VPC Service Controls perimeter", last updated 2026-12-16) is a custom access
+  # level with a CEL expression, for example
+  #     api.mcp.tool.is_read_only == true
+  # that an INGRESS rule names under `sources`. The documented attributes are mcp.is_mcp,
+  # mcp.tool.is_read_only and request.auth.oauth.client_id. The 27 Jun 2026 VPC-SC announcement
+  # named `mcp.toolName`, `mcp.method` and `mcp.tool.isReadOnly` for ingress/egress rules, and
+  # the docs do not list them. The docs say that a perimeter cannot control MCP servers that
+  # are not Google Cloud's, and they do not say if a server that you host on Cloud Run counts
+  # as one. Test in dry-run mode. Neither of the two shapes below is the documented perimeter
+  # form:
   #
-  # (a) a CEL condition on the rule, attribute names as announced:
+  # (a) a CEL condition on the rule, attribute names as announced. This shape is on no docs
+  #     page that was read (2026-12-27):
   #   condition: >-
   #     mcp.method == 'tools/call' && mcp.tool.isReadOnly == true
-  #   The docs page "Control MCP use with a VPC-SC perimeter" (search extract, 2026-12-27) spells
-  #   them in snake case: mcp.is_mcp, mcp.tool.is_read_only. Prefer the docs spelling, and test
-  #   it in dry-run mode.
   #
-  # (b) the IAM-conditions spelling used by "Control MCP use with IAM" (deny policies):
+  # (b) the IAM-conditions spelling of "Control MCP use with Identity and Access Management".
+  #     This is the documented form of an IAM deny policy, not of a perimeter rule:
   #   condition: >-
   #     api.getAttribute('mcp.googleapis.com/tool.isReadOnly', false) == true
   #     && api.getAttribute('mcp.googleapis.com/tool.name', '') in ['get_ticket', 'list_tickets']

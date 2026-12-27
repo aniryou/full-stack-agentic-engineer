@@ -142,9 +142,10 @@ trust the values of `cost_usd`.
   The other routes (`/wake`, `/run`, the session routes) have no check in the app. Deploy the service with
   `--no-allow-unauthenticated`.
 - The default model is `gemini-3.8-flash` from 2026-12-27. Before that date, it was `gemini-3.1-flash-lite`, which has a
-  retirement date of 2027-05-07 or later in a search extract (verify). The Gemini 4 family (Argon, Carbon, Hydrogen,
-  Neon) is current, and Hydrogen is its model for high-volume agent steps (verify). The model is a setting,
-  `LRA_GEMINI_MODEL`. No one called the API on 2026-12-27, but the tests of the
+  retirement date of 2027-05-07 or later (the lifecycle page, 2026-12-25). The Gemini 4 family (Argon, Carbon,
+  Hydrogen, Neon) is current, and Hydrogen is its model for high-volume agent steps (verify). Gemini Helium
+  (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in select regions. It is the fifth of the
+  latest models. The model is a setting, `LRA_GEMINI_MODEL`. No one called the API on 2026-12-27, but the tests of the
   Google Cloud adapters passed against fake clients with `google-genai` 3.12.0.
 - The `mistral` extra has no upper limit. On 2026-12-27, a new installation gets `mistralai-workflows` 4.4.0 (verify). The
   five workflow tests did not run on that version. See [`docs/mistral.md`](docs/mistral.md) for the earlier version.

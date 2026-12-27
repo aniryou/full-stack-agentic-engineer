@@ -95,8 +95,14 @@ SPEC below is [`tools/orchestration/SPEC.md`](tools/orchestration/SPEC.md), the 
   table (`Concept (section) | On Google Cloud | Stage | In this repository`), a short paragraph on how to choose, and
   the date of the check. A capability that Google Cloud added recently is a callout at the place of the concept,
   `> **New on Google Cloud (GA, 2026-11-05).** …`: at most three sentences, at most five in a primer, with the stage
-  (GA, Preview, announced) and the date. Write the stage only as far as a page you read supports it; a search
-  extract is "not confirmed (verify)". Use the current product names
+  (GA, Preview, announced) and the date. Where the product's pages add a limit or a condition that changes the
+  design, a second paragraph of the callout holds it, in at most four sentences. Write the stage only as far as a
+  page you read supports it; a search extract is "not confirmed (verify)". The date of a launch is the date of the
+  product's release notes, and the date of a blog post is the announcement. A command in gcloud's GA track, or a type
+  that the Terraform provider accepts, is not a launch stage. An item that has no launch stage (an open-source
+  release, a guide, an SDK version) names what it is in place of the stage, or says "available" or "released" with
+  the date of the check or of the release. The record of the last check has the other rules for reading a date (its
+  section 8). Use the current product names
   ([`GOOGLE-CLOUD.md` §2](GOOGLE-CLOUD.md#2-names-that-changed-in-2026)) and give the former name once. The root
   guide indexes these tables, so change both together. The mechanism still comes first and is taught at T0; a
   mechanism primer with no product surface (an attention kernel, the KV cache) needs no map.

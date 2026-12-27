@@ -113,8 +113,9 @@ that you measure by acceptance. A student behind a cascade is the gateway's rout
 
 [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#00--foundations) has the table for the layer. The Deferred tier (GA, November
 2026, verify) runs work that can wait at half the Standard price, for some Gemini models. Remove that work from the
-peak first. `gcloud compute advice capacity` (GA, 2026-10-13, verify) tells you how easily you can get a VM shape. A
-tuned Gemini 3.8 Flash (available, blog of 2026-12-10, verify) costs the same per token as its base, with no idle GPU.
+peak first. `gcloud compute advice capacity` (Preview, 2026-06-15, verify) estimates how easily you can get Spot or
+flex-start VMs of a machine type. The command is in gcloud's GA track from 2026-10-13. A tuned Gemini 3.8 Flash
+(available, blog of 2026-12-10) costs the same per token as its base, with no idle GPU.
 
 ## Caveats
 

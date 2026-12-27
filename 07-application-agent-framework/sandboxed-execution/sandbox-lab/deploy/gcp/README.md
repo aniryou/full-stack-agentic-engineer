@@ -65,10 +65,9 @@ To see the `gcloud` equivalent of the cluster and the pool, run
   protection is `GKE_METADATA` mode, `automountServiceAccountToken: false` and a KSA with no IAM binding.
 * **Agent Sandbox add-on**: `enable_agent_sandbox_addon` turns on the managed
   kubernetes-sigs/agent-sandbox of GKE (verify availability). `WITH_AGENT_SANDBOX=1 ../gke/apply.sh`
-  installs the upstream controller instead. Use the upstream controller: a search extract of the GKE
-  documentation (2026-12-27) calls the add-on "legacy" and points to the open source release (verify).
-  With the add-on, the `v1beta1` objects of the lab need GKE 1.36.3-gke.1767000 or later (search extract,
-  verify).
+  installs the upstream controller instead. Use the upstream controller: Google's migration page
+  (2026-12-16) calls the add-on the legacy add-on, not recommended, and recommends the open source
+  controller. With the add-on, the `v1beta1` objects of the lab need GKE 1.36.3-gke.1767000 or later.
 
 ## Check of 2026-12-27
 
@@ -77,6 +76,6 @@ To see the `gcloud` equivalent of the cluster and the pool, run
   1.36.4-gke.1469000, you can create a cluster with `initial_node_count = 0` instead. The code stays as it
   is. Nobody ran `terraform apply` on that date.
 * **The sandbox type is a choice.** From provider 8.8.0 (2026-10-21), `sandbox_config.type` accepts `MICROVM`
-  beside `GVISOR`. A search extract gives GA from GKE 1.37.0-gke.4713000, x86 nodes with nested
-  virtualization, and no E2 machines. No other source confirms these facts (verify).
+  beside `GVISOR`. The `MICROVM` type is GA from GKE 1.37.0-gke.4713000 (GKE release notes, 2026-10-07). It
+  needs x86 nodes with nested virtualization, and it does not run on E2 machines.
   This Terraform keeps `GVISOR` on `e2-standard-2`.

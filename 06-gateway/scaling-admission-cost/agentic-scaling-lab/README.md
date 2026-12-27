@@ -117,8 +117,8 @@ permission to do. This lab says how much it has permission to run. After this la
   2027-01-01.
 - The current Gemini family on 2026-12-27 is Gemini 4, and Hydrogen is its model for high-volume agent steps. The lab
   keeps 3.5 Flash, because its tests pin that plan. The model id is a setting (verify).
-- The default model of `gemini_generate` is `gemini-3.5-flash`. On 2026-12-27, the price page lists this model, and an
-  extract of the documentation gives its retirement date as 2027-05-19 or later (verify).
+- The default model of `gemini_generate` is `gemini-3.5-flash`. On 2026-12-27, the price page lists this model, and
+  the lifecycle page gives its retirement date as 2027-05-19 or later.
 - The `gcp` extra pins `google-genai` below 3, and the current release on 2026-12-27 is 3.12.0. Version 3.0.0 changed
   the default version of the Gemini Developer API from `v1beta` to `v1`. The Gemini call of the lab sent the same
   request with 2.22.0 and with 3.12.0 to a local test server. Nobody called the Gemini API on 2026-12-27 (verify).

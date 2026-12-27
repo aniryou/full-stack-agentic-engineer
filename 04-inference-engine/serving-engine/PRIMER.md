@@ -361,9 +361,9 @@ nobody uses. With the inputs of the right column and 64-token blocks, the L4 has
 Set `--block-size 16` to get the old unit. This primer, the core and the lab keep 16, the default of the pinned
 v0.30.0.
 
-> **New on Google Cloud (Preview, 2026-11-18).** A search extract of the release notes says that a **Cloud Run** service
-> can request half of an RTX PRO 6000 (48 GB). That is two times the memory of an L4, thus a much larger KV pool for a
-> small model. We did not confirm this, and the price page does not list the fraction. (verify)
+> **New on Google Cloud (Preview, 2026-11-18).** A **Cloud Run** service can request half of an RTX PRO 6000, with
+> 48 GB of GPU memory (Cloud Run release notes and GPU page). That is two times the memory of an L4, thus a much
+> larger KV pool for a small model. The price page does not list the fraction. (verify)
 
 The choice of model changes this number more than any knob. Per token, Qwen2.5-1.5B needs 28 KiB of KV (2 KV
 heads), Qwen3-0.6B needs 112 KiB (8 KV heads of 128), and Llama-3.1-8B needs 128 KiB. The GQA width sets the number,
@@ -1078,7 +1078,7 @@ that layer 05's routers use.
 | FP8 (sm_89+) | FP8 emulation in `quant.py` | an RTX 4090 / L4 / H100 rental | L4 (G2) or H100 (A3) |
 | tensor parallelism (§9) | notebook 01 exercise 1.6 (a column/row-parallel MLP in numpy), `perf.tp_allreduces()` | Kaggle 2×T4 (PCIe, the lab's exercise 3.6), a rented 2–8× NVLink box | A2/A3 multi-GPU shapes |
 | serve an endpoint | — | `docker run vllm/vllm-openai` on any GPU box | **Cloud Run with GPUs** (L4 or RTX PRO 6000, per-second billing, scale to zero). **GKE** (vLLM Deployment on an L4 node pool, autoscaling and routing in 05). **Gemini platform**, the former Vertex AI (Model Garden deploys open models on managed endpoints with Google's own vLLM container, verify) |
-| TPUs | — | — | GKE with TPU v5e/v6e or v7 "Ironwood". The release notes give its GA as 2026-03-31, the announcement as 2026-04-22. vLLM's TPU backend is `vllm-torchtpu` (see "On Google Cloud", verify) |
+| TPUs | — | — | GKE with TPU v5e/v6e or v7 "Ironwood". Ironwood is GA from 2026-03-31 (TPU release notes), and the announcement post is of 2026-04-22. vLLM's TPU backend is `vllm-torchtpu` (see "On Google Cloud", verify) |
 
 A 0.5–2B model (Qwen2.5-0.5B/1.5B, Llama-3.2-1B) is sufficient to see every effect in this primer on a single T4 or
 L4. An 8B model in bf16 needs a 24 GB GPU. There, it holds 17–19 concurrent 2K-token sessions: 17 with the core's
@@ -1106,13 +1106,12 @@ container (Cloud Run), a cluster (GKE) or a managed endpoint (Model Garden).
 | TPU serving (§9, §12) | `vllm-torchtpu`. The older JAX plugin (`vllm-tpu`) now has the name vLLM JAX | open source, 2026-10-19 | not in a lab |
 
 **Which product.** Use Cloud Run for one GPU per instance and traffic with long idle periods. The lab's service (an
-L4, 8 vCPU, 32 GiB) costs approximately \$1.42 per hour while an instance exists. Cloud Run also bills an idle
-instance, usually for 15 minutes after the last request. Use GKE for tensor parallelism, Spot capacity or several
+L4, 8 vCPU, 32 GiB) costs approximately \$1.42 per hour while an instance exists. Cloud Run also bills an idle GPU
+instance for up to 10 minutes after the last request. Use GKE for tensor parallelism, Spot capacity or several
 replicas behind an engine-aware router ([layer 05](../../05-orchestrator/serving-orchestration/PRIMER.md)). Use Model
 Garden when you do not want to operate the engine.
 
-For offline batches, Cloud Run GPU jobs up to 12 hours are in Preview from 2026-10-30. The source for that limit is a
-search extract.
+For offline batches, Cloud Run GPU jobs up to 12 hours are in Preview from 2026-10-30 (Cloud Run release notes).
 
 **How the weights load.** The read of the weights is a large part of a cold start. The Cloud Storage FUSE mount of the
 lab is the easiest path, but it does not make the first download parallel. The Run:ai Model Streamer reads tensors
@@ -1120,8 +1119,9 @@ from the bucket in parallel and streams them to the GPU, with no local copy:
 `vllm serve gs://bucket/model --load-format runai_streamer`. The image of the pinned v0.30.0 contains the streamer.
 Nobody tested this path on Cloud Run here.
 
-On GKE, you can add Rapid Cache (the former Anywhere Cache) in front of the bucket. GKE Pod snapshots (GA, gcloud
-flags GA 2026-04-28, verify) save the CPU and GPU memory of a pod that runs, and restore it. Google reports 15 s for the start of an 8B model with a snapshot.
+On GKE, you can add Rapid Cache (the former Anywhere Cache) in front of the bucket. GKE Pod snapshots (GA,
+2026-05-06, GKE release notes, verify) save the CPU and GPU memory of a pod that runs, and restore it. Google reports
+15 s for the start of an 8B model with a snapshot.
 
 Checked 2026-12-27 (verify).
 
@@ -1269,6 +1269,8 @@ Code and documentation:
 - Google Cloud documentation: Cloud Run GPUs, GKE GPUs and TPUs, Vertex AI Model Garden.
 - Read on 2026-12-27:
     - the [Cloud Run price page](https://cloud.google.com/run/pricing),
+    - the release notes of Cloud Run, of the TPUs and of GKE on `docs.cloud.google.com`,
+    - the Cloud Run documentation pages on GPUs and on instance autoscaling,
     - the guide to [cold starts on Cloud Run](https://cloud.google.com/blog/topics/developers-practitioners/a-guide-to-ai-cold-starts-on-cloud-run),
     - the posts on the [GKE Inference Quickstart](https://cloud.google.com/blog/products/ai-machine-learning/gke-inference-gateway-and-quickstart-are-ga)
       and on [GKE Pod snapshots](https://cloud.google.com/blog/products/containers-kubernetes/gke-pod-snapshots),
@@ -1371,11 +1373,10 @@ v0.30.0". Examine them again against the release that you pin.
     - Cloud Run GPU types (L4, RTX PRO 6000 Blackwell), per-second billing and scale to zero (FACTS),
     - the rate of the lab's Cloud Run service on 2026-12-27: \$0.672 (GPU), \$0.518 (8 vCPU) and \$0.230 (32 GiB)
       per hour,
-    - on Cloud Run: the 15 idle minutes, one GPU per instance, the half RTX PRO 6000 (not confirmed) and the
-      12-hour GPU jobs,
+    - on Cloud Run: up to 10 idle minutes, one GPU per instance, the half RTX PRO 6000 and the 12-hour GPU jobs,
     - Model Garden's vLLM container, and its scale to zero in Preview,
     - GKE Pod snapshots and their 15 s for an 8B model,
-    - the GA date of TPU v7 "Ironwood" (2026-03-31 in the release notes, 2026-04-22 in the announcement), and `vllm-torchtpu` 0.34.0 (2026-12-04) as vLLM's TPU backend,
+    - the GA date of TPU v7 "Ironwood" (2026-03-31 in the TPU release notes, announced on 2026-04-22), and `vllm-torchtpu` 0.34.0 (2026-12-04) as vLLM's TPU backend,
     - the `runai_streamer` load format with `gs://` paths,
     - T4 has no bf16 and no FP8, and L4 and H100 have FP8,
     - Colab/Kaggle/RunPod/Vast.ai/Lambda offers and prices ([`COMPUTE.md`](../../COMPUTE.md) keeps them).

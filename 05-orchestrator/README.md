@@ -83,9 +83,9 @@ every routing and caching decision in this layer.
 **On Google Cloud.** The [primer](serving-orchestration/PRIMER.md#on-google-cloud) maps this layer to Google Cloud
 products, and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#05--orchestrator) has the table. Google now describes GKE
 Inference Gateway as the llm-d router in Gateway mode (2026-10-20, verify). Thus the scorers and the picker that you
-learn here apply there too. An `AutoscalingMetric` (Preview, 2026-09-23, verify) gives a PromQL result to the HPA with
-no adapter, but keep the adapter for a metric in production. Predictive latency routing (Preview, April 2026, verify)
-uses the predicted latency instead of the weights of the scorers.
+learn here apply there too. An `AutoscalingMetric` (Preview, announced 2026-09-23, verify) gives the HPA a PromQL
+result with no third-party adapter, but keep the adapter for a metric in production. Predicted latency-based routing
+(Preview, announced 2026-04-22, verify) uses the predicted latency instead of the weights of the scorers.
 
 ## Caveats
 

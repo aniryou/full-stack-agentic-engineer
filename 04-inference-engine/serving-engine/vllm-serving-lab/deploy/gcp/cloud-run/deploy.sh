@@ -46,7 +46,7 @@ SECRET_FLAGS=()
 if [[ -n "${HF_SECRET}" ]]; then SECRET_FLAGS=(--set-secrets="HF_TOKEN=${HF_SECRET}:latest"); fi
 
 echo ">> 2/3 deploy ${SERVICE}: ${IMAGE} serving ${MODEL} on one L4, scale 0..${MAX_INSTANCES}"
-# GPU flags are GA since June 2025 (verify the flag names against `gcloud run deploy --help`):
+# GPUs on Cloud Run services are GA from 2025-04-07 (verify the flag names against `gcloud run deploy --help`):
 # one L4, no zonal redundancy (cheaper, needs less quota), CPU always allocated (--no-cpu-throttling).
 run gcloud run deploy "${SERVICE}" \
   --project="${PROJECT_ID}" \

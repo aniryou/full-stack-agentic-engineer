@@ -174,8 +174,8 @@ make check                                              # all of the above + tes
   GKE creates the `gvisor` RuntimeClass and puts the taint `sandbox.gke.io/runtime=gvisor` on sandbox
   nodes (verify the handler and scheduling with `kubectl get runtimeclass gvisor -o yaml`). GKE Sandbox does
   not support E2 shared-core machine types. From provider 8.8.0 (2026-10-21), the field also accepts
-  `MICROVM`, a VM per pod. The check did not confirm its GA stage (verify). The lab keeps `GVISOR`, because the microVM type
-  does not run on E2 machines (verify).
+  `MICROVM`, a VM per pod. This type is GA from GKE 1.37.0-gke.4713000 (GKE release notes, 2026-10-07). The lab
+  keeps `GVISOR`, because the microVM type does not run on E2 machines.
 - `python:3.12-slim`: pin a digest before production. The lab uses kind v0.33.0 with the node image
   K8s 1.34.11. The optional warm-pool CRDs come from kubernetes-sigs/agent-sandbox `v1.0.2`.
   On 2026-12-27, kind v0.33.0 is still the newest, Kubernetes is at v1.38.0 and agent-sandbox is at v1.0.15 with the

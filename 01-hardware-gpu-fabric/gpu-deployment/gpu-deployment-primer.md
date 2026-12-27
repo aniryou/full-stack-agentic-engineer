@@ -389,10 +389,10 @@ On Google Cloud, you do not build the node, the NVLink domain or the network. Yo
 | Scale-up domain ([§5](#5-the-interconnect-hierarchy), [§6](#6-the-rack-is-the-new-unit-of-deployment)) | 8 GPUs on A3, A3 Ultra and A4. 72 GPUs on A4X, A4X Max and A5X. | GA. A5X GA, 2026-11-06 | not in a lab |
 | Scale-out network ([§5](#5-the-interconnect-hierarchy)) | GPUDirect RDMA on A3 Ultra and later, GPUDirect-TCPXO on A3 Mega | GA | [layer 02 primer](../../02-cuda-nccl-runtime/cuda-and-nccl/PRIMER.md) |
 | Topology and gangs ([§7](#kubernetes-specifics)) | GKE with compact placement and Kueue | GA, and open-source Kueue | [layer 03 lab](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) |
-| Disaggregation ([§8](#8-prefilldecode-disaggregation)) | GKE Inference Gateway with llm-d | GA, April 2026 | [layer 05 lab](../../05-orchestrator/serving-orchestration/inference-gateway-lab/README.md) |
+| Disaggregation ([§8](#8-prefilldecode-disaggregation)) | GKE Inference Gateway with llm-d | GA by Google's posts, April 2026 (verify) | [layer 05 lab](../../05-orchestrator/serving-orchestration/inference-gateway-lab/README.md) |
 | Capacity that you can get ([§12](#12-failure-modes-to-design-against)) | quota, Spot, DWS flex-start, calendar mode, reservations | GA | Spot L4 in the [layer 01 lab](../roofline-and-fabric/gpu-bench-lab/deploy/gcp/README.md) |
 
-**Start with the quota and the capacity type, not with the machine.** GPU quota often starts at 0. A5X also needs a project on the allowlist and a reservation through the account team (verify). Calendar mode is only for machines with 8 GPUs (verify).
+**Start with the quota and the capacity type, not with the machine.** GPU quota often starts at 0. A5X also needs a project on the allowlist and a reservation through the account team (verify). Calendar mode is only for some machine series (the A4 and A3 families, H4D) and TPUs.
 
 Checked 2026-12-27 (verify).
 

@@ -1027,7 +1027,7 @@ buy tokens of a managed model and operate no GPU.
 | Dispatch and combine kernels (§6.2) | A3 Ultra and A4, with NVLink in the node and GPUDirect RDMA between nodes | GA | not in a lab. The core's [notebook 04](moe-core/notebooks/04_expert_parallelism_and_all_to_all.ipynb) simulates them. |
 | Wide-EP in one NVLink domain (§6.5) | A4X, A4X Max and A5X: racks of 72 GPUs | GA. A5X: GA, 2026-11-06 | not in a lab. The core's [notebook 04](moe-core/notebooks/04_expert_parallelism_and_all_to_all.ipynb) simulates the two-node case. |
 | All-to-all without GPUs (§6.2) | Ironwood TPUs, with a torus. TPU 8i, with Boardfly. | Ironwood: available. TPU 8i: announced, not available | not in a lab |
-| Expert offload (§6.6) | the CPU memory of a G2 machine. The T4 reaches its end of support on 2027-08-01 (search extract, verify). | GA | lab notebook [`05`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb), on any GPU |
+| Expert offload (§6.6) | the CPU memory of a G2 machine. The T4 reaches its end of support on 2027-08-01 (Compute Engine release notes, 2026-09-22). | GA | lab notebook [`05`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb), on any GPU |
 | Quantized experts (§6.7) | `MXFP4XFP8` on A3 (Hopper). NVFP4 on G4 and A4 (Blackwell). | GA | lab notebook [`05`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb) has MXFP4 on an L4. The others are not in a lab. |
 | Cost of a token (§7) | managed MoE models in Model Garden, with a price per token | available | not in a lab |
 
@@ -1175,7 +1175,9 @@ llm-compressor 0.16.0:
   - [the article on the next Olmo](https://cloud.google.com/blog/products/ai-machine-learning/co-designing-the-next-olmo-model-on-google-cloud-tpus),
   - [the announcement of A5X](https://cloud.google.com/blog/topics/ai-infrastructure/google-cloud-infrastructure-at-nvidia-gtc-berlin-2026),
   - [the monthly infrastructure article](https://cloud.google.com/blog/topics/ai-infrastructure/whats-new-in-ai-infrastructure-this-month), with the DeepSeek-V3 benchmark,
-  - the prices of [open models](https://cloud.google.com/model-garden/partner-models/pricing), [Gemma](https://cloud.google.com/model-garden/pricing) and [GPU machines](https://cloud.google.com/products/compute/pricing/accelerator-optimized).
+  - the prices of [open models](https://cloud.google.com/model-garden/partner-models/pricing), [Gemma](https://cloud.google.com/model-garden/pricing) and [GPU machines](https://cloud.google.com/products/compute/pricing/accelerator-optimized),
+  - on `docs.cloud.google.com`: the T4 end-of-support page, the Compute Engine release notes and the page of the
+    accelerator-optimized machines. This check read no other page of the documentation.
 
 This primer builds on this repo material:
 
@@ -1258,4 +1260,4 @@ the memory default changed. The lab keeps its pin, v0.30.0. Examine each item ag
   - the stages in the table of §9,
   - the prices of Model Garden and G4,
   - the conditions of A5X and the stage of TPU 8i,
-  - the end of support of the T4 (2027-08-01, from a search extract).
+  - the end of support of the T4 (2027-08-01, on the page `compute/docs/eol/t4-eos`).

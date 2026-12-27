@@ -137,10 +137,12 @@ request — is a gateway decision". It also says that layer 05 "routes among rep
 (§2.6). Also, the gateway's admission control (scaling primer §5.3, `scalelab.admission`) sits above the router's
 flow control.
 
-> **New on Google Cloud (GA, June 2026, search extract).** Agent Gateway is one front door for LLM, MCP and
+> **New on Google Cloud (GA, 2026-06-18, platform release notes).** Agent Gateway is one front door for LLM, MCP and
 > Agent2Agent (A2A) traffic. It compares the agent's identity with Agent Registry, applies IAM policies and outbound
 > rules that deny by default, and screens requests with Model Armor. On GKE, its ingress and egress paths are in Preview
-> (2026-11-30), and the ingress path is a regional Application Load Balancer. (verify)
+> from 2026-11-12 (GKE release notes), and the ingress path is a regional Application Load Balancer. The Preview is in
+> the Rapid channel only, on GKE 1.37.2-gke.1042000 or later, in `europe-west1` and `us-central1`. It supports agents
+> that run as standard GKE Pods, but not Agent Substrate or Agent Sandbox (verify).
 
 ### 1.3 The request path
 
@@ -235,8 +237,8 @@ Cache *writes* are prompt tokens too. But Anthropic gives them a price above the
 claude-haiku-4-5). Thus they get their own canonical field and their own price (§5.3). The vLLM server fills
 `cached_tokens` only with `--enable-prompt-tokens-details`, and `reasoning_tokens` only with a `--reasoning-parser`.
 
-Google Cloud adds such a price: from 2027-01-12, a cache write on a Gemini 4 model costs 1.25× the input rate (verify).
-The check of 2026-12-27 did not find the usage field that reports it.
+Google Cloud adds such a price: from 2027-01-12, a cache write on Gemini 4 Hydrogen and later models costs 1.25× the
+input rate (verify). The check of 2026-12-27 did not find the usage field that reports it.
 
 The stream does not normalise cleanly. Anthropic sends named events: `message_start` with the input usage,
 `content_block_delta` that carries `text_delta`, `input_json_delta` or `thinking_delta`, `message_delta` with
@@ -301,10 +303,11 @@ chat-eu   → [google/gemini-3.5-flash (europe-west4), self/lab/llm (europe-west
 
 The targets of a chain can be from different model families, and one cloud platform can supply more than one family.
 
-> **New on Google Cloud (private preview, 2026-10-21).** Model Garden also has OpenAI models: GPT-6 Astra, GPT-6.1 Sol
-> and GPT-6 Luna. Their use is on one Google Cloud invoice with Gemini and Claude, and it counts against a spend
-> commitment. A search extract names the Responses API as their only API, so the gateway still needs the adapter of
-> §1.5. (verify)
+> **New on Google Cloud (Limited GA, checked 2026-12-27, private preview from 2026-10-21).** Model Garden also has
+> OpenAI models. GPT 6.3 Astra, GPT 6.2 Astra, GPT 6.2 Sol, GPT 6.1 Terra and GPT 6.0 Luna are in limited general
+> availability, with access on application. GPT 6.0 Astra and GPT 6.1 Sol are in Private Preview. All use is on one
+> Google Cloud invoice with Gemini and Claude, and it counts against a spend commitment. The only API is the
+> Responses API, on the global and `us` multi-region endpoints, so the gateway still needs the adapter of §1.5.
 
 Targets on one platform also share its failures (§2.5).
 
@@ -358,15 +361,19 @@ routing needs a classifier, or a low-cost first pass, that knows which requests 
 
 A decisions endpoint is such a classifier as a service: it answers bounded questions about an input. OpenAI's API
 description of 2026-12-23 has `/decisions`, and Agent Router v1.3.0 relays it. Google has a Decisions API in Preview
-(search extract, 2026-12-15, verify).
+from 2026-12-15 (platform release notes).
 
 Routing can also use the time that a request can wait. A turn of a background agent does not need the interactive
 service class.
 
-> **New on Google Cloud (GA, November 2026).** The deferred tier of the Gemini platform (the former Vertex AI) runs
+> **New on Google Cloud (GA, 2026-11-16).** The deferred tier of the Gemini platform (the former Vertex AI) runs
 > agent loops of many turns at half the standard price. You set `service_tier="deferred"` in the Interactions API or in
-> the `RunConfig` of ADK, and you do not need the input file of a batch job. A search extract gives a turnaround of up
-> to 24 hours, so give this target its own alias, not a place in an interactive chain. (verify)
+> the `RunConfig` of ADK, and you do not need the input file of a batch job. The goal of the tier is 95 % of the turns
+> in 24 hours, and it has no latency SLA.
+>
+> A turn of one model call that passes the 24-hour window fails, and Google does not bill it. In a server-side tool
+> loop, Google bills the model calls that completed before the failure. The tier has no fallback to Standard. Thus give
+> this target its own alias, not a place in an interactive chain.
 
 ### 2.3 What falls through, and what must not
 
@@ -506,9 +513,9 @@ per-tenant `cache_salt` is in [serving-engine PRIMER
 
 The ~90 % in the table is a price of September 2026, not a constant. On 2026-12-27, a cached read costs 10 % of the
 input price on Gemini 3.x and 5 % on Gemini 4 (verify). Thus keep the cached rate in the price row of each model. From
-2027-01-12, a Gemini 4 prefix with a write and no reads costs 25 % more than the same input without a cache (§1.5).
-OpenAI gives explicit control for gpt-5.6 and later: `prompt_cache_options` sets the mode and the TTL, and a request
-writes at most four breakpoints (verify). A gateway can set these fields for each tenant.
+2027-01-12, a Gemini 4 Hydrogen prefix with a write and no reads costs 25 % more than the same input without a cache
+(§1.5). OpenAI gives explicit control for gpt-5.6 and later: `prompt_cache_options` sets the mode and the TTL, and a
+request writes at most four breakpoints (verify). A gateway can set these fields for each tenant.
 
 For those two caches, the job of the gateway is layout and isolation. It puts stable prefixes first, and it sends a
 `cache_salt` per tenant on every request to a vLLM pool (§6.4). The first two caches return a stored *answer*. They
@@ -710,10 +717,11 @@ the default 0.25 (verify).
 
 A managed gateway can also use the simple rule, a debit after the response.
 
-> **New on Google Cloud (released 2026-12-03, search extract).** Apigee can declare a proxy as an LLM proxy. The proxy then reads
-> the token use from the response and applies a quota per API product, model and operation. Its `LLMTokenQuota` policy
-> refuses requests only after the count passes the limit, so the last admitted requests can go above it (§4.1).
-> (verify)
+> **New on Google Cloud (released 2026-12-03).** From release 1-18-0-apigee-11 (GA for Apigee X), Apigee can declare a
+> proxy as an LLM proxy. Such a proxy reports the token use of each response to Apigee Analytics. The quota comes from
+> the `LLMTokenQuota` policy (GA, 2025-12-23) with an API product: one limit for the product, or one for each LLM
+> operation. An operation names the proxy, a path, the models and the methods. The policy refuses requests only after
+> the count passes the limit, so the last admitted requests can go above it (§4.1, verify).
 
 The experiment in §4.3 also assumes something about the provider: it counts tokens when the model processes them. It is
 possible that a hosted API does its own reserve and reconcile instead, and charges the requested output bound at
@@ -1352,33 +1360,36 @@ managed products split the job of this primer between them.
 
 | Concept (section) | On Google Cloud | Stage | In this repository |
 |---|---|---|---|
-| One front door (§1) | Your gateway on Cloud Run or GKE. Agent Gateway for the traffic of agents. | Agent Gateway: GA, June 2026 (search extract). On GKE, Preview (2026-11-30). | your gateway: the lab's [`deploy/gcp`](gateway-lab/deploy/gcp/). Agent Gateway: an option of the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md), off by default |
+| One front door (§1) | Your gateway on Cloud Run or GKE. Agent Gateway for the traffic of agents. | Agent Gateway: GA, 2026-06-18 (platform release notes). On GKE: Preview, 2026-11-12 (GKE release notes). | your gateway: the lab's [`deploy/gcp`](gateway-lab/deploy/gcp/). Agent Gateway: an option of the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md), off by default |
 | Fallback chains (§2) | Apigee patterns: a circuit breaker for LLM calls, routing by model | patterns that you build, not defaults | not in a lab |
 | A pool as a target (§2.6) | GKE Inference Gateway | GA | the 05 lab's [`deploy/gke`](../../05-orchestrator/serving-orchestration/inference-gateway-lab/deploy/gke/) |
-| Response caches (§3.2 to §3.4) | Apigee semantic cache. Memorystore for a cache of your own. | in service. A composite key with the tenant: search extract, 2026-12-03 | not in a lab |
-| Prompt cache of the provider (§3.1) | context caching: implicit and explicit on Gemini 3.x, implicit only on Gemini 4 (search extract) | in service. The write price starts on 2027-01-12. | [scaling primer §3.4](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#34-cost-per-conversation) |
-| Token limits (§4) | Apigee `LLMTokenQuota` and `PromptTokenLimit`. Token policies in Agent Gateway. | Apigee: GA in a search extract. Agent Gateway: Preview (search extract) | not in a lab |
-| Service classes (§2.2, §5.3) | Priority at 1.8× the standard price, Batch and the deferred tier at 0.5×, Provisioned Throughput | deferred: GA, November 2026, on global endpoints, not for Gemini 4 Hydrogen | [scaling primer §5.1](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#51-quota-strategy-and-client-side-smoothing) |
-| Metering and chargeback (§5) | `labels` on `generateContent` for the billing data. `usageMetadata.trafficType` names the service class. Spend caps on Budgets. | the fields: v1 API. Spend caps: GA, 2026-10-30 | not in a lab |
+| Response caches (§3.2 to §3.4) | Apigee semantic cache. Memorystore for a cache of your own. | in service. A composite key with the tenant: Apigee release notes, 2026-12-03 | not in a lab |
+| Prompt cache of the provider (§3.1) | context caching: implicit and explicit on Gemini 3.x, implicit only on Gemini 4 | in service. The write price starts on 2027-01-12, on Hydrogen and later models. | [scaling primer §3.4](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#34-cost-per-conversation) |
+| Token limits (§4) | Apigee `LLMTokenQuota` and `PromptTokenLimit`. Token policies in Agent Gateway. | Apigee: GA, 2025-12-23 (Apigee release notes). Agent Gateway: Preview, 2026-12-08 (platform release notes) | not in a lab |
+| Service classes (§2.2, §5.3) | Priority at 1.8× the standard price, Batch and the deferred tier at 0.5×, Provisioned Throughput | deferred: GA, 2026-11-16, on global endpoints. The Deferred-tier page lists Gemini 4 Hydrogen, but the price page says that Hydrogen does not support the tier. Try the tier on your model (verify). | [scaling primer §5.1](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#51-quota-strategy-and-client-side-smoothing) |
+| Metering and chargeback (§5) | `labels` on `generateContent` for the billing data. `usageMetadata.trafficType` names the service class. Spend caps on Budgets. | the fields: v1 API. Spend caps: GA, 2026-10-13 (Cloud Billing release notes) | not in a lab |
 | Keys (§6) | Secret Manager | in service | the lab's [`deploy/gcp`](gateway-lab/deploy/gcp/) |
-| Guardrails (§7) | Model Armor. A Semantic Governance Policy compares a tool call with the user's intent. | Model Armor: GA (§7.1). On Agent Gateway: June 2026 (search extract). The policy: GA, December 2026 | Model Armor: the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md). The policy: not in a lab |
-| The MCP client (§8) | Agent Registry as the list of servers and tools. MCP servers that Google operates, for example for Cloud Run, AlloyDB and Firestore. | skills in the registry: GA, December 2026. Those three servers: GA, April 2026 | not in a lab |
+| Guardrails (§7) | Model Armor. A Semantic Governance Policy compares a tool call with the user's intent. | Model Armor: GA (§7.1). On Agent Gateway: GA, 2026-06-24 (Model Armor release notes). The policy: GA, 2026-12-11 (platform release notes) | Model Armor: the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md). The policy: not in a lab |
+| The MCP client (§8) | Agent Registry as the list of servers and tools. MCP servers that Google operates, for example for Cloud Run, AlloyDB and Firestore. | skills in the registry: GA, 2026-11-06 (Agent Registry release notes, standalone skills). Those three servers: GA, April 2026 | not in a lab |
 
-**Which gateway for which job.** This division is our summary of the product pages, and a part of it comes from search
-extracts (verify). The products are in different layers:
+**Which gateway for which job.** This division is our summary of the product pages, as the check of 2026-12-27 read
+them (verify). The products are in different layers:
 
 - **Agent Gateway** fits when the question is which agent can call which model, tool or agent. It works on identities and
   policies.
 - **Apigee** fits when many apps call many providers through one API, with quotas per product and a semantic cache.
-- **GKE Inference Gateway** selects a replica of your own model servers (§1.2). The check found no virtual keys and no
-  token limits in it.
-- **Model Armor** is not a gateway. It is a content check that Agent Gateway or your own gateway calls (§7.1).
+- **GKE Inference Gateway** selects a replica of your own model servers (§1.2). Its concept page names no virtual keys
+  and no token limits, and it gives rate limits and quotas to Apigee.
+- **Model Armor** is not a gateway. It is a content check that Agent Gateway, GKE Inference Gateway or your own gateway
+  calls (§7.1).
 - **Your own gateway**, or a product of §9.2, fits when a limit must hold during long streams. The two managed token
   limits count the output after the response, thus concurrent requests can go above them (§4.1).
 
-Put the tenant in `labels` on each call, so that you can compare the billing data with the ledger (§5.5). A label has at
-most 63 characters: lowercase letters, digits, `_` and `-`. A search extract says that Provisioned Throughput ignores
-labels. Thus the ledger stays the bill.
+Put the tenant in `labels` on each call, so that you can compare the billing data with the ledger (§5.5). The key and
+the value of a label have at most 63 characters each: lowercase letters, digits, `_` and `-`. In the life of a billing
+account, a label key can have at most 1,000 different values, or you can lose the key. A request on Provisioned
+Throughput ignores these labels (labels page, 2026-12-23). The page also has header labels: they get to the inference
+request metadata log on Provisioned Throughput too, but never to Cloud Billing. Thus the ledger stays the bill.
 
 Checked 2026-12-27 (verify).
 
@@ -1520,7 +1531,9 @@ principal and resource, never in the agent."
   Anthropic's rate-limit page.
 - Google Cloud pages read on 2026-12-27: the pricing page of the Gemini platform, and the product pages of Model Armor
   and Apigee. The weekly news page of the Google Cloud blog. The posts about Agent Gateway (2026-11-25 and 2026-11-30)
-  and OpenAI models (2026-10-21). `docs.cloud.google.com` was not available, and the text names each search extract.
+  and OpenAI models (2026-10-21). `docs.cloud.google.com` was not available at first. Later on that day, the check read
+  the release notes and the pages that the text now names as sources. It did not read other pages of the documentation,
+  and the text names each search extract that stays.
 - In this repo: every primer and module that this primer links, and the canonical homes in §3.4 of
   [`CURRICULUM.md`](../../CURRICULUM.md).
 
@@ -1555,4 +1568,5 @@ rows that it changed have that date. For the other rows, there was no change, or
 | MCP extensions: client credentials and Enterprise-Managed Authorization stable at 2026-07-28. DPoP (2026-12-01) and workload identity (2026-12-04) experimental | `modelcontextprotocol/ext-auth`, read 2026-12-27 |
 | Prices of Gemini 4 cache writes (2027-01-12) and of Gemini 3.8 Flash (2027-01-01), the 32,000-token rule for failed completions | Google's price page, read 2026-12-27 |
 | Deferred tier GA, OpenAI models on Google Cloud, Model Armor price, Agent Gateway for LLM traffic and on GKE | Google Cloud posts and product pages, read 2026-12-27 |
-| Apigee: LLM proxies and `LLMTokenQuota`. Agent Gateway: its token policies and its GA (June 2026). The 24-hour turnaround of the deferred tier. Labels on Provisioned Throughput. The Decisions API in Preview | search extracts of `docs.cloud.google.com`, 2026-12-27. Read the pages before you rely on them. |
+| Apigee: LLM proxies (2026-12-03), `LLMTokenQuota` and `PromptTokenLimit` (GA, 2025-12-23). Agent Gateway: GA (2026-06-18), on GKE (Preview, 2026-11-12), its token policies (Preview, 2026-12-08). The deferred tier: GA (2026-11-16), a goal of 24 hours, and a model list on which Google's pages disagree. OpenAI models: Limited GA, with the Responses API only. Spend caps: GA (2026-10-13) | release notes and pages of `docs.cloud.google.com`, read 2026-12-27 |
+| Labels on Provisioned Throughput. The Decisions API in Preview | the page "Custom metadata labels" (2026-12-23) and the platform release notes of 2026-12-15, read 2026-12-27 |

@@ -12,7 +12,8 @@
 > - ADK is at 2.17.1: `BaseMemoryService` has `delete_memory`, which a service must implement itself; the Memory Bank
 >   service does not.
 > - Vertex AI Agent Engine is now Agent Runtime, on the Gemini platform. Memory Bank also keeps structured profiles
->   (GA, 2026-07-29).
+>   (GA from 2026-07-15 by the platform release notes, read at the source the same day; 2026-07-29 was the date of a
+>   post). `ingest_events` is GA from 2026-07-08 (the same notes).
 > - The GenAI memory attributes are in a tagged release, v0.1.0 (2026-11-21), still `development`.
 > - cognee is at 1.6.19. mem0 is at 2.2.1, still ADD-only; LangMem is at 0.0.30, unchanged.
 

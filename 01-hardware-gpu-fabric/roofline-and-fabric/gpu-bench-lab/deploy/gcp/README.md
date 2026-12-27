@@ -91,7 +91,8 @@ available on demand at approximately $88/hr. The smaller A3 shapes are available
 A3 Ultra (H200) and A4 (B200) also have Spot and flex-start prices, but Google lists no on-demand price for A4
 (2026-12-27, verify). Several of these shapes need Hyperdisk boot disks. Layer 03 covers how to get that capacity.
 
-The T4 reaches its end of support on Google Cloud on 2027-08-01 (verify). Use the T4 row only to measure a Turing GPU.
+The T4 reaches its end of support on Google Cloud on 2027-08-01 (Compute Engine release notes, 2026-09-22). Use the T4
+row only to measure a Turing GPU.
 
 ## Troubleshooting
 
@@ -109,10 +110,12 @@ The T4 reaches its end of support on Google Cloud on 2027-08-01 (verify). Use th
   CUDA and driver releases. After some time, an older family gets no more images. Make sure that this family is
   still current before you rely on it. List the current families with
   `gcloud compute images list --project deeplearning-platform-release --no-standard-images --format='value(family)' | sort -u`.
-  A family with an `nvidia-580` driver (for example `common-cu129-ubuntu-2404-nvidia-580`, if it is in the list,
-  verify) also runs CUDA 13 PyTorch wheels. These wheels need R580+. A search extract of the release notes, read on
-  2026-12-27, says that Google deprecated the images with the 570 driver on 2026-04-13 (verify). The Terraform keeps its
-  default. If `terraform apply` does not find an image, set `image_family` to a family from the list.
+  A family with an `nvidia-580` driver (for example `common-cu129-ubuntu-2404-nvidia-580`) also runs CUDA 13 PyTorch
+  wheels. These wheels need R580+. Google deprecated the images with the 570 driver on 2026-04-13 (Deep Learning VM
+  release notes). The page "Choose an image" (2026-12-16) gives 2027-04-13 as the last day of availability of the
+  default family. It lists two `common-cu129` families with the 580 driver, with support until 2028-08-04. Nobody ran
+  this path on 2026-12-27, so the Terraform keeps its default. If `terraform apply` does not find an image, set
+  `image_family` to a family from the list.
 * The metadata `install-nvidia-driver = True` installs the driver at the first boot on DLVM images that do
   not have a preinstalled driver.
 * `boot_disk_type = pd-balanced` is correct for G2/A2/N1. Newer shapes (A3 Ultra, A4, ...) can need

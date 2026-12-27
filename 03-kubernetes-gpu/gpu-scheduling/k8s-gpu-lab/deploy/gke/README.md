@@ -116,7 +116,7 @@ A second check on 2026-12-27 found these changes (verify):
 
 - `install-addons.sh` installs Kueue v0.19.6 and JobSet v0.12.0. These are the newest versions that Google's Cluster
   Toolkit v1.111.0 accepts. Upstream is at Kueue v0.21.2, which is tested on Kubernetes 1.35 or later.
-- GKE 1.37 (the default on the Rapid channel only) has capacity buffers for warm nodes and scale to zero for a full cluster. No example
-  here uses them.
+- GKE 1.37 is the default on the Rapid channel only. From 1.37.1-gke.3020000, GKE has capacity buffers for warm nodes
+  and scale to zero for a full cluster. No example here uses them.
 - The security bulletin GCP-2026-097 (2026-12-11) is about ComputeClass. A person who can edit one can attach a node
   service account with more permissions, until you turn on a permission check. Limit who can edit `30-computeclass-l4.yaml` objects.

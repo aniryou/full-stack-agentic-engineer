@@ -99,10 +99,11 @@ quotas.
 
 **On Google Cloud.** The [primer](gpu-scheduling/PRIMER.md#on-google-cloud) maps this layer to Google Cloud products,
 and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#03--kubernetes-and-gpu-scheduling) has the table. A capacity buffer (GA,
-2026-11-11, from GKE 1.37, verify) declares spare nodes in place of balloon pods. Google's pages disagree about GPU
-nodes, so do a test first. Cluster scale to zero (GKE 1.37, gcloud flag of 2026-11-17, verify) takes a full idle
-Standard cluster to zero nodes, not only one pool. Pod snapshots (gcloud flags GA, 2026-04-28, verify) replace a cold
-start, but only with gVisor, without MIG and usually with one GPU per pod.
+2026-11-11, from GKE 1.37.1-gke.3020000, verify) declares spare nodes in place of balloon pods. For GPU nodes, create an
+active buffer yourself, because a standby buffer and a buffer in a ComputeClass do not support GPUs or TPUs. Cluster
+scale to zero (from GKE 1.37.1-gke.3020000, gcloud flag of 2026-11-17, verify) takes a full idle
+Standard cluster to zero nodes, not only one pool. Pod snapshots (GA, 2026-05-06, GKE release notes, verify) replace a
+cold start, but only with gVisor, without MIG and usually with one GPU per pod.
 
 ## Caveats
 
