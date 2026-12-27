@@ -66,7 +66,7 @@ LAYER_TITLES = {
 GUIDE_PAGES = {"CURRICULUM.md": "guide/curriculum.md", "COMPUTE.md": "guide/compute.md",
                "GOOGLE-CLOUD.md": "guide/google-cloud.md", "COLAB.md": "guide/colab.md"}
 SKIP_DIRS = {".git", "__pycache__", ".ipynb_checkpoints", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-             "node_modules", ".terraform", ".venv", "venv", "_run_outputs", "site_build", ".eggs"}
+             "node_modules", ".terraform", ".venv", "venv", "_run_outputs", "build", "site_build", ".eggs"}
 DATA_DIRS = {"data", "corpus"}          # Markdown under these is data a lab reads, not a document
 IMAGE_EXT = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 # One notebook layout in every lab (tools/ci/nb_layout.py guards it): <lab>/notebooks/ holds what a learner opens --

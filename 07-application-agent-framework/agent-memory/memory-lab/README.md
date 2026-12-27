@@ -60,7 +60,7 @@ output in the documented format (illustrative).
 ```bash
 cd memory-lab
 python3 -m pip install -e ".[dev]"                 # numpy + aiohttp; dev: pytest, jupyter, pyyaml, pglast
-python3 -m pytest -q                               # 175 tests, ~20 s, offline, no GPU (1 skip by design: the Colab injector)
+python3 -m pytest -q                               # 176 tests, ~20 s, offline, no GPU (1 skip by design: the Colab injector)
 python3 -m memlab env                              # which tier this machine can measure
 python3 -m memlab demo                             # write, recall, forget, count the bytes on disk
 python3 -m memlab cachebench                       # the three memory layouts against the fake server (simulated)

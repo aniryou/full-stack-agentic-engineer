@@ -206,6 +206,10 @@ that makes torch importable.
   error before the first exercise is reported as `FAIL(env)`). They are each lab's `solutions` step in
   `tools/ci/labs.json`, which CI's manual solutions job runs, and `make check` runs them too. Every lab with a
   `tools/build_notebooks.py` also pins its tooling in `tests/test_notebook_tooling.py`.
+- **No fixed date against the wall clock.** A notebook or a test that gives fixed dates to code that also reads the
+  wall clock stops working when the calendar passes those dates. Either every time comes from a fake clock, or the
+  dates are computed from `time.time()`. The memory lab's notebook 05 failed this way from 2026-12-01, unseen because
+  CI runs the solutions jobs only on a manual dispatch: run a lab's solutions before a pull request that touches it.
 - A percent-source notebook opens with a title, a `**Tier:**` line and "The one-minute version", works examples, sets
   three to six exercises each followed by a check, and ends with "In a design review" (SPEC §3).
 

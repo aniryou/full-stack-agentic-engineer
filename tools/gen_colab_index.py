@@ -100,8 +100,9 @@ def layer_section(layer, nbs):
 
 
 # Folders that hold copies, caches or run outputs, never lessons (gitignored; a lab's tests write executed copies
-# of its notebooks to _run_outputs/). Kept in step with SKIP_DIRS in tools/site/build_site_content.py.
-SKIP_DIRS = {".ipynb_checkpoints", "_run_outputs", ".venv", "venv", "node_modules", "site_build", ".git"}
+# of its notebooks to _run_outputs/, and the identity lab's `make notebooks` writes them to build/nb/). Kept in step
+# with SKIP_DIRS in tools/site/build_site_content.py.
+SKIP_DIRS = {".ipynb_checkpoints", "_run_outputs", "build", ".venv", "venv", "node_modules", "site_build", ".git"}
 
 
 def layer_notebooks(layer):

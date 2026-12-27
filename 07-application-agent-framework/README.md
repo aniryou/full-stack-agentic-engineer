@@ -68,7 +68,7 @@ python3 -m sandboxlab env                                                       
 cd ../../long-running-durable/lra-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 13 tests, standard library
 cd ../../retrieval-rag/rag-from-scratch && python3 -m pip install -r requirements.txt && python3 -m pytest -q   # 14 tests
 cd ../../agent-memory/memory-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q              # 97 tests, ~20 s (1 skip by design)
-cd ../memory-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                               # 175 tests, ~20 s, offline (1 skip by design)
+cd ../memory-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                               # 176 tests, ~20 s, offline (1 skip by design)
 python3 -m memlab demo                                                                                       # write, recall, forget, count the bytes left on disk
 ```
 

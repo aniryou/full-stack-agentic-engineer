@@ -678,12 +678,20 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   `terraform apply` (the T1 to T3 paths keep their September pins and say so); the book was not rebuilt; a few figures
   and one H1 keep an older product name, noted in the record; the licences of four new open-weight models were not
   read. **Housekeeping in the same change:** the printed test counts of the layer READMEs and of `CURRICULUM.md` §2
-  were stale from the chart tests of 2026-10-30 and from this change; 56 numbers in 18 files now match what the
-  documented commands collect. Validated on the exact tree (every lab's tests and solutions, the builders and the
-  injector as no-ops, the Colab index, the link check, the site generator, the strict site build, the figure check
-  with 284 figures, the tooling tests). The STE linter over the eight layers: errors 234 before and after (no file
-  above its baseline), warnings 3,803 → 3,943 on 5,326 more sentences (product and technical names such as tuning,
-  scaling and Inkling, and the verify tag). `tools/ci/labs.json` still has 40 entries and `ci.py builders` lists 30.
+  were stale from the chart tests of 2026-10-30 and from this change; 59 numbers in 19 files now match what the
+  documented commands collect. The memory lab's notebook 05 gave fixed dates (2026-09-01 to 2026-12-01) to a
+  consolidation job over records that the service stamps with the wall clock, so its solution stopped passing on
+  2026-12-01, on `main` too; GitHub runs the solutions jobs only on a manual dispatch, so CI stayed green. The window
+  now follows the clock, and `tests/test_notebook_sources.py` holds the rule (176 tests). **A notebook or a test never
+  compares a fixed date with the wall clock.** The Colab-link and site generators and the STE linter now skip a `build`
+  folder, as they skip `_run_outputs`: the identity lab's solutions run leaves executed copies in its ignored
+  `build/nb/`, and the generators counted them (a local trap; a fresh checkout has none). Validated on the exact tree
+  (every lab's tests and solutions, the builders and the injector as no-ops, the Colab index, the link check, the site
+  generator, the strict site build, the figure check with 284 figures, the tooling tests); in the build container five
+  Workflows tests of the durable lab's `mistral` extra could not download the Temporal test server, and GitHub's CI ran
+  them: all 40 test jobs pass there. The STE linter over the eight layers: errors 234 before and after (no file above
+  its baseline), warnings 3,803 → 3,943 on 5,326 more sentences (product and technical names such as tuning, scaling
+  and Inkling, and the verify tag). `tools/ci/labs.json` still has 40 entries and `ci.py builders` lists 30.
   **Baseline unchanged: 385 notebooks.**
 
 ## Housekeeping
