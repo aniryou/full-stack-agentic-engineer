@@ -21,7 +21,7 @@ Two checks on a CPU examine the Triton kernel of section 11. They examine its co
 
 To measure the time of a real kernel (sections 10 and 11), you need T1. T1 is one small GPU, for example a free Colab or Kaggle T4 or any rented 24 GB card. [`COMPUTE.md`](../../COMPUTE.md) tells you where to get one. If you use a T4, know that FlashAttention-2 does not support Turing (section 7.4).
 
-**Sources.** This page uses the upstream code as its source, downloaded on 2026-09-26 (the list is under Sources):
+**Sources.** This page uses the upstream code as its source, downloaded on 2026-09-26 (the list is under Sources). A second check on 2026-12-27 compared the facts about versions and defaults with the releases of that date:
 
 - the FlashAttention repo (FA2 CUDA kernels, FA3 Hopper kernels, FA4 CuTe-DSL kernels, the Triton version)
 - vLLM's attention backends
@@ -41,7 +41,7 @@ For tile sizes, $B_r$ is the rows of Q per thread block (the kernels call it `kB
 - The schedule depends on one algebraic fact. You can keep a partial softmax-weighted sum as a triple ${(m, l, o)}$, and any two triples merge exactly. That one merge operator gives you tiling (FA1/FA2), split-KV decode (Flash-Decoding), cascade attention over shared prefixes, and ring attention across GPUs.
 - FA1 tiled the computation. FA2 changed the order of the loops, so each CTA owns a Q block. This change keeps the output in registers, adds parallelism over the sequence, and removes inter-warp traffic. FA3 made the kernel asynchronous on Hopper (TMA, WGMMA, producer/consumer warpgroups, ping-pong), because the exponential unit was then a bottleneck. FA4 goes further on Blackwell, where the exponential unit now takes the same time as the matrix multiplies.
 - Decode is a different problem. One query row against a long KV cache has no reuse. Thus decode is fully bandwidth-bound. The kernel must divide the KV sequence across CTAs. It must also put the query heads of a GQA group together in one tile. Decode attention time increases with batch × context × KV bytes per token.
-- A server adds paging (block tables into the kernel), ragged batches, and a scheduler that selects a backend for each GPU generation. In vLLM on CUDA, that backend is FlashAttention (FA2 on Ampere, Ada and SM 12.x Blackwell, FA3 on Hopper), with two exceptions. If the GPU is SM 10.x datacenter Blackwell (B200, GB200), FlashInfer goes first for causal attention. If the KV cache is FP8 on a GPU without FA3 or FA4, vLLM uses FlashInfer instead.
+- A server adds paging (block tables into the kernel), ragged batches, and a scheduler that selects a backend for each GPU generation. In vLLM on CUDA, that backend is FlashAttention (FA2 on Ampere, Ada and SM 12.x Blackwell, FA3 on Hopper), with two exceptions. If the GPU is SM 10.x datacenter Blackwell (B200, GB200), FlashInfer goes first for causal attention. If the KV cache is FP8 on a GPU without FA3 or FA4, vLLM uses FlashInfer instead. At v0.36.0, an H100 with an FP8 KV cache runs FA4 at the usual head sizes (section 7.4, verify).
 
 ```mermaid
 flowchart LR
@@ -230,7 +230,7 @@ $\operatorname{merge}$ is associative and commutative, and $(-\infty, 0, 0)$ is 
 |---|---|---|
 | K/V tiles inside one CTA | FlashAttention's inner loop | 3, 4 |
 | K/V ranges across CTAs, which a second kernel combines | split-KV, Flash-Decoding | 6.3 |
-| shared prefix against per-request suffix | cascade attention (vLLM, FlashInfer) | 7.3, 7.4 |
+| shared prefix against per-request suffix | cascade attention (FlashInfer, and vLLM until October 2026) | 7.3, 7.4 |
 | K/V shards across GPUs | ring attention, context parallelism | 8.4 |
 
 **The LSE form.** Kernels usually store a finished partial result as a normalized output $\hat{O} = o/l$ and $L = \tau \cdot m + \ln l$. The same merge in that representation is:
@@ -271,7 +271,7 @@ A kernel can keep the log-sum-exp in either base. A mix of conventions is a real
 - **Defer what you can defer.** FA2 divides by $l$ one time at the end, not at every block. It also moves the cross-thread reduction of $l$ to the end. The comment in the source is: "We don't do the reduce across threads here since we don't need to use the row_sum".
 - **The reference need not be the true max.** The invariant needs only one thing: all terms of $l$ and $o$ must be relative to the same reference. FA4 uses this property on Blackwell with *conditional rescaling*. It keeps the old max, unless the new max is larger by more than a threshold (`rescale_threshold = 8.0` log2 units for 16-bit inputs in `flash_attn/cute/flash_fwd_sm100.py`). Thus most of the time, it does not do the rescale multiply.
 
-  The cost is that $p$ can now reach $2^8$, so the kernel asserts that `max_offset + rescale_threshold` stays below $\log_2$ of the input dtype's largest value. This limit is necessary because the $P$ that goes into the second matrix multiply is in that dtype.
+  The cost is that $p$ can now reach $2^8$, so the kernel asserts that `max_offset + rescale_threshold` stays below $\log_2$ of the input dtype's largest value. This limit is necessary because the $P$ that goes into the second matrix multiply is in that dtype. For FP8 values, the threshold is 0.0: the $2^8$ offset of section 5.6 already uses that range (verify).
 
 ### 2.6 A hand-worked two-block example
 
@@ -345,6 +345,8 @@ Note two things. FA2 changes both of them. First, the output accumulator makes a
 With $M$ elements of on-chip SRAM, the paper sets $B_c = \lceil M/(4d) \rceil$ and $B_r = \min(\lceil M/(4d) \rceil, d)$. Then $K_j$ and $V_j$ take $2 \cdot B_c \cdot d \approx M/2$, and $Q_i$ and $O_i$ take the same quantity at most. The score tile takes $B_r \cdot B_c \le d \cdot M/(4d) = M/4$. Everything is ${O(M)}$, and the analysis needs nothing more. Because of the constant factors, real kernels adjust tile sizes by hand. On an H100 (228 KB of SMEM per SM, 116,736 bf16 elements) with $d$ = 128, the paper's rule gives $B_c$ = 228 and $B_r$ = 128 (`fa_calculators.fa1_block_sizes()`).
 
 Production kernels use the same method, with two improvements. First, they round tile sizes to shapes that suit the MMA instructions. Second, the score tile and the output accumulator are in *registers*, so SMEM holds only the Q, K and V tiles. FA2's H100/A100 configuration for $d$ = 128 is $B_r \times B_c$ = 128 × 64. This configuration needs `(128 + 2·64)·128·2 B = 64 KB` of SMEM. Section 4.5 has the full table from the source.
+
+> **New on Google Cloud (open source, checked 2026-12-27).** The two vLLM plugins for TPUs, `vllm-torchtpu` and vLLM JAX, use a kernel in Pallas, "ragged paged attention" v3, as the default. The mechanism is the same: tile by tile over the paged KV cache, the kernel updates a max, a sum and an unnormalized output. The check found no published speed for this kernel. (verify)
 
 ### 3.3 The IO-complexity result and a proof sketch
 
@@ -664,6 +666,8 @@ The cost is register pressure, because a score tile and a probability tile are l
 
 $B_c$ = 176 is not a power of two, because `tile_size_fwd_sm90` sets the tile size to fill SMEM exactly. FP8 tiles are wider because each element has half the bytes.
 
+The table is for the upstream repository. vLLM's fork has the same split rule, but it uses smaller tiles for small decode batches. For $d$ of 64 or 128 and at most 64 packed query rows, it uses one MMA warpgroup, if the mask is not local. At $d$ = 128 in bf16, the tile is 64 × 176, or 64 × 128 for a causal mask or for pages without TMA. At $d$ = 64 in bf16, it is 64 × 192. This is the fork that vLLM 0.36.0 pins (verify).
+
 ### 5.6 FP8
 
 - **Layout constraints.** Hopper's FP8 WGMMA needs both operands K-major in SMEM. For $P \cdot V$, $V$ is not K-major. FA3 transposes $V$ tiles in SMEM in the producer warpgroup (`Transpose_V = Is_FP8 && !V_colmajor`, a separate `pipeline_vt`). It also permutes the score registers, so that the fp32 accumulator layout matches the FP8 operand layout (`permute_Cregs_fp8`).
@@ -684,15 +688,25 @@ The hardware changed in these ways:
 
 The table in section 4.3 shows the result. At $d$ = 128, EX2 now takes the same time as the matrix multiplies.
 
+Blackwell is the reason for the design of FA4, but FA4 is not only for Blackwell. The README says that it is "optimized for Hopper and Blackwell GPUs" (read on 2026-12-27, verify).
+
 This is what FA4 does about the problem, as `flash_attn/cute/flash_fwd_sm100.py` and `flash_attn/cute/softmax.py` show:
 
-- **More specialized warps.** Softmax warps 0–3 and 4–7 work on two Q tiles in a ping-pong (`q_stage = 2`). A separate *correction* warpgroup (warps 8–11) rescales the output in TMEM, outside the critical path of the softmax. One warp (12) issues all MMAs. Warp 13 runs the epilogue, and warp 14 runs the loads.
+- **More specialized warps.** Softmax warps 0–3 and 4–7 work on two Q tiles in a ping-pong (`q_stage = 2`). At some head sizes, for example $d$ = 256, `q_stage` is 1 (verify). A separate *correction* warpgroup (warps 8–11) rescales the output in TMEM, outside the critical path of the softmax. One warp (12) issues all MMAs. Warp 13 runs the epilogue, and warp 14 runs the loads.
 - **Exponentials partly on the FMA pipe.** For an adjusted fraction of the `exp2` calls, a polynomial (`ex2_emulation_2`) does the calculation instead of the MUFU. The setting `ex2_emu_freq` is 8 to 32, dependent on dtype and configuration. The value 8 is the entry for FP8, causal, $d$ = 128. On SM103, which "has fast native exp2", the setting is 0.
-- **Conditional rescaling** with `rescale_threshold = 8.0` (section 2.5).
+- **Conditional rescaling** with `rescale_threshold = 8.0` for bf16 and fp16, and 0.0 for FP8 (section 2.5).
 - The second MMA gets $P$ from TMEM (`OperandSource.TMEM`). FA4 also uses 2-CTA MMA instructions (`use_2cta_instrs`).
 - The authors wrote FA4 in CuTe-DSL (Python). The package is `flash-attn-4` (`from flash_attn.cute import flash_attn_func`, as the README shows).
 
 The reported FA4 numbers are up to 1,605 TFLOP/s bf16 on B200 (71% utilization), 1.3× cuDNN 9.13 and 2.7× Triton ([the primer's section 8](flash-attention-primer.md#8-the-lineage), **(verify)**). The primer also says that FA4 was at first slower than FA2 for decode, until the developers ported split-KV to it. On SM100, vLLM selects FA4 when FA4 is installed (`get_flash_attn_version` in `vllm/v1/attention/backends/fa_utils.py`). But for causal decoder attention on SM100, vLLM's backend priority list puts FlashInfer first (section 7.4).
+
+The reports about the paper do not agree on one number. Search extracts of 2026-12-27 give 2.7× Triton for the arXiv abstract and 2.4× for the MLSys 2026 page (verify).
+
+FA4 also accepts MXFP8 inputs with block scales, in the source of 2026-12-22 (verify).
+
+The next generation has started. CUTLASS 4.9.0 (2026-12-01) supports SM107, which its changelog names as Rubin. Tensor Memory there has 576 columns per SM, against 512 before (verify). FA4's source has parameter tables for SM107. The check found no FA5 and no published attention throughput for Rubin.
+
+> **New on Google Cloud (GA, 2026-11-06).** A5X gives access to Vera Rubin NVL72, with 4 Rubin GPUs per node. SM107, the target in the paragraph before this one, is this GPU generation. Nobody checked which kernel an engine selects there by default, so find it in the startup log before you quote a number. (verify)
 
 ---
 
@@ -767,6 +781,8 @@ Outside CUDA graphs, vLLM passes `num_splits = 0` ("0 means use FA3's heuristics
 
 The worked examples use Llama-3-8B shapes (32 query heads, 8 KV heads packed as in section 6.4, $d$ = 128). FA2 is what `flash_attn_with_kvcache` (or `flash_attn_func` with `seqlen_q = 1`) launches, and its split kernel uses $B_c$ = 128 (`fa_calculators.fa2_decode_splits()`). FA3 is what vLLM runs on an H100. With 16-token pages, the paged path cannot use the TMA, thus the key tile is 128 wide (`fa_calculators.fa3_decode_splits()`). vLLM builds FA3 from its fork `vllm-project/flash-attention`. For this case, the split logic of the fork is the same as upstream, **(verify)** on upgrade. The A100 and the L4 run FA2 in vLLM (section 7.4).
 
+From v0.34.0 (November 2026), the default page of vLLM has 64 tokens. This is also not a multiple of the 128-token key tile. Thus the path and the split counts stay the same (verify).
+
 | Batch × context | GPU | CTAs without split | FA2: splits and CTAs (KV blocks per split) | FA3 in vLLM: splits and CTAs |
 |---|---|---|---|---|
 | 1 × 32k | H100 (132 SMs) | 8 | 29 splits, 232 CTAs (9) | 15 splits, 120 CTAs |
@@ -784,6 +800,8 @@ The cost is small. At 1 × 32k on an H100 with FA2's 29 splits, the fp32 partial
 *At batch 1 × 32k on an H100, the 8 CTAs of the 8 KV heads leave 94% of the SMs idle without a split. FA3 in vLLM selects 15 splits, 120 CTAs, and FA2 selects 29. Each CTA writes an fp32 partial, and the combine kernel merges them with the §2.3 operator, at 0.7% of the K/V traffic for FA2.*
 
 The cost that is important is a different one. The split count depends on the batch size and the SM count, thus the order of the final sum also depends on them. Section 9.3 comes back to this cost.
+
+FA4 has a separate decode kernel for Blackwell, `SwapAB`, from 2026-10-30. It handles one query token, and it swaps the two operands of the matrix multiply. The default setting (`auto`) prefers it where it applies (verify).
 
 ### 6.4 GQA packing
 
@@ -848,6 +866,8 @@ K tile pointer     = k_ptr + block_table[block_table_idx] * k_batch_stride + blo
 
 The page size puts limits on the load path. In FA2's public `flash_attn_with_kvcache`, `page_block_size` must be a multiple of 256, thus a K/V tile never goes across two pages. FA3 accepts any page size ("page_block_size can be arbitrary (e.g, 1, 2, 3, 64, etc.)"). But with small pages, the TMA's rectangular tile loads do not work. Thus FA3 changes to per-row asynchronous copies (`paged_kv_non_TMA`), which also make the tile smaller (section 5.5). The FlashAttention backend of vLLM accepts block sizes that are multiples of 16, through its own build of the kernels (`vllm.vllm_flash_attn`).
 
+The default of vLLM was 16 tokens at v0.30.0, and it is 64 tokens from v0.34.0 (November 2026, verify).
+
 ![A paged KV cache gives the kernel one pool per layer and a block table per sequence, and the kernel translates each K/V tile through the table, inside one page in FA2 and across small pages in FA3.](figures/deep-dive-paged-kv-gather.svg)
 
 *The kernel sees one pool per layer and a block table per sequence, and it translates each K/V tile through the table. In FA2's `flash_attn_with_kvcache`, a tile stays inside one page, because a page holds a multiple of 256 tokens. FA3 accepts 16-token pages, and its per-row copies load a tile across several pages.*
@@ -861,6 +881,10 @@ The paged-attention primer gives 20–26% kernel overhead for the original vLLM 
 - **FA3 additions** (`hopper/flash_attn_interface.py`): `page_table`, and `cu_seqlens_q` and `max_seqlen_q` for multi-token queries against a cache (chunked prefill, speculative verification). There are also `qv` for MLA (section 8.1) and the FP8 `q_descale`, `k_descale`, `v_descale`. `scheduler_metadata` comes from `get_scheduler_metadata(...)`. This function calculates the split and tile schedule in advance, once per batch, so that all layers can use it. Then there are `pack_gqa`, and `sm_margin`, for which the source says: "Can be tuned if some SMs are used for communication". Last, `flash_attn_combine(out_partial, lse_partial)` is the split-KV reduction as a separate call.
 
 For serving, know one semantic rule. From v2.1, when $N_q \ne N_k$, the kernel aligns the causal mask to the **bottom-right** corner. For $N_q$ = 2, $N_k$ = 5, the permitted pattern is `1 1 1 1 0 / 1 1 1 1 1`. A chunk of new tokens that the engine appends to a cache needs exactly this alignment. Each new token sees the full cache and the new tokens before it.
+
+PyTorch's `scaled_dot_product_attention` uses the other convention. Its `is_causal=True` aligns the mask to the **upper-left** corner (docstring at 2.16.0, verify). Thus, with a KV cache and a chunk of new tokens, that flag gives an incorrect mask. Pass an explicit mask in that case.
+
+In this repository, `kerncore.flash` and `fa_calculators.py` use the bottom-right convention. `flash_attention_minimal.py` takes only $N_q = N_k$, where the two conventions are the same.
 
 ### 7.3 FlashInfer: plan once per batch, run once per layer
 
@@ -884,7 +908,7 @@ The design point is this. The split decision depends only on the lengths in the 
 
 ### 7.4 How vLLM picks a backend and builds attention metadata
 
-The sources of this section are `vllm/platforms/cuda.py`, `vllm/v1/attention/selector.py`, `vllm/v1/attention/backends/flash_attn.py` and `fa_utils.py` on `main`, fetched 2026-09-26. This code changes often. [The vLLM internals primer, section 6](../vllm-internals/vllm-internals-primer.md#6-attention-backends) has the engine-side wiring: the three backend classes, the per-GPU selection table, and when cascade is on. This section keeps the view from the kernel: which kernel a layer gets, and what arrives at its arguments.
+The sources of this section are `vllm/platforms/cuda.py`, `vllm/v1/attention/selector.py`, `vllm/v1/attention/backends/flash_attn.py` and `fa_utils.py` on `main`, fetched 2026-09-26. This code changes often. [The vLLM internals primer, section 6](../vllm-internals/vllm-internals-primer.md#6-attention-backends) has the engine-side wiring: the three backend classes and the per-GPU selection table. This section keeps the view from the kernel: which kernel a layer gets, and what arrives at its arguments.
 
 **Selection.** For each attention layer, vLLM goes through a priority list. It takes the first backend whose `validate_configuration()` accepts the layer (head size, dtype, KV-cache dtype, block size, compute capability, sinks, sliding window, MLA, ...). An explicit `attention_config.backend` has priority over the list.
 
@@ -902,6 +926,15 @@ FLASH_ATTN accepts:      fp16/bf16; KV cache auto/fp16/bf16, and fp8/fp8_e4m3 on
 FLASHINFER accepts:      compute capability 8.0 to 12.1; KV cache incl. fp8/fp8_e4m3/fp8_e5m2
 ```
 
+At v0.36.0 (2026-12-24), the two lists for non-MLA attention and the start of the SM 9.0 list are the same (verify). The first point is new, and so is a part of the third. The rest is also in v0.30.0, but the box does not show it:
+
+- **FA4 for an FP8 KV cache on SM 9.0.** From v0.36.0, vLLM selects FA4, not FA3, for head sizes of 64, 96, 128, 192 and 256. K and V must have the same head size. It keeps FA3 if you pin version 3, use a softcap or set `VLLM_BATCH_INVARIANT`.
+- **FA4 for other cases on SM 9.0.** These are head sizes above 256, diffusion models, and sinks with different K and V head sizes.
+- **Head sizes for FA4 on SM 10.x.** FA4 takes head sizes up to 128, 256, and 192 with a V size of 128. Other head sizes get FA2. Before v0.35.0, head size 256 also gets FA2 if the KV block is not a multiple of 128 tokens. The build of vLLM contains FA4, so you do not install it.
+- **MLA on SM 10.x.** The order is `FLASHINFER_MLA`, `TOKENSPEED_MLA`, `CUTLASS_MLA`, `FLASH_ATTN_MLA`, `FLASHMLA`, `TRITON_MLA`, then the sparse variants. On SM 12.x, `TRITON_MLA` is first.
+
+SGLang 1.0.1 (2026-12-18) makes almost the same selection for ordinary attention (verify). It uses FA3 on Hopper and NVIDIA's TensorRT-LLM kernels on datacenter Blackwell, which vLLM calls through FlashInfer. The two engines are different on Ampere and Ada: SGLang selects FlashInfer there, and vLLM selects FA2.
+
 On the hardware tiers of this repository, the result is:
 
 - A T4 (SM 7.5) gets `TRITON_ATTN`, for two reasons. FlashAttention needs SM 8.0. Also, vLLM now sets a floor of SM 8.0 for FlashInfer ("FlashInfer supports SM75+, but is currently broken on SM75 (Turing) ... Temporarily raise the floor to SM80").
@@ -910,7 +943,9 @@ On the hardware tiers of this repository, the result is:
 - A B200 gets `FLASHINFER` for causal decoder layers.
 - An SM 12.x Blackwell card (RTX PRO 6000 Blackwell, RTX 50-series) gets `FLASH_ATTN`, which runs FA2.
 
-The KV-cache dtype changes this result. vLLM's FA2 path has no FP8 KV cache. Thus, with `kv_cache_dtype=fp8`, an L4 or an A100 fails `FLASH_ATTN`'s validation. The validation says: "FP8 KV cache requires FA3 on SM90, FA4 with head_size=512 on SM90, or FA4 on SM100". The GPU then gets `FLASHINFER`, which vLLM's CUDA build includes as a dependency. An H100 keeps `FLASH_ATTN` with FA3.
+The KV-cache dtype changes this result. vLLM's FA2 path has no FP8 KV cache. Thus, with `kv_cache_dtype=fp8`, an L4 or an A100 fails `FLASH_ATTN`'s validation. In September 2026, the validation said: "FP8 KV cache requires FA3 on SM90, FA4 with head_size=512 on SM90, or FA4 on SM100". At v0.36.0, the text also names the equal head sizes that FA4 accepts on SM90. The GPU then gets `FLASHINFER`, which vLLM's CUDA build includes as a dependency.
+
+An H100 keeps `FLASH_ATTN`. It ran FA3 in September 2026, and it runs FA4 at the usual head sizes at v0.36.0 (verify).
 
 **Metadata.** Once per engine step, `FlashAttentionMetadataBuilder.build()` changes the scheduler's batch into the data that the kernel needs:
 
@@ -923,7 +958,7 @@ The KV-cache dtype changes this result. vLLM's FA2 path has no FP8 KV cache. Thu
 | `slot_mapping` | physical slot for each new token's K/V | used by the cache write |
 | `scheduler_metadata` | FA3 only: schedule precomputed ahead of time (`aot_schedule`) with `get_scheduler_metadata` | `scheduler_metadata` |
 | `max_num_splits` | set only when the step runs under a full CUDA graph | `num_splits` |
-| `use_cascade`, `common_prefix_len`, ... | a prefix shared by every request in the batch | two kernel calls + merge |
+| `use_cascade`, `common_prefix_len`, ... | a prefix shared by every request in the batch (removed in October 2026) | two kernel calls + merge |
 
 ```mermaid
 flowchart LR
@@ -941,9 +976,11 @@ flowchart LR
 
 *Once per engine step, `FlashAttentionMetadataBuilder.build()` changes the scheduler's batch into metadata. In each layer, `reshape_and_cache_flash` first writes the new K/V rows to their pages with `slot_mapping`. Then one `flash_attn_varlen_func` call reads the pages through `block_table` for the whole mixed batch.*
 
-Two details from the source are useful to quote in a review. On splits, the source says: "Setting num_splits > 1 may increase the memory usage, because the intermediate buffers of size [num_splits, num_heads, num_tokens, head_size] are allocated. Therefore, we only set num_splits when using cuda graphs." Also, if you set `VLLM_BATCH_INVARIANT`, then `max_num_splits = 1` (section 9.3).
+Two details from the source are useful to quote in a review. On splits, the source says: "Setting num_splits > 1 may increase the memory usage, because the intermediate buffers of size [num_splits, num_heads, num_tokens, head_size] are allocated. Therefore, we only set num_splits when using cuda graphs." Also, if you set `VLLM_BATCH_INVARIANT`, then `max_num_splits = 1` (section 9.3). That setting also replaces FA4 with FA2 (at v0.30.0 and at v0.36.0), because the schedule of FA4 depends on the shape of the batch (verify).
 
-For cascade attention, vLLM attends the shared prefix once for all query tokens of the batch (batch 1, non-causal). It attends the per-request suffixes separately (causal). Then `merge_attn_states` combines the two with their LSEs. This is section 2.3's merge. vLLM uses cascade attention so that it does not read the KV of a shared system prompt once per request.
+vLLM had cascade attention until October 2026. It attended the shared prefix once for all query tokens of the batch (batch 1, non-causal). It attended the per-request suffixes separately (causal). Then `merge_attn_states` combined the two with their LSEs. This is section 2.3's merge. The purpose was to read the KV of a shared system prompt once, not once per request.
+
+vLLM removed the feature on 2026-10-12, and v0.32.0 is the first release without it (verify). `merge_attn_states` is still there. FlashInfer 0.7.8 still offers cascade attention (`MultiLevelCascadeAttentionWrapper`, verify).
 
 **Forward**, per layer:
 
@@ -957,7 +994,7 @@ flash_attn_varlen_func(q, key_cache, value_cache, out,
                                             # one launch for the whole mixed batch: prefill chunks and decodes
 ```
 
-The per-layer cache is one tensor of shape `[num_blocks, num_kv_heads, block_size, 2 × head_size]`. vLLM divides it into strided K and V views (`kv_cache.transpose(1, 2).split(head_size, dim=-1)`). This split is why the kernels accept any strides, if the last dimension is contiguous.
+The per-layer cache is one tensor of shape `[num_blocks, num_kv_heads, block_size, 2 × head_size]`. vLLM divides it into strided K and V views (`kv_cache.transpose(1, 2).split(head_size, dim=-1)`). This split is why the kernels accept any strides, if the last dimension is contiguous. That shape is a logical view, at v0.30.0 and at v0.36.0: a `KVCacheLayout` sets the physical order of the dimensions (verify).
 
 ---
 
@@ -979,6 +1016,8 @@ An attention kernel in production is a family of template instantiations. Each v
 | Ragged batches | section 8.2 | No padding FLOPs. Tile quantization stays. | the varlen APIs |
 | Across GPUs | section 8.4 | communication to hide | ring attention, context parallelism |
 | Sparse masks | section 8.5 | tiles skipped by metadata | block-sparse kernels, FlexAttention |
+| Top-$k$ sparse MLA | The kernel gathers the rows of the $k$ selected tokens by index. | Decode reads $k$ rows, not the full context. The indexer has its own cost. | FA4 has `gather_kv_indices`. Models: Mistral Large 4, Hy4 (December 2026, verify). |
+| Linear or recurrent layers | No softmax over keys, no score matrix. This page does not apply to these layers. | The state has a constant size. | Gated DeltaNet, Kimi Delta Attention, Mamba (December 2026, verify) |
 
 ### 8.1 MLA and the absorbed-weight decode trick
 
@@ -1045,9 +1084,11 @@ The alternative is all-to-all over heads (DeepSpeed-Ulysses). It gives each GPU 
 
 **Block-sparse attention** skips tiles by a block mask. The FA1 paper's block-sparse variant has IO complexity $\Theta(Nd + N^2 d^2 M^{-1} s)$, with $s$ the fraction of non-zero blocks **(verify)**. The cost model is simple: tiles visited × cost per tile, plus the metadata to find them. Sparsity finer than a tile saves nothing, because the kernel loads and multiplies the tile in all cases. FA4 has block-sparse paths in its CuTe kernels, and FlashInfer has block-sparse and variable block-sparse attention. Also, vLLM has separate backends for DeepSeek-style sparse MLA (`FLASHMLA_SPARSE`, `FLASHINFER_MLA_SPARSE`).
 
+By December 2026, many large open models do not use full softmax attention in every layer (vLLM 0.36.0 recipes, verify). The tiling argument still applies to sliding-window layers, to top-$k$ sparse MLA and to block-sparse layers, with fewer tiles or rows. It does not apply to linear and recurrent layers, but it applies to the attention layers between them.
+
 **FlexAttention** is from PyTorch (Dong et al., 2024). It removes the need for a new CUDA kernel for each variant. In Python, you write a `score_mod(score, b, h, q_idx, kv_idx)`, a `mask_mod(b, h, q_idx, kv_idx)`, or both.
 
-`create_block_mask` calculates the mask once per block. For each Q block, it records which K/V blocks are empty (skipped), partial (mask calculated per element) and full (no mask code). This is the same three-way split as FA2's masked and unmasked loop phases, but the data controls it. `torch.compile` inlines the functions into a Triton flash kernel.
+`create_block_mask` calculates the mask once per block. For each Q block, it records which K/V blocks are empty (skipped), partial (mask calculated per element) and full (no mask code). This is the same three-way split as FA2's masked and unmasked loop phases, but the data controls it. `torch.compile` inlines the functions into a Triton flash kernel. An experimental option (`BACKEND="FLASH"`) uses FA4 if you installed it (PyTorch 2.16.0, verify).
 
 PyTorch reported approximately 90% of FlashAttention-2's performance in the forward pass and 85% in the backward pass **(verify)**. vLLM has a `FLEX_ATTENTION` backend. Also, vLLM passes `mask_mod` functions to FA4 for masks that the built-in flags cannot describe (multimodal bidirectional prefixes, for example).
 
@@ -1091,7 +1132,7 @@ The LSE is the interface between kernels. The backward needs it (section 3.5). S
 
 - **Units.** FA2 and FA3 use the natural log. The Triton tutorial uses base 2. If you mix them, the result is incorrect by a factor of $\ln 2$.
 - **Empty rows.** A row with no permitted key (a fully masked row, an empty split) has $l$ = 0. FA2 reports $\mathrm{LSE} = +\infty$ ($-\infty$ in split mode), and FA3 reports $-\infty$. vLLM's `merge_attn_states` maps $+\infty$ to $-\infty$. When both sides are empty, the function returns 0. The source says: "FA2 and FA3 have different behavior for when the sum-exp is 0".
-- **Batch invariance.** When the configuration does not change, the forward pass is deterministic. But the KV split count depends on the batch size and the SM count (section 6.3). A different split count adds the partial results in a different order, and thus the same request can give slightly different logits in different batches. The solutions keep the reduction order constant: vLLM sets `max_num_splits = 1` under `VLLM_BATCH_INVARIANT`, and FlashInfer's `fixed_split_size` sets the partition in pages to a constant value. The docstring of `fixed_split_size` cites the "defeating nondeterminism in LLM inference" analysis. The backward has a second source of nondeterminism: `atomicAdd` into $\mathit{dQ}$ (section 3.5), which `deterministic=True` removes.
+- **Batch invariance.** When the configuration does not change, the forward pass is deterministic. But the KV split count depends on the batch size and the SM count (section 6.3). A different split count adds the partial results in a different order, and thus the same request can give slightly different logits in different batches. The solutions keep the reduction order constant: vLLM sets `max_num_splits = 1` under `VLLM_BATCH_INVARIANT`, and FlashInfer's `fixed_split_size` sets the partition in pages to a constant value. On datacenter Blackwell, vLLM (0.30.0 and 0.36.0) also rejects FlashInfer and replaces FA4 with FA2. Thus batch invariance costs you the split and the newer kernels (verify). The docstring of `fixed_split_size` cites the "defeating nondeterminism in LLM inference" analysis. The backward has a second source of nondeterminism: `atomicAdd` into $\mathit{dQ}$ (section 3.5), which `deterministic=True` removes.
 
 ### 9.4 FP8: error sources and mitigations
 
@@ -1144,10 +1185,10 @@ For split-KV and paged kernels, report two byte counts. One is the bytes that th
 ### 10.3 Procedure
 
 1. **Correctness first.** Compare against an fp32 reference with the criterion of section 9.1. Do this for causal and non-causal, odd lengths ($N$ not a multiple of the tile), several head dims and GQA. Also compare the LSE, if the kernel returns it.
-2. **Confirm which kernel ran.** `torch.nn.functional.scaled_dot_product_attention` has a silent fallback to another backend. It uses the fallback when one of its constraints is not true (dtype, head dim, mask type, GPU generation). Force the backend (`torch.nn.attention.sdpa_kernel(SDPBackend.FLASH_ATTENTION)`). Then the call raises an error, and does not use the fallback. Also examine the kernel names in a profiler trace. In vLLM, the startup log names the selected attention backend.
+2. **Confirm which kernel ran.** `torch.nn.functional.scaled_dot_product_attention` has a silent fallback to another backend. It uses the fallback when one of its constraints is not true (dtype, head dim, mask type, GPU generation). The order also depends on the GPU. On Hopper and datacenter Blackwell, PyTorch 2.16.0 tries cuDNN's kernel first, if cuDNN is newer than 9.15.0. On other GPUs, it tries its built-in FA2 first. Thus a default SDPA benchmark on an H100 usually measures cuDNN, not FlashAttention (verify). Force the backend (`torch.nn.attention.sdpa_kernel(SDPBackend.FLASH_ATTENTION)`). Then the call raises an error, and does not use the fallback. Also examine the kernel names in a profiler trace. In vLLM, the startup log names the selected attention backend.
 3. **Warm up.** The first calls pay the cost of lazy initialization, JIT compilation, autotuning and the caching allocator.
 4. **Time on the device.** Use CUDA events or `torch.utils.benchmark.Timer`. The timer synchronizes and repeats. Report the median and the spread, not the minimum.
-5. **Mind the L2.** A decode-sized problem can stay in L2 from the previous repetition. One layer of one 4k sequence of a Llama-3-8B-shaped model is 16.8 MB. An H100 has 50 MB of L2. If the problem stays in L2, the measurement shows more than the HBM bandwidth. Flush the L2 between repetitions (`triton.testing.do_bench` does this by default **(verify)**). Or use a working set larger than L2.
+5. **Mind the L2.** A decode-sized problem can stay in L2 from the previous repetition. One layer of one 4k sequence of a Llama-3-8B-shaped model is 16.8 MB. An H100 has 50 MB of L2. If the problem stays in L2, the measurement shows more than the HBM bandwidth. Flush the L2 between repetitions (`triton.testing.do_bench` does this by default, as the source of Triton 3.9.0 shows). Or use a working set larger than L2.
 6. **Mind launch overhead.** A decode attention kernel can run in tens of microseconds. This time is of the same order as the launch and Python overhead. For this reason, serving engines capture decode steps in CUDA graphs. Measure the kernel in the same way.
 7. **Clocks and power.** Long runs throttle. Lock the clocks for A/B comparisons, or report the clock that you measured.
 8. **Sweep the shapes that matter**: $N$, $d$, batch × heads, causal, GQA group, page size. Batch × heads shows if the grid fills the GPU.
@@ -1184,7 +1225,7 @@ flops = 4 * B * H * N * N * D * 0.5                    # causal convention
 print(f"median {m.median * 1e3:.3f} ms, IQR {m.iqr * 1e3:.3f} ms, {flops / m.median / 1e12:.0f} TFLOP/s")
 ```
 
-On a T4, the `sdpa_kernel` context raises an error, because PyTorch's flash backend needs SM 8.0 or newer **(verify)**. This error is the reason to force the backend. On a T4, use `SDPBackend.EFFICIENT_ATTENTION`, in fp16.
+On a T4, the `sdpa_kernel` context raises an error, because PyTorch's flash backend needs SM 8.0 or newer (confirmed in the source of 2.16.0). This error is the reason to force the backend. On a T4, use `SDPBackend.EFFICIENT_ATTENTION`, in fp16.
 
 ### 10.5 What to expect, by GPU class
 
@@ -1222,6 +1263,8 @@ Both effects move long-context serving to the same point. At 32k tokens and more
 
 With Triton, you write the kernel at the level of tiles. A program instance works on a `BLOCK_M × BLOCK_N` tile, and the compiler controls the warps, the shared memory and the pipelining of loads. Thus the mapping from the algebra is direct. The upstream reference is the Triton tutorial `python/tutorials/06-fused-attention.py` (read for this page). On newer GPUs, the tutorial adds warp specialization and tensor descriptors (TMA).
 
+Kernels in Python are also in production now. FA4 is in CuTe-DSL, and its wheel is pure Python that compiles at run time. FlashInfer has a `cute-dsl` decode backend. In vLLM, Triton is the portable fallback (December 2026, verify).
+
 ### 11.1 The kernel
 
 **Tier T1 for time measurements, and T0 for correctness through Triton's interpreter (section 11.4).** The kernel did not run on a GPU in this repository.
@@ -1239,7 +1282,9 @@ The error against an fp64 reference must be at most 5e-3 for the output and 1e-3
 
 This test examines the indexing, masking and algebra of the kernel, not Triton's compiler. Section 11.4 runs the real front end. The kernel takes inputs `(B, H, N, D)`, contiguous, in fp16 or bf16, with `D` a power of two.
 
-The loads and stores use plain pointer arithmetic with masks. All Triton 2.x and 3.x releases and the interpreter accept this form. Older versions of the tutorial used the block-pointer API (`tl.make_block_ptr`, `tl.advance`). Triton 3.8 deprecates this API, and Triton's `main` branch (fetched 2026-09-26) removes it. Tensor descriptors (`tl.make_tensor_descriptor`) replace it. The upstream tutorial now uses them to get access to the TMA.
+The loads and stores use plain pointer arithmetic with masks. All Triton 2.x and 3.x releases and the interpreter accept this form.
+
+Older versions of the tutorial used the block-pointer API (`tl.make_block_ptr`, `tl.advance`). Triton 3.8 deprecated this API, and Triton 3.9.0 (2026-10-27) removed it: the calls raise `NotImplementedError` (verify). Tensor descriptors (`tl.make_tensor_descriptor`) replace it. The upstream tutorial now uses them to get access to the TMA. The kernel of this section does not use the removed API. Nobody ran it on Triton 3.9.0 on 2026-12-27.
 
 ```python
 import math
@@ -1385,6 +1430,31 @@ This test finds indexing, masking and algebra errors. It tells nothing about spe
 
 ---
 
+## On Google Cloud
+
+On Google Cloud, you select a machine family, and the GPU generation of that family selects the attention kernel. The table gives the default for causal decoder attention in vLLM 0.36.0 (2026-12-24). It also gives the kernel that PyTorch 2.16.0 (2026-12-17) tries first in `scaled_dot_product_attention` (SDPA).
+
+| Machine family and GPU | Default kernel | What does not run there | Stage | In this repository |
+|---|---|---|---|---|
+| `n1` with T4 (SM 7.5) | vLLM: Triton. SDPA: no flash kernel, memory-efficient in its place. | FlashAttention. In vLLM, FlashInfer also. | on the Spot price page, ends on 2027-08-01 (verify) | §10.4, §11.3 |
+| `g2`, L4 (SM 8.9) | vLLM: FA2. SDPA: FA2. | FA3, FA4. With an FP8 KV cache, vLLM uses FlashInfer. | GA | §4, §7.4 |
+| `a2`, A100 (SM 8.0) | vLLM: FA2. SDPA: FA2. | FA3, FA4. With an FP8 KV cache, vLLM uses FlashInfer. | on the price page, on demand and Spot | §4, §7.4 |
+| `a3-highgpu`, H100 (SM 9.0) | vLLM: FA3, or FA4 for an FP8 KV cache. SDPA: cuDNN. | FA4's `SwapAB` decode kernel | GA | §5, §7.4 |
+| `a3-ultragpu`, H200 (SM 9.0) | the same as H100 (verify) | the same as H100 | GA | §5, §7.4 |
+| `a4`, B200 (SM 10.x) | vLLM: FlashInfer, then FA4. SDPA: cuDNN. | FA3 | GA | §5.7, §7.4 |
+| `a4x`, GB200, and GB300 on A4X Max (SM 10.x) | the same as B200 (verify) | FA3 | GA | §5.7, §7.4 |
+| `g4`, RTX PRO 6000 (SM 12.x) | vLLM: FA2. SDPA: FA2. | FA3, and FA4 in vLLM. With an FP8 KV cache, vLLM uses FlashInfer. | GA | §7.4 |
+| `a5x`, Vera Rubin (SM107) | not checked | not checked | GA, 2026-11-06 | §5.7 |
+| Ironwood TPU | vLLM on TPU: ragged paged attention in Pallas | all CUDA kernels | available on GKE and Compute Engine | §3.2 |
+
+"Blackwell" is not one answer: `a4` gets kernels for its Tensor Memory, but `g4` gets FA2, the same generation as an L4. Thus a throughput fraction from §10.5 for the B200 does not apply to `g4`. Before you compare two families, find the selected backend in the startup log, and measure each family with the kernel that it runs.
+
+vLLM on TPU has two plugins: `vllm-torchtpu` for PyTorch models, and `vllm-tpu`, which is now vLLM JAX (verify). [`COMPUTE.md`](../../COMPUTE.md) tells you how to get the machines.
+
+Checked 2026-12-27 (verify).
+
+---
+
 ## In a design review
 
 ### The two-minute walkthrough
@@ -1399,7 +1469,7 @@ This test finds indexing, masking and algebra errors. It tells nothing about spe
 
 "Serving is a different regime. Decode has one query row per head against a long cache: no reuse, and 1 to 8 FLOP per byte. Thus the kernel divides the cache across thread blocks, and packs the query heads of a GQA group into one tile. It merges the partial results with the same operator. Its time is batch × context × KV bytes over bandwidth.
 
-"vLLM passes a block table and per-sequence lengths into one variable-length call per layer. On Hopper, that call runs FA3. On SM 10.x datacenter Blackwell (B200, GB200), FlashInfer goes first. On a T4, vLLM uses Triton as the fallback. An FP8 KV cache on an L4 or A100 moves the call to FlashInfer."
+"vLLM passes a block table and per-sequence lengths into one variable-length call per layer. On Hopper, that call runs FA3, or FA4 for an FP8 KV cache at v0.36.0. On SM 10.x datacenter Blackwell (B200, GB200), FlashInfer goes first. On a T4, vLLM uses Triton as the fallback. An FP8 KV cache on an L4 or A100 moves the call to FlashInfer."
 
 ### Drill questions
 
@@ -1432,7 +1502,7 @@ You rarely call the prefill kernel by accident. FA2's `flash_attn_func` and `fla
 **7. How does vLLM select the attention kernel on an L4, an H100, a B200 and a T4?**
 vLLM goes through a per-platform priority list. It takes the first backend whose validation accepts the layer. On Ampere, Ada and Hopper, FlashAttention is first (FA2 kernels on the L4, FA3 on the H100). On SM 10.x with causal attention, FlashInfer is first. A T4 gets Triton attention, because FlashAttention needs SM 8.0 and vLLM now sets a floor of SM 8.0 for FlashInfer.
 
-ALiBi forces FA2. The KV-cache dtype can have priority over the GPU. vLLM's FlashAttention path accepts an FP8 KV cache only with FA3 (SM 9.0) or FA4. Thus an L4 with `kv_cache_dtype=fp8` gets FlashInfer, not FA2.
+ALiBi forces FA2. The KV-cache dtype can have priority over the GPU. vLLM's FlashAttention path accepts an FP8 KV cache only with FA3 (SM 9.0) or FA4. Thus an L4 with `kv_cache_dtype=fp8` gets FlashInfer, not FA2. On an H100, the same setting keeps FlashAttention, but v0.36.0 runs FA4 at the usual head sizes (verify).
 
 **8. We want FP8 attention for a 128k-context deployment. What problems can occur, and how do we find them?**
 First, decide if the FP8 attention is an FP8 KV cache (decode bandwidth) or FP8 matrix multiplies (prefill compute). The error sources and their mitigations are:
@@ -1491,7 +1561,7 @@ On an L4 or A100, an FP8 KV cache also changes the backend that vLLM selects (dr
 - Dao, Fu, Ermon, Rudra, Ré. *FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness.* NeurIPS 2022. arXiv:2205.14135.
 - Dao. *FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning.* ICLR 2024. arXiv:2307.08691.
 - Shah, Bikshandi, Zhang, Thakkar, Ramani, Dao. *FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision.* 2024. arXiv:2407.08608.
-- The FlashAttention-4 paper (2026), as summarized in [the primer](flash-attention-primer.md) **(verify title and figures)**.
+- The FlashAttention-4 paper (2026), as summarized in [the primer](flash-attention-primer.md) **(verify title and figures)**. Search extracts of 2026-12-27 give this citation: Zadouri, Hoehnerbach, Shah, Liu, Thakkar, Dao. *FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling.* MLSys 2026, arXiv:2603.05451 (verify).
 - Milakov, Gimelshein. *Online normalizer calculation for softmax.* 2018. arXiv:1805.02867.
 - Rabe, Staats. *Self-attention Does Not Need O(n²) Memory.* 2021. arXiv:2112.05682.
 - Dao, Haziza, Massa, Sizov. *Flash-Decoding for long-context inference.* Blog post, October 2023.
@@ -1507,9 +1577,11 @@ On an L4 or A100, an FP8 KV cache also changes the backend that vLLM selects (dr
 
 - `Dao-AILab/flash-attention`: `README.md`; `flash_attn/flash_attn_interface.py`; `flash_attn/flash_attn_triton.py`; `csrc/flash_attn/flash_api.cpp`; `csrc/flash_attn/src/flash_fwd_kernel.h`, `softmax.h`, `flash_fwd_launch_template.h`, `flash_bwd_kernel.h`; `hopper/flash_attn_interface.py`, `flash_api.cpp`, `flash_fwd_kernel_sm90.h`, `mainloop_fwd_sm90_tma_gmma_ws.hpp`, `softmax.h`, `tile_size.h`, `heuristics.h`, `tile_scheduler.hpp`, `flash_prepare_scheduler.cu`; `flash_attn/cute/README.md`, `flash_fwd_sm100.py`, `softmax.py`. `hopper/README.md` returned 404. The FA3 installation notes are in the top-level README.
 - `vllm-project/flash-attention` (vLLM's fork, built as `vllm.vllm_flash_attn`): `hopper/flash_api.cpp`, `heuristics.h`, `tile_size.h`, `flash_prepare_scheduler.cu`.
-- `triton-lang/triton`: `python/tutorials/06-fused-attention.py`. Also `python/triton/language/core.py` and `python/triton/runtime/interpreter.py`, on `main` and at `v3.8.0` (block pointers deprecated in 3.8, removed on `main`).
+- `triton-lang/triton`: `python/tutorials/06-fused-attention.py`. Also `python/triton/language/core.py` and `python/triton/runtime/interpreter.py`, on `main` and at `v3.8.0` (block pointers deprecated in 3.8, removed on `main` and in the release 3.9.0).
 - `vllm-project/vllm`: `vllm/v1/attention/backends/flash_attn.py`, `fa_utils.py`, `flashinfer.py`, `triton_attn.py`; `vllm/v1/attention/selector.py`; `vllm/platforms/cuda.py`; `vllm/config/attention.py`; `requirements/cuda.txt`; `vllm/v1/attention/ops/merge_attn_states.py`, `triton_merge_attn_states.py`.
 - `flashinfer-ai/flashinfer`: `README.md`, `flashinfer/decode.py`, `flashinfer/cascade.py`.
+
+**Read again on 2026-12-27:** files of `Dao-AILab/flash-attention` at `928cdea0` (2026-12-22), and of vLLM's fork at `cb32b88`. Also vLLM v0.36.0, FlashInfer v0.7.8 and Triton v3.9.0. New in this check: PyTorch v2.16.0 (`sdp_utils.cpp`, `flex_attention.py`, `functional.py`), SGLang v1.0.1 (`attention_backend.mdx`), CUTLASS v4.9.0 (`CHANGELOG.md`), and the Pallas kernels of `vllm-project/tpu-inference` and `vllm-torchtpu`.
 
 **In this repository:**
 
@@ -1532,13 +1604,13 @@ On an L4 or A100, an FP8 KV cache also changes the backend that vLLM selects (dr
 
 ## Verify list (2026-09-26)
 
-Examine these again before you quote them. The page calculates all other values from stated inputs, or quotes them from the files in the Sources list.
+Examine these again before you quote them. The page calculates all other values from stated inputs, or quotes them from the files in the Sources list. A second check on 2026-12-27 compared items 4 and 5 with the releases under Sources. It found the changes that the sections give with a version. It did not read the papers of item 1. It also did not examine the FA3 register counts, `tl.dot` on a T4, the shared-memory limits, Colab or the interpreter.
 
 1. **Paper figures.** These are the figures from the papers:
     - FA1: Theorem 2 and Proposition 3 as stated, 40.3 GB against 4.4 GB HBM traffic (GPT-2-sized, A100), block-sparse IO bound.
     - FA2: ≈ 2× over FA1, 50–73% of A100 peak forward against 25–40% for FA1. Also for FA2: FA1 parallelized over batch and heads only, the backward at a lower fraction of peak.
     - FA3: FA2 at ≈ 35% on H100, 740 TFLOP/s (75%) bf16, ≈ 1.2 PFLOP/s FP8, 1.5–2.0× over FA2. Also for FA3: ping-pong from 570 to 620–640 TFLOP/s, 3.9 TFLOP/s of special functions, 2.6× lower FP8 error, Hadamard fused with RoPE.
-    - FA4: 1,605 TFLOP/s (71%) on B200, 1.3× cuDNN 9.13, 2.7× Triton, and the paper's title.
+    - FA4: 1,605 TFLOP/s (71%) on B200, 1.3× cuDNN 9.13, 2.7× Triton (2.4× in the MLSys extract), and the paper's title.
     - Flash-Decoding: up to 8×.
     - FlexAttention: approximately 90% of FA2 forward, 85% backward.
 2. **Hardware.** Dense bf16 peaks and HBM bandwidth:
@@ -1554,18 +1626,22 @@ Examine these again before you quote them. The page calculates all other values 
 3. **Model shapes.** Llama-3-8B: 8.03 B parameters, 32 layers, 32 query and 8 KV heads of 128, MLP width 14,336. DeepSeek-V3 MLA: 128 heads, latent 512, rotary 64, no-PE key 128, value 128. The claim that engines often serve MLA models with data-parallel attention. The claim that the Q and K outliers of rotary models share dimensions.
 4. **Moving code facts** (read on `main`, 2026-09-26):
     - vLLM backend priority lists and FA version selection.
-    - That vLLM's FlashAttention backend accepts an FP8 KV cache only with FA3 on SM 9.0 or FA4.
+    - That vLLM's FlashAttention backend accepts an FP8 KV cache only with FA3 on SM 9.0 or FA4. On SM 9.0, v0.36.0 prefers FA4 for it.
     - The fall-through to FlashInfer on SM 8.x that this causes.
     - vLLM's SM 8.0 floor for FlashInfer.
-    - FA3's split heuristic, dynamic per-sequence split and vLLM's CUDA-graph split cap of 32, and that vLLM's fork agrees with upstream on them.
+    - FA3's split heuristic, dynamic per-sequence split and vLLM's CUDA-graph split cap of 32, and that vLLM's fork agrees with upstream on the split rule. It does not agree on the tile sizes (section 5.5).
     - FA2's `page_block_size` multiple of 256.
     - FA3's arbitrary page size.
     - FA3 tile sizes and register counts.
-    - FA4's `rescale_threshold = 8.0`, `ex2_emu_freq` values and warp roles.
+    - FA4's `rescale_threshold` (8.0, and 0.0 for FP8), `ex2_emu_freq` values, warp roles and `SwapAB` decode kernel.
     - FlashInfer backends and `fixed_split_size`.
+    - The default page of 64 tokens in vLLM from v0.34.0, and the removal of cascade attention.
+    - PyTorch's SDPA order (cuDNN first on SM 9.x and 10.x) and its upper-left causal mask.
+    - SM107 support in CUTLASS and FA4.
+    - The Google Cloud table: machine families, stages and default kernels. The default on `a5x` is not known.
 5. **Tooling.** These are the claims about the tools:
-    - `triton.testing.do_bench` flushes L2 by default.
-    - PyTorch's flash SDPA backend needs SM 8.0+.
+    - `triton.testing.do_bench` flushes L2 by default (confirmed in the source of 3.9.0).
+    - PyTorch's flash SDPA backend needs SM 8.0+ (confirmed in the source of 2.16.0).
     - Triton `tl.dot` uses tensor cores on a T4 in fp16.
     - The section 11 defaults fit an L4's shared memory, and the smaller tiles fit a T4's.
     - `torch` and `triton` are importable on a Colab CPU runtime.

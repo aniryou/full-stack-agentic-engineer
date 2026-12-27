@@ -31,6 +31,7 @@ def token_ids(text: str) -> list[int]:
     return ids or ([zlib.crc32(text.encode())] if text else [])
 
 
+# block_size=16 below is the default of vLLM v0.30.0; from v0.34.0 (November 2026) the default is 64, checked 2026-12-27.
 def expected_cached_tokens(prev, new, block_size: int = 16) -> int:
     """vLLM's three rules: full blocks of the common prefix; `prev` left (len(prev) - 1) // B blocks;
     at least the last token of `new` is recomputed."""
@@ -204,7 +205,7 @@ def compute_ttft(active_b: float, prompt_tokens: int, tflops: float, mfu: float 
 
 
 # --- money: dated price tables (USD per 1M tokens: input, cached input, output) ----------------------------
-PRICES = {"gemini-3.5-flash": (1.50, 0.15, 9.00),   # scaling primer §3.4, prices of 5 Sep 2026 (verify)
+PRICES = {"gemini-3.5-flash": (1.50, 0.15, 9.00),   # scaling primer §3.4, prices of 5 Sep 2026; same on 2026-12-27 (verify)
           "gemini-3-flash": (0.50, 0.05, 3.00)}     # 07.2 agentlab.estimation, illustrative, Sep 2026 (verify)
 # The provider bills the cached rate only for a request of at least this many tokens: 4,096 on Gemini 3.x (scaling
 # primer §5.5; 6,144 on 3.7/3.8 Flash and 3.1 Pro). Whether the minimum applies to the request or to the shared

@@ -14,7 +14,7 @@ session.
 ## Start here
 
 1. Read "The one-minute version" in [`../PRIMER.md`](../PRIMER.md). Then read §1–§2 (why sparsity, the MoE layer).
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 75 tests run in about 30 s. One of
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 83 tests run in about 30 s. One of
    them is "the sparse forward equals every expert on every token". Another is "layer 01's MoE table, reproduced to
    the byte".
 3. Open [`notebooks/01_the_moe_layer.ipynb`](notebooks/01_the_moe_layer.ipynb) and route six tokens.
@@ -54,7 +54,7 @@ are in [`solutions/`](solutions/). The notebooks take about 7 hours with the pri
 ```bash
 cd moe-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 75 tests, ~30 s
+python3 -m pytest -q                           # 83 tests, ~30 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -73,7 +73,7 @@ Read the modules in this order. Each module starts with a docstring that states 
 
 ## What the tests prove
 
-`tests/` has one focused test per concept. There are 67, plus 8 checks of the notebook tools. All of them run
+`tests/` has one focused test per concept. There are 75, plus 8 checks of the notebook tools. All of them run
 offline, in ~30 s. These tests carry the claims:
 
 - **Sparse == dense.** For all five router families, the grouped forward equals every expert on every token
@@ -125,6 +125,8 @@ The model simplifies these items:
 - Absorbed-MLA attention FLOPs from the latent widths.
 - The α-β values for PCIe peer-to-peer, which the model assumes (the values of the lab).
 - Prices, which are placeholders.
+
+"The default exchange of vLLM" is the default of v0.30.0, `allgather_reducescatter`. From v0.35.0, the default is `auto`. It selects another backend only on some Blackwell and Rubin machines (verify, 2026-12-27).
 
 The trainer is a toy (four linear experts, full-batch Adam). The direction of its results stays the same across
 seeds, but the exact numbers do not.

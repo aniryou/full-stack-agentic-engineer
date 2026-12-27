@@ -12,7 +12,7 @@ it, put it in queues and scale it. The topic covers these things:
 ## Start here
 
 1. Read [PRIMER.md](PRIMER.md) "The one-minute version". Then read §1, what Kubernetes sees.
-2. Run `cd k8s-gpu-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 59 tests in
+2. Run `cd k8s-gpu-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 64 tests in
    about 25 seconds. Then open [`01_how_kubernetes_sees_a_gpu`](k8s-gpu-core/notebooks/01_how_kubernetes_sees_a_gpu.ipynb).
 3. If you have Docker on your laptop, run the real scheduler and Kueue against fake GPUs. Use
    [`k8s-gpu-lab/deploy/kind`](k8s-gpu-lab/deploy/kind/README.md) and the lab's
@@ -66,12 +66,12 @@ Finish with the primer's "In a design review" section. It has a walkthrough and 
 ```bash
 cd k8s-gpu-core
 python3 -m pip install -r requirements.txt     # only to run the notebooks and tests; the library is stdlib-only
-python3 -m pytest -q                           # 59 tests, ~25 s
+python3 -m pytest -q                           # 64 tests, ~25 s
 python3 -m jupyterlab notebooks                # do the exercises; finished versions are in solutions/
 
 cd ../k8s-gpu-lab
 python3 -m pip install -r requirements.txt && python3 -m pip install -e .
-python3 -m pytest -q                           # 128 tests, ~30 s, offline
+python3 -m pytest -q                           # 137 tests, ~30 s, offline
 python3 -m jupyterlab notebooks
 ```
 
@@ -109,3 +109,6 @@ engine (layer 04).
   `/dev/nvidia*` and no CUDA. `deploy/gpu-vm` adds the real device path.
 - **Dated facts.** The upstream versions, the GKE behaviour and the prices are as of September 2026. They have the
   (verify) tag. The primer's Verify list collects them.
+- **Second check, 2026-12-27.** The primer gives the changes, and it has a new section, "On Google Cloud". The lab keeps
+  its September pins (Kubernetes 1.34, Kueue v0.19.6). The current releases are Kubernetes 1.38 and Kueue v0.21.2
+  (verify). The lab README tells what you meet when you move them.

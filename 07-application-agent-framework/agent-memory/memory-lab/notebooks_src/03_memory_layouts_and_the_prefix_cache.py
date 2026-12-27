@@ -14,7 +14,8 @@
 #
 # ## The one-minute version
 #
-# A prompt can share a run of full 16-token blocks with an earlier prompt, **from token 0**. An inference
+# A prompt can share a run of full blocks with an earlier prompt, **from token 0**. A block is 16 tokens in
+# vLLM v0.30.0, the version of this lab, and 64 tokens by default from v0.34.0 (verify). An inference
 # engine uses the KV of the longest such run again (serving-engine PRIMER §5 "Prefix caching", vllm-internals
 # §4.3). Memory that the agent retrieves again every turn is *different* every turn. Thus its position decides
 # how much of the prompt after it can get a cache hit. The table shows the three layouts (PRIMER §5 "The

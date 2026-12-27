@@ -40,6 +40,9 @@ def test_speculative_config_catches_the_known_mistakes():
             DR.speculative_config("m", 4, **bad)
     with pytest.raises(ValueError):
         DR.speculative_config("m", 0)
+    assert DR.speculative_config("m", 4, method="dspark")["method"] == "dspark"   # in v0.30.0's SpeculativeMethod
+    with pytest.raises(ValueError, match="v0.30.0"):
+        DR.speculative_config("m", 4, method="dfly")                              # vLLM has it from v0.35.0
     args = DR.serve_args("Qwen/Qwen3-4B", cfg)
     assert json.loads(args[args.index("--speculative-config") + 1]) == cfg
 
@@ -48,6 +51,7 @@ def test_vocab_check_and_cost_ratio():
     ok, _ = DR.check_vocab(C.load_config("qwen3-4b"), C.load_config("qwen3-0.6b"))
     bad, msg = DR.check_vocab(C.load_config("qwen2.5-7b-instruct"), C.load_config("qwen2.5-0.5b-instruct"))
     assert ok and not bad and "same vocabulary size" in msg
+    assert "removed in v0.34.0" in msg                       # the use_heterogeneous_vocab advice names its versions
     c = DR.cost_ratio(C.shape("qwen3-0.6b").params(), C.shape("qwen3-4b").params())
     assert 0.14 < c < 0.16 and DR.best_k(0.8, c) >= 2
 

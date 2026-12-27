@@ -197,7 +197,7 @@ These questions need longer answers. It is worth the effort to be able to say th
 
 **D2.** FlashAttention does *more* floating-point operations than a simple attention implementation, but it is several times faster. Explain why, and state the general principle that it shows.
 
-**D3.** You write the hardware specification for a workload. Half of the workload is physics-informed neural network training (FP64-sensitive PDE residuals). The other half is GNN message passing over irregular meshes. Which parts of the progress of the last three GPU generations help you, and which parts do not? What is the relation of AMD's MI430X/MI450X split to this?
+**D3.** You write the hardware specification for a workload. Half of the workload is physics-informed neural network training (FP64-sensitive PDE residuals). The other half is GNN message passing over irregular meshes. Which parts of the progress of the last three GPU generations help you, and which parts do not? What is the relation of AMD's MI430X/MI455X split to this?
 
 **D4.** A vendor changes the scale-up domain from 8 GPUs to 72. In concrete terms, how does that change the way that you parallelise a large model? Why?
 
@@ -375,7 +375,11 @@ Also, over A100, H100 gained approximately 3× the FLOPS but only ~1.7× the ban
 
 If you run them on the same hardware, either the ALUs do not get sufficient work during decode, or you waste bandwidth during prefill. Also, on shared hardware, long prefills block short decodes in the queue.
 
-Disaggregation lets you set the size of each pool independently. Prefill wants maximum FLOPS and does not need much memory bandwidth per token. Decode wants maximum HBM bandwidth and capacity for KV cache. NVIDIA went so far with disaggregation that it built a separate SKU for the prefill half, Rubin CPX. The KV cache that prefill makes must then go to the decode pool. That is why these designs are inside a fast scale-up domain.
+Disaggregation lets you set the size of each pool independently. Prefill wants maximum FLOPS and does not need much memory bandwidth per token. Decode wants maximum HBM bandwidth and capacity for KV cache.
+
+NVIDIA announced a separate SKU for the prefill half, Rubin CPX, but set it aside in 2026, as the press reports. Its Groq 3 LPX is for a part of the decode half (verify, 2026-12-27).
+
+The KV cache that prefill makes must then go to the decode pool. That is why these designs are inside a fast scale-up domain.
 
 **D2.** Simple attention materialises the full $N \times N$ score matrix in HBM. It writes the matrix, then reads it back for softmax. Then it writes again, and reads again for the value multiply. FlashAttention tiles the computation so that it makes, uses and discards each block of scores fully in shared memory. It uses an online-softmax reformulation, so it never needs the full matrix.
 
@@ -391,7 +395,7 @@ These things *do* help you:
 
 The progress helps the GNN half even less, because the GNN half is gather/scatter-bound and its structure does not let it use Tensor Cores (C5).
 
-AMD's split is the direct result. From MI400, AMD ships MI450X for AI, with the FP32/FP64 logic removed. It also ships MI430X for HPC, with FP4/FP8/BF16 removed. Each chip gets back the die area of the logic that AMD removed.
+AMD's split is the direct result. From MI400, AMD ships MI455X (verify) for AI, with the FP32/FP64 logic removed. It also ships MI430X for HPC, with FP4/FP8/BF16 removed. Each chip gets back the die area of the logic that AMD removed.
 
 The practical result is that "the best AI chip" and "the best chip for your workload" now move apart. Thus, measure FP64 throughput and achieved bandwidth on irregular access with benchmarks. Do not read TFLOPS off a slide.
 
@@ -403,7 +407,7 @@ The knock-on effects are these:
 - Larger models fit in the aggregate memory of a single NVLink domain.
 - Inference can hold much larger KV caches across the domain. This permits longer context and a higher batch.
 
-In general, when more of your communication stays inside the scale-up domain, the whole rack operates more like one large GPU. That is exactly the design intent of NVL72 and NVL144.
+In general, when more of your communication stays inside the scale-up domain, the whole rack operates more like one large GPU. That is exactly the design intent of the NVL72 racks.
 
 **D5.** Every quantitative result points in the same direction:
 

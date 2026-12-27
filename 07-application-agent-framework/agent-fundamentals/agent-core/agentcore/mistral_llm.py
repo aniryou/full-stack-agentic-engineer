@@ -18,8 +18,8 @@ the tests exercise all of it without the SDK, a network call or an API key.
 A live call needs the optional extra (``pip install -e ".[mistral]"``, the
 ``mistralai`` client) and ``MISTRAL_API_KEY``. Without either, ``MistralLLM`` raises
 ``MistralUnavailable`` with a message that says which one is missing. The SDK surface
-moves: this file supports ``mistralai`` 2.x (``from mistralai.client import Mistral``,
-2.10 as of 2026-09-26 (verify)) and falls back to the 1.x import; if a call fails,
+moves: this file supports ``mistralai`` 2.x and 3.x (``from mistralai.client import Mistral``,
+3.14.0 as of 2026-12-27 (verify)) and falls back to the 1.x import; if a call fails,
 check https://docs.mistral.ai against the notes here.
 """
 from __future__ import annotations
@@ -94,9 +94,9 @@ class MistralUnavailable(RuntimeError):
 
 
 def _sdk_client_class():
-    """The SDK's client class: ``mistralai.client.Mistral`` (2.x), else ``mistralai.Mistral`` (1.x)."""
+    """The SDK's client class: ``mistralai.client.Mistral`` (2.x, 3.x), else ``mistralai.Mistral`` (1.x)."""
     try:
-        from mistralai.client import Mistral       # mistralai 2.x
+        from mistralai.client import Mistral       # mistralai 2.x and 3.x
         return Mistral
     except ImportError:
         pass

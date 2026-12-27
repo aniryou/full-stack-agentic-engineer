@@ -13,7 +13,7 @@ CLUSTER="${CLUSTER:-igw-lab}"
 NAMESPACE="${NAMESPACE:-default}"
 RELEASE="${RELEASE:-vllm-qwen}"                          # = InferencePool name used by gateway.yaml
 GAIE_VERSION="${GAIE_VERSION:-v1.6.2}"                   # (verify) only used if GKE does not manage the CRD
-ROUTER_VERSION="${ROUTER_VERSION:-v0.10.0}"              # (verify)
+ROUTER_VERSION="${ROUTER_VERSION:-v1.1.0}"               # (verify)
 ROUTER_CHART="${ROUTER_CHART:-oci://ghcr.io/llm-d/charts/llm-d-router-gateway}"
 ROUTER_CHART_VERSION="${ROUTER_CHART_VERSION:-${ROUTER_VERSION}}"
 # Custom Metrics Stackdriver Adapter, pinned to a k8s-stackdriver commit (master on 2026-09-26; image

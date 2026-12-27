@@ -75,12 +75,13 @@ a duplicate, because of the task name `(run, step, attempt)`.
 | Queue | **Cloud Tasks** | *Named tasks* reject duplicates. `schedule_time` gives backoff and timers. OIDC tokens authenticate the call to the worker. |
 | Worker | **Cloud Run** | It is stateless, and it scales to zero between steps. `/tasks` runs one step for each request. |
 | Reaper | **Cloud Scheduler** | Cloud Scheduler sends `POST /reap` every 2 minutes. |
-| Model | **Gemini on Vertex AI** | Replace `workflow.model()` with `google-genai`. |
+| Model | **Gemini on the Gemini platform** (the former Vertex AI) | Replace `workflow.model()` with `google-genai`. |
 
 The design does *not* use Pub/Sub for dispatch, because Pub/Sub cannot reject a duplicate by its name and cannot
 schedule a message. Use Pub/Sub for notifications. If the control flow is simple and does not change, Cloud Workflows
-can replace the engine. Its `await_callback` is the same wait and resume. If you want a managed runtime, ADK 2
-`Workflow` on Agent Engine gives you nodes, retries, interrupts and persisted sessions.
+can replace the engine. Its `await_callback` is the same wait and resume. If you want a managed runtime, use an ADK 2
+`Workflow` on Agent Runtime (the former Vertex AI Agent Engine). It gives you nodes, retries, interrupts and persisted
+sessions.
 
 ## The patterns, in one line each (the step-up implements all of them)
 

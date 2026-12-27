@@ -17,6 +17,15 @@ python -m lra.adapters.mistral.demo workflow   # Mistral Workflows on a local Te
 Mistral Workflows needs **Python 3.12–3.14**, because `mistralai-workflows` 3.15 declares
 `Requires-Python >=3.12,<3.15` (checked 2026-09-26, verify).
 
+**Versions on 2026-12-27.** The current releases are `mistralai` 3.14.0 and `mistralai-workflows` 4.4.0, both of
+2026-12-22 (verify). Workflows 4.4.0 declares `Requires-Python >=3.12,<3.16`. The `mistral` extra has a lower limit and
+no upper limit, thus a new installation gets these releases.
+
+The adapter tests passed on `mistralai` 3.14.0. No one ran the workflow tests on Workflows 4.4.0 in this check, because
+there was no access to `temporal.download`. To get the version of the September check, run
+`pip install "mistralai-workflows[mistralai]==3.15.0"`. This command also installs `mistralai` 2.x, because Workflows
+3.15.0 does not accept 3.x.
+
 On 3.11, the `mistral` extra does not install `mistralai-workflows`. `tests/test_mistral_workflow.py` skips with that
 reason, and `demo workflow` exits with the same message. On first use, the workflow tests and the demo download a
 Temporal dev server. Thus they need network access to `temporal.download`.
@@ -52,7 +61,7 @@ The product facts in this table (APIs, SDK names, preview status, limits) are as
 | Need | Mistral piece | Here |
 |---|---|---|
 | A model that selects the next step | Chat Completions with function calling, through the `mistralai` SDK (`chat.complete(..., tools=..., tool_choice="auto")`). Aliases: `mistral-medium-latest` (the default here), `mistral-small-latest` for low-cost steps, `mistral-large-latest`. | `MistralDecider`, `MistralLLM` |
-| Durable orchestration: state, retries, waits, timeouts | **Mistral Workflows** (in Studio, public preview from April 2026). Its base is Temporal. Hybrid mode: Mistral hosts the orchestrator, and your workers run in your infrastructure and connect outbound. You can also host the orchestrator yourself. The Python SDK `mistralai-workflows` has `@workflows.activity(start_to_close_timeout, retry_policy_max_attempts, heartbeat_timeout)`, `@workflows.workflow.define(name, execution_timeout)`, `@workflow.signal` and `workflow.wait_condition`. It also has schedules, child workflows, a 2 MB payload limit with offload to your blob storage, and SDK-side encryption. | `workflow.py`, `local_temporal.py` |
+| Durable orchestration: state, retries, waits, timeouts | **Mistral Workflows** (in Studio, public preview from April 2026, reported as generally available from December 2026, verify). Its base is Temporal. Hybrid mode: Mistral hosts the orchestrator, and your workers run in your infrastructure and connect outbound. You can also host the orchestrator yourself. The Python SDK `mistralai-workflows` has `@workflows.activity(start_to_close_timeout, retry_policy_max_attempts, heartbeat_timeout)`, `@workflows.workflow.define(name, execution_timeout)`, `@workflow.signal` and `workflow.wait_condition`. It also has schedules, child workflows, a 2 MB payload limit with offload to your blob storage, and SDK-side encryption. | `workflow.py`, `local_temporal.py` |
 | An agent loop *inside* a workflow, with server-side tools | The Durable Agents plugin (`mistralai-workflows[mistralai]`): `Agent(model, instructions, tools=[activities], handoffs=[...])`, `Runner.run(agent, inputs, session, max_turns)`, `RemoteSession` (Agents API) or `LocalSession` (chat completions, on-prem). Built-in tools run server-side (web search, code interpreter, image generation, document library). MCP servers connect through stdio, SSE or streamable HTTP. | the next level after the hand-written loop in `workflow.py` |
 | Server-side conversation state | Agents API: `beta.conversations.start(agent_id, inputs)` gives a `function.call` entry with a `tool_call_id`. That entry is the pending intent. `beta.conversations.append(conversation_id, inputs=[FunctionResultEntry(tool_call_id, result)])` is the resume. | only this file describes it |
 | Input from a person | `wait_condition` and a signal (above), or `InteractiveWorkflow.wait_for_input()` for forms and confirmations in chat style | `workflow.py` |

@@ -16,12 +16,11 @@ The EPP's `core-metrics-extractor` maps these vLLM series to its attributes:
     vllm:num_requests_running -> RunningRequestsSize   vllm:lora_requests_info  -> Active/WaitingModels
     vllm:cache_config_info    -> block size, number of GPU KV blocks
 
-For each metric the EPP (llm-d-router v0.10.0, `getLatestMetric`) keeps ONE series: the one with
-the latest timestamp -- vLLM's exposition carries no timestamps, so in practice the first
-matching series. It does not aggregate. With one engine per pod that is the whole story; a pod
-that exposes several data-parallel ranks (`engine="0"`, `engine="1"`, ...) is read as rank 0
-only. The lab router sums the ranks' queues and takes the maximum KV usage instead (its own
-choice, `aggregate="sum"`); `extract_vllm(fam, aggregate="first")` reproduces the EPP.
+A pod can expose several data-parallel ranks (`engine="0"`, `engine="1"`, ...). The EPP
+(llm-d-router v1.1.0) sums the ranks' queues and running requests and takes the maximum KV usage,
+and so does the lab (`aggregate="sum"`). Before Router 1.0 the EPP kept ONE series per metric: the
+one with the latest timestamp. vLLM's exposition carries no timestamps, so in practice it read the
+first series, rank 0 only. `extract_vllm(fam, aggregate="first")` reproduces that reading.
 """
 from __future__ import annotations
 
@@ -58,9 +57,9 @@ def _split(v: str | None) -> set:
 def extract_vllm(fam: Families, aggregate: str = "sum") -> EndpointMetrics:
     """Map one scrape of a vLLM (or vLLM-compatible) `/metrics` page to routing attributes.
 
-    aggregate="sum" (the lab router's choice): queue/running are summed across the `engine`
+    aggregate="sum" (the lab router and the EPP v1.1.0): queue/running are summed across the `engine`
     label (data-parallel ranks) and KV usage is the maximum (the most constrained rank).
-    aggregate="first" (what the EPP does): the first series of each metric, nothing summed.
+    aggregate="first" (the EPP before Router 1.0): the first series of each metric, nothing summed.
     `vllm:gpu_cache_usage_perc` is the pre-V1 name of the KV gauge and is accepted as a fallback.
     """
     if aggregate not in ("sum", "first"):

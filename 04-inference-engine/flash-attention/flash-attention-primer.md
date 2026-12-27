@@ -215,13 +215,13 @@ The last change is less clear than it seems. On an A100, tensor-core matmul runs
 
 FlashAttention-3 also adds FP8 with incoherent processing (a Hadamard rotation that spreads outliers before quantization). It reached approximately 740 TFLOP/s at 75% utilization on H100 (paper figure, verify).
 
-**FlashAttention-4** (paper published March 2026): Blackwell. The authors call the main idea **asymmetric hardware scaling**. The tensor core throughput doubles, but other functional units scale more slowly or not at all. Examples are the shared memory bandwidth and the exponential units. The dense BF16 throughput of the tensor cores went from approximately 1 PFLOPS to 2.25 PFLOPS (datasheet, verify). The hardware also added these items:
+**FlashAttention-4** (paper published March 2026): designed for Blackwell. The authors call the main idea **asymmetric hardware scaling**. The tensor core throughput doubles, but other functional units scale more slowly or not at all. Examples are the shared memory bandwidth and the exponential units. The dense BF16 throughput of the tensor cores went from approximately 1 PFLOPS to 2.25 PFLOPS (datasheet, verify). The hardware also added these items:
 
 - New tensor core instructions (TCGEN05).
 - A new memory space with the name Tensor Memory, for tensor core intermediates.
 - A fully asynchronous MMA execution model.
 
-Thus, the bottleneck moved, and the kernel had to move with it.
+Thus, the bottleneck moved, and the kernel had to move with it. The kernel also runs on Hopper, as its README says (December 2026, verify).
 
 The responses are important to know, because they are specific:
 
@@ -231,7 +231,7 @@ The responses are important to know, because they are specific:
 
 Each CTA calculates two query tiles of 128 tokens each, and it alternates them in a ping-pong schedule.
 
-The authors also wrote FlashAttention-4 fully in CuTe-DSL, embedded in Python. Its compile times are 20–30× faster than the compile times of approaches based on C++ templates (paper figure, verify). If you waited for a `flash-attn` build before, you will like this change. Performance, as the paper reports it (verify): up to 1605 TFLOP/s on B200 with BF16, at 71% utilization. That is 1.3× faster than cuDNN 9.13 and 2.7× faster than Triton.
+The authors also wrote FlashAttention-4 fully in CuTe-DSL, embedded in Python. Its compile times are 20–30× faster than the compile times of approaches based on C++ templates (paper figure, verify). If you waited for a `flash-attn` build before, you will like this change. Performance, as the paper reports it (verify): up to 1605 TFLOP/s on B200 with BF16, at 71% utilization. That is 1.3× faster than cuDNN 9.13 and 2.7× faster than Triton. A search extract of the MLSys 2026 page gives 2.4× for Triton (verify).
 
 One useful note from the FA4 rollout (verify): for *inference decode*, FlashAttention-4 was at first slower than FlashAttention-2 on B200s, until split-KV came to FA4. The generation of one token at a time is a different case. A single query row against a long KV cache leaves most SMs idle, unless you split along the key dimension and reduce after that. Remember that "the fastest attention kernel" always depends on the shape.
 
@@ -244,13 +244,15 @@ It became clear that the online-softmax accumulator is a reusable primitive. Whe
 - **Flash-Decoding / split-KV**: split the KV cache across SMs during autoregressive decode, and merge the results with the same correction. This is necessary for long-context inference.
 - **Ring Attention**: run the same accumulation across *devices*. The devices pass KV blocks around a ring, and they overlap communication with compute. This extends the context length beyond the memory of a single GPU.
 - **PagedAttention** (vLLM): orthogonal, but complementary. It puts the KV cache in pages, in the style of virtual memory, to remove fragmentation.
-- **FlexAttention** (PyTorch): write a custom `score_mod` or `mask_mod` in a few lines of Python, and you get a compiled flash-style kernel. Thus, you do not need custom CUDA for each mask variant. On Blackwell, it now uses FA4 as its backend (verify).
+- **FlexAttention** (PyTorch): write a custom `score_mod` or `mask_mod` in a few lines of Python, and you get a compiled flash-style kernel. Thus, you do not need custom CUDA for each mask variant. By default, it compiles to a Triton kernel. An experimental option (`BACKEND="FLASH"`) uses FA4 if you installed it (PyTorch 2.16.0, verify).
 
 ---
 
 ## 10. Practical notes
 
-**How you actually invoke it.** Usually, you do not write it yourself. `torch.nn.functional.scaled_dot_product_attention` dispatches to a flash kernel when the shapes and dtypes are applicable. For direct control, use `flash_attn_func` and the `varlen` variants from the `flash-attn` package. Serving stacks (vLLM, SGLang, TensorRT-LLM) already contain it.
+**How you actually invoke it.** Usually, you do not write it yourself. `torch.nn.functional.scaled_dot_product_attention` dispatches to a flash kernel when the shapes and dtypes are applicable. For direct control, use `flash_attn_func` and the `varlen` variants from the `flash-attn` package. Serving stacks (vLLM, SGLang, TensorRT-LLM) already contain it. The [deep dive](flash-attention-deep-dive.md#on-google-cloud) shows which kernel runs on which Google Cloud accelerator.
+
+On Hopper and datacenter Blackwell, `scaled_dot_product_attention` tries cuDNN's kernel first, if cuDNN is newer than 9.15.0. On other GPUs, it tries FlashAttention-2 first (PyTorch 2.16.0, verify).
 
 **Things that trip people up:**
 
@@ -287,7 +289,8 @@ Do this exercise on any machine. It needs no GPU. Write the online-softmax accum
 ## Verify list (dated 2026-09-26)
 
 This table lists the product and paper facts that this primer states. Every other number on the page comes from them. The
-[deep dive](flash-attention-deep-dive.md) derives most of them again and keeps its own verify list.
+[deep dive](flash-attention-deep-dive.md) derives most of them again and keeps its own verify list. A second check on
+2026-12-27 corrected the FlexAttention row and added the last row. It did not read the papers.
 
 | Item | Value used | Why it needs a check |
 |---|---|---|
@@ -298,6 +301,7 @@ This table lists the product and paper facts that this primer states. Every othe
 | FA2 (§8) | ~2× over FA1, ~70% of A100 peak | FA2 paper. The deep dive gives the 50–73% range. |
 | FA3 (§8) | ~740 TFLOP/s bf16, 75% of H100 | FA3 paper |
 | B200 tensor throughput (§8) | dense bf16 ~2.25 PFLOP/s, up from ~1 | datasheet |
-| FA4 (§8) | paper March 2026, up to 1605 TFLOP/s bf16 on B200 (71%), 1.3× cuDNN 9.13, 2.7× Triton, 20–30× faster compiles with CuTe-DSL | FA4 paper. The paper was not fetched on this date. |
+| FA4 (§8) | paper March 2026, up to 1605 TFLOP/s bf16 on B200 (71%), 1.3× cuDNN 9.13, 2.7× Triton, 20–30× faster compiles with CuTe-DSL | FA4 paper. The paper was not fetched on this date or on 2026-12-27. Two search extracts do not agree on Triton (2.7× and 2.4×). |
 | FA4 decode (§8) | initially slower than FA2 on B200, until split-KV came to FA4 | Project history. Examine the current release notes. |
-| FlexAttention (§9) | backed by FA4 on Blackwell | PyTorch release in use |
+| FlexAttention (§9) | Triton by default, FA4 as an experimental option | PyTorch release in use (read at 2.16.0) |
+| SDPA (§10) | cuDNN first on Hopper and datacenter Blackwell, FA2 first on other GPUs | PyTorch release in use (read at 2.16.0) |

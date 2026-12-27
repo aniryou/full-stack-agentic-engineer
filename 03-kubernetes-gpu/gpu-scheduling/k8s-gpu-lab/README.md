@@ -16,7 +16,7 @@ The concepts are in the topic primer, [`../PRIMER.md`](../PRIMER.md). This lab c
 
 ## Start here
 
-1. Install the lab and run the tests (see "Run it"). The 128 tests run offline, with no cluster, in about 30 s.
+1. Install the lab and run the tests (see "Run it"). The 137 tests run offline, with no cluster, in about 30 s.
 2. Run `python3 -m k8sgpu kind predict s2`. It prints the predictor's step-by-step outcome for a gang scenario
    (simulated).
 3. Open [`notebooks/01_manifests_and_the_linter.ipynb`](notebooks/01_manifests_and_the_linter.ipynb). If you have
@@ -29,7 +29,7 @@ The concepts are in the topic primer, [`../PRIMER.md`](../PRIMER.md). This lab c
 | **T0** | Python 3.10+ (laptop, Colab CPU) | $0 | builders, linter, Pending explainer, capacity model, and the **predictor** for every kind scenario (it prints the `kubectl` commands) |
 | **T0 + Docker** | a laptop with Docker, [kind v0.33.0](https://kind.sigs.k8s.io/), kubectl >= 1.27 | $0 | `deploy/kind/up.sh`: a 6-node kind cluster, 16 fake `nvidia.com/gpu`, the real kube-scheduler, **Kueue v0.19.6**, **JobSet v0.12.0** and **LeaderWorkerSet v0.11.0**. Notebooks 02-03 run the scenarios live and compare them with the prediction. |
 | **T1 / T2** | any GPU VM that you control (Lambda, a GCP VM, your own box), with the NVIDIA driver and Container Toolkit | the VM's hourly price | `deploy/gpu-vm/`: k3s, the real NVIDIA device plugin and GPU Feature Discovery labels, with optional time-slicing. It shows the device path that kind cannot show (a pod gets `/dev/nvidia*`). |
-| **T3** | a GCP project with billing and L4 quota | ~$0.23/h idle + ~$0.25/h per busy Spot L4 node (verify) | `deploy/gcp/terraform`: zonal GKE Standard, an L4 Spot pool from 0 to N, optional DWS flex-start and time-sharing pools, GCS FUSE, image streaming and managed Prometheus. `deploy/gke/`: Kueue and DWS, ComputeClass, vLLM with GCS FUSE weights, and time-sharing. |
+| **T3** | a GCP project with billing and L4 quota | ~$0.23/h idle + ~$0.42/h per busy Spot L4 node (us-central1, 2026-12-27, verify) | `deploy/gcp/terraform`: zonal GKE Standard, an L4 Spot pool from 0 to N, optional DWS flex-start and time-sharing pools, GCS FUSE, image streaming and managed Prometheus. `deploy/gke/`: Kueue and DWS, ComputeClass, vLLM with GCS FUSE weights, and time-sharing. |
 
 You can learn every concept at T0. T1/T2 adds the real device plugin on any provider. GKE
 (T3) is one production target, never a prerequisite. For where GPUs come from and what they cost
@@ -52,10 +52,10 @@ and no CUDA. The pods print that these three things are not there.
 ```bash
 cd 03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab
 python3 -m pip install -r requirements.txt && python3 -m pip install -e .
-python3 -m pytest -q                               # 128 tests, ~30 s, offline
+python3 -m pytest -q                               # 137 tests, ~30 s, offline
 python3 -m k8sgpu kind predict s2                  # the predictor's step-by-step outcome (simulated)
 python3 -m k8sgpu lint deploy/gke/40-serving-vllm-gcsfuse.yaml --machine g2-standard-4 --load-seconds 120
-python3 -m k8sgpu pending --list                   # 17 Pending-pod fixtures (illustrative); --fixture NAME to diagnose one
+python3 -m k8sgpu pending --list                   # 18 Pending-pod fixtures (illustrative); --fixture NAME to diagnose one
 python3 -m jupyterlab notebooks                    # the exercises
 ```
 
@@ -148,11 +148,30 @@ The lab pins these releases. The check date is 2026-09-26:
 - NVIDIA device plugin chart 0.20.1.
 - vLLM v0.30.0. The image uses CUDA 13.0.2, and thus needs driver >= 580.
 
+**A second check on 2026-12-27: the lab keeps these pins.** There are three reasons:
+
+- The versions of the set agree with each other.
+- Kueue v0.21 is tested only on Kubernetes 1.35 or later. The kind node is 1.34.
+- Google's Cluster Toolkit v1.111.0 accepts Kueue only up to v0.19.6 and JobSet only up to v0.12.0.
+
+Nobody ran the kind path on 2026-12-27. The current releases are Kubernetes v1.38.0, Kueue v0.21.2, JobSet v0.13.1 and
+LWS v1.1.0. The NVIDIA device plugin is at v0.20.2. kind v0.33.0 and KWOK v0.8.0 are still current (all verify). To move the
+pins, use this order:
+
+1. Move the node image to `kindest/node:v1.37.0`, the default of kind v0.33.0. Move the k3s channel to v1.37 and
+   `kubernetes-validate` to 1.37.0.
+2. Move Kueue to v0.21.2, JobSet to v0.13.1 and LWS to v1.1.0 together. The API versions in the manifests stay the same.
+   A cluster that stored Kueue `v1beta1` objects must run `hack/migrate-to-v1beta2.sh` first.
+3. Change the answer key of scenario s6. From Kubernetes 1.35, the scheduler prints
+   `node(s) had untolerated taint(s)` without the taint. `k8sgpu/pending.py` reads the two forms, but the key and the
+   predictor have the 1.34 form.
+
 Google-owned repositories agree with these items. But it is still good to look at them on your cluster:
 
 - The `autoscaling.gke.io/provisioning-request` node label and the time-sharing node labels
   (GoogleCloudPlatform/cluster-autoscaler).
-- The `cloud.google.com/gke-queued=true:NoSchedule` taint, and the use of the GCE topology labels on A3/A4/A4X only
+- The `cloud.google.com/gke-queued=true:NoSchedule` taint, and the use of the GCE topology labels on A3/A4/A4X
+  and, in v1.111.0, on A5X
   (GoogleCloudPlatform/cluster-toolkit).
 - ComputeClass `gpu.driverVersion` (GoogleCloudPlatform/accelerated-platforms).
 

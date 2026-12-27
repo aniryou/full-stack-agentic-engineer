@@ -179,7 +179,8 @@ def test_gemini_adapter_accounts_usage_and_retries_503() -> None:
             self.n += 1
             if self.n == 1:
                 raise errors.APIError(503, {"error": {"message": "overloaded"}})
-            return SimpleNamespace(text='{"ok": true}', usage_metadata=SimpleNamespace(prompt_token_count=100, candidates_token_count=50))
+            return SimpleNamespace(text='{"ok": true}', usage_metadata=SimpleNamespace(
+                prompt_token_count=100, candidates_token_count=20, thoughts_token_count=30))
 
     llm = GeminiLLM(project="p", client=SimpleNamespace(models=FakeModels()), pricing_per_1m=(1.0, 2.0))
     import time
@@ -191,7 +192,7 @@ def test_gemini_adapter_accounts_usage_and_retries_503() -> None:
     finally:
         time.sleep = monkey
     assert resp.json() == {"ok": True}
-    assert resp.usage.input_tokens == 100 and resp.usage.output_tokens == 50
+    assert resp.usage.input_tokens == 100 and resp.usage.output_tokens == 50      # the answer and the thinking
     assert abs(resp.usage.cost_usd - (100 / 1e6 * 1.0 + 50 / 1e6 * 2.0)) < 1e-12
     assert llm.client.models.n == 2
 

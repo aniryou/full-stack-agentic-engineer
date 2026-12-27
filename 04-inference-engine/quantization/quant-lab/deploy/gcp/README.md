@@ -45,6 +45,14 @@ notebook 06 changes bytes into seconds. Smaller weights also leave more of the L
 decreases the prefill FLOP time on the L4 by half. The accuracy gate comes from notebook 03, on your
 own eval set.
 
+Checked on 2026-12-27 (verify). Nobody ran these paths on that date:
+
+- **NVFP4 W4A4.** An L4 runs NVFP4 weight-only. The Google Cloud path with FP4 tensor cores and scale to zero is Cloud
+  Run with the RTX PRO 6000 (GA from April 2026). A G4 VM has the same GPU. This directory has no variables for it. See
+  [the primer, "On Google Cloud"](../../../PRIMER.md#on-google-cloud).
+- **KV blocks.** The table is for the pinned v0.30.0. From v0.34.0 (November 2026), a block has 64 tokens by default, and
+  on CUDA vLLM sizes the KV cache after the warm-up. Thus the block counts and the sessions change.
+
 ## Cost and cleanup
 
 The costs are the same as in the serving lab. Cloud Run bills the L4 instance per second

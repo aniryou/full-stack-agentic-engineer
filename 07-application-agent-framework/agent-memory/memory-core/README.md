@@ -14,7 +14,7 @@ the standard library + numpy, with no model and no network (~1,700 lines).
 ## Start here
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1–§2. These sections are about what an agent remembers and the write path.
-2. Run `python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. The 85 tests take approximately 20 s.
+2. Run `python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. The 97 tests take approximately 20 s.
    The suite skips one test: the Colab injector check. The tests include these two:
    - "every number the primer quotes is recomputed"
    - "memcore reproduces ragkit's vectors, minengine's step times and the scaling primer's $0.0070 call"
@@ -43,7 +43,7 @@ check cell that prints ✅, and it ends with "In a design review". The finished 
 ```bash
 cd memory-core
 python3 -m pip install -e ".[dev]"            # or: python3 -m pip install -r requirements.txt
-python3 -m pytest -q                           # 85 tests, ~20 s (one skipped by design)
+python3 -m pytest -q                           # 97 tests, ~20 s (one skipped by design)
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -78,7 +78,7 @@ Read the modules in this order. Each module starts with a docstring that gives t
 
 ## What the tests prove
 
-`tests/` has one focused test for each concept (77, plus 8 checks of the notebook tooling). The tests run offline in
+`tests/` has one focused test for each concept (89, plus 8 checks of the notebook tooling). The tests run offline in
 ~20 s:
 
 - **Formulas pinned to hand-computed values:**
@@ -146,6 +146,10 @@ The roofline model of `minengine.perf` (datasheet GPU numbers, 0.6/0.8 efficienc
 times, which are **SIMULATED**. The prices are dated list prices `(verify)`. The price calculation treats the
 caching minimum of the provider as a threshold on the request. It assumes that the cache of the provider hits the
 same prefix as the cache of vLLM.
+
+The default block of 16 tokens is the default of vLLM v0.30.0. From v0.34.0 (November 2026) the default is 64 tokens
+(verify). To model a newer server, pass `block_size=64` to `hits_per_turn`. The hit rates over 8
+turns decrease by about one point or less, and the ranking of the layouts stays.
 
 The prefix cache has no LRU pressure. Like vLLM v0.30.0, it gives only a full reset, and no eviction by salt. The
 store and the idempotency journal are in memory. SQLite, pgvector and on-disk deletion are the job of the lab.

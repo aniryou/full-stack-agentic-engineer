@@ -229,7 +229,7 @@ class Router:
         model = ctx.model
 
         # ---- admission (llm-d's legacy controller: only sheddable traffic is ever rejected here).
-        # Upstream answers 429 (ResourceExhausted) without a reason header; the header is a lab addition.
+        # Upstream (v1.1.0) answers the same 429 with the same reason header; v0.10.0 sent no header.
         if ctx.priority < 0 and self.pool_saturation() >= 1.0:
             return self._error(429, "system saturated, sheddable request dropped", model, "rejected_saturated",
                                "rejected-saturated")

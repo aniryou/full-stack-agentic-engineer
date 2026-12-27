@@ -4,7 +4,7 @@ Everything in the primer's Part 3 comes from these few functions. The method mat
 than the numbers: conversations → turns → model calls → tokens per minute; then Little's
 law for concurrency; then Provisioned Throughput units and dollars; then "what breaks first".
 
-Prices and throughput figures are for Gemini on the global endpoint, checked 5 Sep 2026.
+Prices and throughput figures are for Gemini on the global endpoint, checked 5 Sep 2026 and again 27 Dec 2026.
 Verify them before quoting: model ids and prices move every few weeks.
 """
 
@@ -21,15 +21,16 @@ PRICES = {
     "gemini-3.5-flash":        (1.50,   9.00,   0.15,   675,       6),
     "gemini-3.5-flash-lite":   (0.30,   2.50,   0.03,   3360,      9),
     "gemini-3.1-flash-lite":   (0.25,   1.50,   0.025,  4030,      6),
-    "gemini-3.8-flash":        (0.75,   3.75,   0.075,  675,       5),   # introductory price to 31 Dec 2026
-    "gemini-3.1-pro-preview":  (2.00,  12.00,   0.20,   500,       6),   # 2× above 200k context
+    # 3.8 Flash: the list price from 1 Jan 2027. The introductory price through 31 Dec 2026 was 0.75 / 3.75 / 0.075.
+    "gemini-3.8-flash":        (1.50,   7.50,   0.15,   675,       5),
+    "gemini-3.1-pro-preview":  (2.00,  12.00,   0.20,   500,       6),   # above 200k context: 4.00 / 18.00
 }
 PT_USD_PER_GSU_HOUR = {"1w": 7.14, "1m": 3.6986, "3m": 3.2877, "1y": 2.7397}
 HOURS_PER_MONTH = 730
 
 
 def cost_per_call(model: str, input_tokens: int, output_tokens: int, cached_tokens: int = 0) -> float:
-    """Dollars for one model call. Cached input is billed at ~10 % of input."""
+    """Dollars for one model call. Cached input is billed at ~10 % of input on Gemini 3.x (5 % on Gemini 4)."""
     inp, out, cached, *_ = PRICES[model]
     uncached = input_tokens - cached_tokens
     return (uncached * inp + cached_tokens * cached + output_tokens * out) / 1e6

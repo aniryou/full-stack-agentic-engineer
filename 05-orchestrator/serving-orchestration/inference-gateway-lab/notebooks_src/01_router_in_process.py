@@ -116,7 +116,7 @@ print("turn-2 match per endpoint:", idx.match(h2), f"-> prefix score on a = {idx
 #
 # ## Exercise 1.1 — the prefix-cache score
 #
-# Write the code for the `prefix-cache-scorer` formula (llm-d router, v0.10):
+# Write the code for the `prefix-cache-scorer` formula (llm-d router, v1.1):
 #
 # $$
 # \text{score} = w \cdot \min\left(1, \frac{\mathrm{matched\_tokens}}{\text{scale}}\right)^2
@@ -153,18 +153,21 @@ print("✅ prefix_score matches the prefix-cache-scorer formula")
 # with a min-max normalization: $(\mathrm{maxQ} - q) / (\mathrm{maxQ} - \mathrm{minQ})$. If all
 # endpoints have the same queue, they all get the neutral score **1.0**.
 #
-# One detail causes problems in production. The scorer reads the *current* metrics of each endpoint,
-# and it does not examine their freshness. The scorer of llm-d-router v0.10.0 does the same. An endpoint that the
-# router has never scraped has all-zero metrics. An example of such an endpoint is a pod that became
-# ready a moment ago (`None` here).
+# One detail causes problems in production: an endpoint that the router has never scraped. An example
+# is a pod that became ready a moment ago (`None` here). Its metrics are all zero, but nobody measured
+# these zeros. Before Router 1.0, the scorer of llm-d read them as an empty queue. Thus the new replica
+# looked idle. It got the maximum score until its first scrape, and the next burst went there.
 #
-# Write `queue_scores(waiting)` with exactly that behaviour. Then answer this question: what is the
-# score of a newly started replica, and what does that score do to the next burst?
+# The scorer of llm-d Router v1.1.0 gives such an endpoint *no* score. It also keeps the endpoint out
+# of the minimum and the maximum.
+#
+# Write `queue_scores(waiting)` with exactly the v1.1.0 behaviour. Then answer two questions. What
+# does this scorer add to the total of a newly started replica? What does that do to the next burst?
 
 # %% exercise
 def queue_scores(waiting: dict) -> dict:
     ### BEGIN SOLUTION
-    q = {k: (0 if v is None else v) for k, v in waiting.items()}     # never scraped -> metrics are 0
+    q = {k: v for k, v in waiting.items() if v is not None}     # never scraped -> no score at all
     if not q:
         return {}
     hi, lo = max(q.values()), min(q.values())
@@ -178,11 +181,19 @@ from igwlab.router import Endpoint, EndpointMetrics
 from igwlab.router.plugins import QueueScorer, RequestCtx
 assert queue_scores({"a": 0, "b": 5, "c": 10}) == {"a": 1.0, "b": 0.5, "c": 0.0}
 assert queue_scores({"a": 3, "b": 3}) == {"a": 1.0, "b": 1.0}
-assert queue_scores({"a": 4, "b": None, "c": 8}) == {"a": 0.5, "b": 1.0, "c": 0.0}
+assert queue_scores({"a": 4, "b": None, "c": 8}) == {"a": 1.0, "c": 0.0}
+assert queue_scores({"a": None}) == {}
 eps = [Endpoint(n, "http://unused", metrics=EndpointMetrics(waiting=w or 0, update_time=0.0 if w is None else 1.0))
        for n, w in (("a", 4), ("b", None), ("c", 8))]
 assert queue_scores({"a": 4, "b": None, "c": 8}) == QueueScorer().score(RequestCtx("r", "m", []), eps)
-print("✅ a never-scraped replica scores 1.0: it looks idle, so until its first scrape it attracts traffic")
+import random
+rng = random.Random(0)
+for _ in range(200):                                          # and on 200 random fleets
+    w = {f"r{i}": rng.choice([None, 0, 1, 3, 7, 20]) for i in range(rng.randrange(1, 6))}
+    fleet = [Endpoint(n, "http://unused", metrics=EndpointMetrics(waiting=q or 0, update_time=0.0 if q is None else 1.0))
+             for n, q in w.items()]
+    assert queue_scores(w) == QueueScorer().score(RequestCtx("r", "m", []), fleet), w
+print("✅ a never-scraped replica gets no score and adds 0 to its total: it attracts no burst before its first scrape")
 
 # %% [markdown]
 # ## Exercise 1.3 — the weighted pick
@@ -193,8 +204,8 @@ print("✅ a never-scraped replica scores 1.0: it looks idle, so until its first
 #
 # Write `pick(scores, weights)`. It returns the name of the endpoint that wins. If two or more
 # endpoints have exactly the same highest total, select the name that is first in alphabetical order. The lab's picker rotates ties
-# round-robin. The picker of llm-d-router v0.10.0 puts the candidates in a random order before a stable sort by
-# score. Thus the winner of its ties is random.
+# round-robin, the same as the picker of llm-d Router v1.1.0. In v0.10.0, the winner of a tie was
+# random. The rotation came in v0.11.0.
 
 # %% exercise
 def pick(scores: dict, weights: dict) -> str:

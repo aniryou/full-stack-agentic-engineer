@@ -361,8 +361,9 @@ def fa3_decode_splits(batch: int, n_heads_q: int, n_heads_kv: int, seqlen_k: int
     """What FA3 launches for a uniform decode batch passed the way vLLM passes it (varlen,
     paged KV, seqlen_q = 1, causal).
 
-    Tile: with vLLM's 16-token pages the paged path cannot use TMA (page size is not a
-    multiple of kBlockN), and for head_dim 128 causal is kept, so kBlockN = 128
+    Tile: with vLLM's 16-token pages (the default at v0.30.0; 64 since v0.34.0, November 2026,
+    with the same result) the paged path cannot use TMA (page size is not a multiple of kBlockN), and
+    for head_dim 128 causal is kept, so kBlockN = 128
     (tile_size_fwd_sm90). GQA is always packed when splitting.
     Static split (get_num_splits): varlen uses dynamic splitting, so the static count is an
     upper bound computed as if batch = 1. max_splits > 0 replaces it (vLLM passes its CUDA-graph

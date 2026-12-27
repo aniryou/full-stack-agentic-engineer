@@ -38,7 +38,7 @@ is a multi-GPU box that you rent for an hour. T3 is the Google Cloud deployment,
 
 1. Read [`gpu-scheduling/PRIMER.md`](gpu-scheduling/PRIMER.md) §1: what Kubernetes sees.
 2. Run `cd gpu-scheduling/k8s-gpu-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It
-   runs 59 tests in ~25 s. Then open
+   runs 64 tests in ~25 s. Then open
    [`01_how_kubernetes_sees_a_gpu`](gpu-scheduling/k8s-gpu-core/notebooks/01_how_kubernetes_sees_a_gpu.ipynb).
 3. Use the step table in the topic [`README.md`](gpu-scheduling/README.md). Each primer section goes with a core
    notebook and, as an option, a lab notebook.
@@ -71,12 +71,12 @@ Then run `python3 -m jupyterlab notebooks` in one of the two directories, or use
 With Docker, the lab's [`deploy/kind`](gpu-scheduling/k8s-gpu-lab/deploy/kind/README.md) runs the same scenarios on a
 real control plane.
 
-| Tier | Where | What you do in this topic | Cost (Sep 2026, verify) |
+| Tier | Where | What you do in this topic | Cost (Dec 2026, verify) |
 |---|---|---|---|
 | **T0** | laptop, Colab CPU, CI | the primer, all five core notebooks, and the lab's generators, linter, Pending explainer, capacity model and kind predictor | $0 |
 | **T0 + Docker** | a laptop with Docker | the lab's `deploy/kind`: the real kube-scheduler, Kueue, JobSet and LWS against fake GPUs. As an option, you can add hundreds of KWOK nodes. | $0 |
 | **T1 / T2** | any GPU VM you control (Lambda, a GCP VM) | the lab's `deploy/gpu-vm`: k3s with the real NVIDIA device plugin, GPU Feature Discovery labels, time-slicing | the VM's hourly price |
-| **T3** | GKE, through the lab's Terraform | zonal GKE Standard, a Spot L4 pool that scales from 0 to N, DWS flex-start through Kueue, ComputeClass, GCS FUSE, time-sharing | pay per use (~$0.23/h idle + ~$0.25/h per busy Spot L4 node) |
+| **T3** | GKE, through the lab's Terraform | zonal GKE Standard, a Spot L4 pool that scales from 0 to N, DWS flex-start through Kueue, ComputeClass, GCS FUSE, time-sharing | pay per use (~\$0.23/h idle + ~\$0.42/h per busy Spot L4 node) |
 
 ## How it fits
 
@@ -97,6 +97,13 @@ and LeaderWorkerSet groups on queue and SLO signals. It also has prefill/decode 
 the gateway. Admission control and cost at the gateway are "shape demand to capacity" one layer above Kueue's
 quotas.
 
+**On Google Cloud.** The [primer](gpu-scheduling/PRIMER.md#on-google-cloud) maps this layer to Google Cloud products,
+and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#03--kubernetes-and-gpu-scheduling) has the table. A capacity buffer (GA,
+2026-11-11, from GKE 1.37, verify) declares spare nodes in place of balloon pods. Google's pages disagree about GPU
+nodes, so do a test first. Cluster scale to zero (GKE 1.37, gcloud flag of 2026-11-17, verify) takes a full idle
+Standard cluster to zero nodes, not only one pool. Pod snapshots (gcloud flags GA, 2026-04-28, verify) replace a cold
+start, but only with gVisor, without MIG and usually with one GPU per pod.
+
 ## Caveats
 
 - The core's outputs are **simulated**. The durations, prices, stockout rates and preemption rates are illustrative
@@ -105,6 +112,7 @@ quotas.
 - RunPod and Vast.ai rent containers, not nodes. Thus they cannot teach this layer. For the T1/T2 path, a VM is
   necessary.
 - The product versions, GKE details and prices are as of September 2026. They have the (verify) tag.
+  The primer also gives the results of a second check on 2026-12-27. The lab keeps its September pins.
 - This layer does not cover these topics yet: NUMA and CPU-manager alignment, Volcano beyond a table row, and
   MultiKueue. This layer also does not cover these topics yet: how to install and upgrade GPU Operator, and how to
   repair nodes that are not healthy. See

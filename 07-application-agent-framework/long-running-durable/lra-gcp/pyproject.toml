@@ -34,7 +34,7 @@ services = [
 # Managed-runtime path (Agent Development Kit 2 + Agent Engine): examples/adk_agent_engine,
 # examples/adk_ticket_queue and notebook 04. About 220 MB; never needed by the default install or the offline tests.
 adk = [
-    "google-adk[db]>=2.6",
+    "google-adk[db]>=2.9",   # 2.9 added trigger_oidc_audience; 2.12 made it necessary (adk_ticket_queue/main.py)
     "google-cloud-aiplatform[agent_engines]>=1.90",
 ]
 # Mistral as the model provider (lra.adapters.mistral): the mistralai SDK, and on Python 3.12-3.14 Mistral

@@ -52,3 +52,14 @@ branch, and integrated by an agent per topic (`tools/ci/labs.json`, `CURRICULUM.
 - Layer-04 integration, also: PRIMER §2/§3 credits the 512-token-budget capacity gain to hybrid batching alone; the simulator shows it is partly fewer preemptions (peak KV 38% vs 100%, 0 vs 3–8 preemptions) — add one honest sentence.
 - DONE in the final pass: rEADME readability (user request 2026-09-26): every integrator applies `tools/orchestration/README-STYLE.md` to the layer, topic, core and lab READMEs it merges, and updates the root README row/counts. A readability pass for layers 01+03 and the root README runs on the -l03 branch before its PR; a final root-README rewrite (with CURRICULUM.md/COMPUTE.md links) closes the project.
 - Layer-05 integration must check these primer items (deferred by the lab review; the core review may have fixed them): PRIMER §3.2 'higher values are always served first' needs the flow-control-off semantics (llm-d router v0.10.0 default: priority only marks negative-priority objectives sheddable with 429 at saturation); §2.4 the 3:2:2 weights are the llm-d chart default, not 'illustrative'; §2.4 token-load row must match the lab's TokenLoadScorer (this request's uncached tokens); §2.5 add that the router ranking can flip with engine contention and workload.
+
+## Fact check of 2026-12-27
+
+The product facts of all eight layers and the root documents were compared with the current releases and with Google
+Cloud's pages, and every primer got a map from its concepts to Google Cloud products. Sixteen research agents wrote
+dated sheets, about twenty apply agents changed one package each, and an independent verifier read each package
+against the sources. A last audit read every statement about a vLLM release in the code at the release tags. The labs
+keep their GPU-path pins, because nobody ran a GPU, Docker or cloud path; the llm-d Router of the layer 05 lab moved
+to v1.1.0. The record, with the corrections, the unconfirmed facts and the state of the verification, is
+[`facts/2026-12-27-refresh.md`](facts/2026-12-27-refresh.md). Next step: read the pages that its section 6 names, and
+run the GPU paths before a pin moves.

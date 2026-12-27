@@ -11,7 +11,7 @@ and serve a real quantized checkpoint, and measure its accuracy.
    cannot speed up*. This takes 15 min. The primer goes deeper into the survey in
    [serving-engine PRIMER §8](../serving-engine/PRIMER.md#8-quantization). If you have not read that section, read
    it first.
-2. Run `cd quant-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 86 tests run in
+2. Run `cd quant-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 95 tests run in
    about 30 s. Then open [`01_number_formats_and_error`](quant-core/notebooks/01_number_formats_and_error.ipynb).
 3. For the fastest result, run this command. It takes less than a second on a laptop:
    `cd quant-core && python3 -c "from quantcore import cost; print(cost.supported(cost.GPUS['A100-80GB'], 'w8a8-fp8'))"`.
@@ -25,7 +25,7 @@ a multi-GPU box, rented for an hour. T3 is the Google Cloud deployment, and it i
 
 | Path | You will be able to… | Time | Tier |
 |---|---|---|---|
-| [`PRIMER.md`](PRIMER.md) | Explain quantization for inference in ten sections. The first three are §1 why quantize · §2 number formats · §3 granularity and the bits-per-weight budget. The next three are §4 weight-only PTQ (GPTQ, AWQ, kernels) · §5 weight-and-activation quantization · §6 KV-cache quantization. The last four are §7 QAT and QLoRA in brief · §8 measuring the accuracy you pay · §9 producing a checkpoint · §10 choosing a scheme. Each formula has a worked number and the core function that computes it. After the ten sections come "In a design review", a glossary, sources and a dated Verify list. | ~2 h. Read it together with the core. | — |
+| [`PRIMER.md`](PRIMER.md) | Explain quantization for inference in ten sections. The first three are §1 why quantize · §2 number formats · §3 granularity and the bits-per-weight budget. The next three are §4 weight-only PTQ (GPTQ, AWQ, kernels) · §5 weight-and-activation quantization · §6 KV-cache quantization. The last four are §7 QAT and QLoRA in brief · §8 measuring the accuracy you pay · §9 producing a checkpoint · §10 choosing a scheme. Each formula has a worked number and the core function that computes it. After the ten sections come "On Google Cloud", "In a design review", a glossary, sources and a dated Verify list. | ~2 h. Read it together with the core. | — |
 | [`quant-core/`](quant-core/) | Implement it in `quantcore` (numpy, ~640 lines of code). It has FP8/FP4/MX/NV grids from their bits, scale granularity, GPTQ, AWQ and SmoothQuant. It also has W8A8 epilogues, FP8 and KIVI KV caches, and a small model with LLM-like outliers. It has an eval with error bars, and a cost and decision model for each GPU. There are five fill-in notebooks. | ~10 h with the primer | T0 |
 | [`quant-lab/`](quant-lab/) | Produce real checkpoints with llm-compressor (FP8 dynamic, W4A16). Serve FP16, INT4 and FP8 in vLLM, and compare them. Measure the accuracy cost with lm-eval. Turn on an FP8 KV cache. Examine the NVFP4/MXFP4 layouts step by step. Every notebook has a T0 path: a bundled small model and a fake server, labelled simulated. | ~9 h | T0 to T1 (T3 optional) |
 
@@ -51,7 +51,7 @@ primer has its own design-review section, and that section covers the whole topi
 ```bash
 cd quant-core
 python3 -m pip install -r requirements.txt     # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 86 tests, ~30 s
+python3 -m pytest -q                           # 95 tests (one can skip), ~30 s
 python3 -m jupyterlab notebooks                # the exercises; finished versions are in solutions/
 
 cd ../quant-lab
@@ -66,7 +66,7 @@ On Colab, the first cell of every notebook clones the repo and installs its pack
 | Tier | What you run in this topic | Hardware and cost |
 |---|---|---|
 | **T0** | Every core notebook. The T0 path of every lab notebook: a bundled small model written as a compressed-tensors-style checkpoint, a fake server and the offline mini-eval. All latencies are **simulated** values. | laptop, Colab CPU or CI, $0 |
-| **T1** | llm-compressor on a 0.5B model. vLLM that serves FP16, INT4 and FP8 checkpoints. lm-eval subsets. An FP8 KV cache (Ada or newer). NVFP4 W4A4 (Blackwell). | Colab/Kaggle T4 (free: INT4 with fp16 and INT8 W8A8, no FP8 math, no FP8 KV). An RTX 4090 or L4 for FP8 (~$0.3–0.7/hr, verify). One rented B200 or RTX PRO 6000 for NVFP4 (verify). |
+| **T1** | llm-compressor on a 0.5B model. vLLM that serves FP16, INT4 and FP8 checkpoints. lm-eval subsets. An FP8 KV cache (Ada or newer). NVFP4 W4A4 (Blackwell). | Colab/Kaggle T4 (free: INT4 with fp16 and INT8 W8A8, no FP8 math, no FP8 KV). An RTX 4090 or L4 for FP8 (~$0.35–0.9/hr on 2026-12-27, verify). One rented B200 or RTX PRO 6000 for NVFP4 (verify). |
 | **T3** | the serving lab's Cloud Run GPU or GKE deploy with a quantized model (no new Terraform here) | GCP, pay per use. See [`vllm-serving-lab/deploy/`](../serving-engine/vllm-serving-lab/deploy/) for cleanup. |
 
 For prices, free tiers and how to get GPUs on GCP and elsewhere, see [`COMPUTE.md`](../../COMPUTE.md).
@@ -91,9 +91,12 @@ For prices, free tiers and how to get GPUs on GCP and elsewhere, see [`COMPUTE.m
   model.
 - **Kernel rules move fast.** What a scheme runs as on each GPU generation comes from vLLM 0.30.0 and `main` as of
   September 2026. These rules cover FP8 below Ada, NVFP4 below Blackwell, INT8 W8A8 on Blackwell and FP8 KV on a T4.
-  `--quantization fp8` on a BF16 checkpoint works at 0.30.0 and raises an exception at `main` (use
-  `fp8_per_tensor`). Examine the `Selected <kernel>` log line on your version. The primer's
-  [Verify list](PRIMER.md#verify-list) collects the dated facts.
+  `--quantization fp8` on a BF16 checkpoint works at 0.30.0 and raises an exception from 0.31.0 (use
+  `fp8_per_tensor`). Examine the `Selected <kernel>` log line of 0.30.0. From 0.35.0, examine the "Backends selected"
+  table. The primer's [Verify list](PRIMER.md#verify-list) collects the dated facts.
+- **The pins are behind upstream.** On 2026-12-27, the current releases are vLLM 0.36.0 and llm-compressor 0.16.0
+  (verify). The lab pins 0.30.0 and 0.14.0. The caveats of the [lab README](quant-lab/README.md#caveats) say what
+  changes when you move the pins.
 - **Checked by construction.** This topic examines the GPU and cloud paths with tests, `bash -n` and dry runs. It
   does not run them on real hardware. The Blackwell (NVFP4) figures come from datasheets and have the mark
   `(verify)`.

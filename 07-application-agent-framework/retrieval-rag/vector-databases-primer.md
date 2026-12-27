@@ -1,6 +1,6 @@
 # Vector Databases: A Comprehensive Primer
 
-*August 2026*
+*August 2026, with a second check of the pgvector, Faiss and Google Cloud facts on 2026-12-27*
 
 This primer starts from first principles and goes to production. It is for engineers and architects who already know what a machine-learning model is. They want a complete mental model of vector search:
 
@@ -19,7 +19,7 @@ If you already know what an embedding is, go to Part 2. Parts 3 and 4 are the mo
 - Part 2 (Indexing): index families, tuning knobs, memory sizing
 - Part 3 (From index to database): mutability, freshness, filtering, hybrid search, scale-out
 - Part 4 (Building retrieval systems): the pipeline, embedding strategy, evaluation
-- Part 5 (The landscape): taxonomy, decision framework, use-case patterns
+- Part 5 (The landscape): taxonomy, decision framework, use-case patterns, the map to Google Cloud
 - Part 6: Operations, pitfalls, and trends
 - Appendix A (Glossary) and Appendix B (Further reading)
 
@@ -121,6 +121,8 @@ The fundamental trade-off is a triangle. Its three corners are **recall**, **que
 
 IVF has three weaknesses. Recall depends on the quality of the clusters. Boundary effects occur: a true neighbor can be in a cluster that the query does not probe. Also, the lists need new training when the data distribution drifts. General rules: `nlist` $\approx 4\sqrt{N}$ to $16\sqrt{N}$, and train on at least ~30–50 × `nlist` samples.
 
+> **New on Google Cloud (Preview, 2026-08-20).** The ScaNN index of AlloyDB is also a tree of partitions, and it can now have four levels. Google gives the search cost as $O(N^{1/2})$ with two levels and $O(N^{1/4})$ with four. In [Google's own test](https://cloud.google.com/blog/products/databases/alloydb-scann-index-four-level-tree-improves-vector-search), ten billion vectors gave a p95 latency of at most 51 ms at 95% recall. (verify)
+
 **Graph-based (NSW, HNSW, NSG, Vamana/DiskANN, CAGRA).** Build a proximity graph in which each vector links to a small number of near neighbors and to a few far neighbors. Then search with a greedy traversal: start at a point, and move to the neighbor that is nearest to the query. Do this step again and again, and keep a candidate beam.
 
 **HNSW** (Hierarchical Navigable Small World, by Malkov and Yashunin, 2016) adds a hierarchy of sparser layers for fast coarse navigation, like a skip list. Most vector databases use HNSW as the default, for three reasons. It gives the best recall per millisecond at moderate scale, it supports incremental inserts, and engineers know it well. Its costs are memory (graph links on top of the raw vectors), a slow single-threaded build (approximately $O(N \log N)$ with a large constant), and awkward deletes.
@@ -136,6 +138,8 @@ Azure (Cosmos DB, Bing), pgvectorscale (StreamingDiskANN), Milvus, JVector (Cass
 - **Binary quantization (BQ):** one bit per dimension (the sign). This gives 32× compression, and the distances become Hamming distances (a popcount). With rescoring, it works surprisingly well for high-dimensional (≥768) embeddings. Below ~384 dimensions, it works poorly. **RaBitQ** (2024) gave this method a theoretical basis with provable error bounds, and extended it to multi-bit codes. Its ideas are now the basis of the "binary plus rescore" modes in Elasticsearch (BBQ), Milvus, and others.
 - **Matryoshka truncation:** this is not quantization, but it is the same move. Search with the first 256 dims, then rescore with all 1,536.
 
+> **New on Google Cloud (announced 2026-12-03).** The ScaNN index of AlloyDB does [this compression itself](https://cloud.google.com/blog/products/databases/alloydb-scann-index-automatic-vector-compression): principal component analysis (PCA) decreases the dimensions, then SQ8 stores one byte for each. In Google's example, a 1536-d float32 vector (6,144 bytes) becomes 256 bytes in the index, which is 24× smaller. The table keeps the full vectors for the rescoring, and the index build skips PCA if no smaller dimension keeps a high recall. (verify)
+
 ![An IVF-PQ index: k-means cells with nlist centroids, of which a query scans only the nprobe nearest, and product quantization, which stores one byte per sub-vector from a codebook of 256 centroids and scores codes with a lookup table.](figures/ivf-pq-index.svg)
 
 *On the left, k-means gives `nlist` centroids, and a query scans only the lists of its `nprobe` nearest centroids. On the right, product quantization divides a vector into `m` sub-vectors and stores one byte per sub-vector: a 1536-d float vector becomes 96 bytes. `IndexIVFPQ` in `vector_stores/minifaiss/pq.py` stores the PQ codes in the lists and scans each probed list with its own lookup table.*
@@ -143,6 +147,8 @@ Azure (Cosmos DB, Bing), pgvectorscale (StreamingDiskANN), Milvus, JVector (Cass
 **GPU-native indexes.** NVIDIA cuVS supplies CAGRA, a graph index whose build and search run on the GPU. Its build is usually 10–50× faster than a CPU HNSW build, and you can export its graphs to the CPU HNSW format. Milvus, OpenSearch, Faiss, and Qdrant (build-time) integrate GPU indexing. GPUs are best for bulk index builds and for batch search at high QPS. For latency-sensitive single queries with filters, CPU graphs still dominate.
 
 **Hybrid structures.** Real engines combine these methods. Examples are IVF with an HNSW index over the centroids (Faiss `IVF_HNSW`), HNSW over SQ/PQ/BQ codes, and DiskANN with PQ in memory. Tiered layouts are another example: hot data in RAM, warm data on SSD, cold data in object storage.
+
+Newer indexes go in the same direction. Faiss 1.16.1 (2026-12-04) adds `IndexIVFRaBitQSSD`, an IVF index that divides its RaBitQ codes between RAM and SSD ([changelog](https://github.com/facebookresearch/faiss/blob/main/CHANGELOG.md), verify). Two more items come only from search extracts of the vendors' posts. Weaviate 1.38 made its disk-based HFresh index GA. Qdrant 1.21 builds the HNSW graph of a large new segment with PiPNN by default, not with incremental inserts (verify both).
 
 **Cheat sheet**
 
@@ -247,6 +253,10 @@ Almost every real query is "nearest neighbors *where* tenant = X *and* date > Y 
 - **Pre-filtering.** Apply the filter first to get the set of permitted ids, then search only in that set. When the filter is selective, this is exact and simple: brute force over the subset that matches. But when you restrict an HNSW traversal to a sparse permitted set, graph connectivity breaks, and the greedy walk hits dead ends. Thus recall collapses.
 - **In-traversal (single-stage) filtering.** Apply the predicate during the graph traversal, but continue the traversal through nodes that do not match, to keep the connectivity. Serious engines do this now. Qdrant's "filterable HNSW" adds more links per payload value. Weaviate implements ACORN (predicate-agnostic expansion). Milvus, Vespa and Pinecone apply filters inline. Lucene-based engines intersect a bitset with the HNSW walk, and use exact search instead when the filter is highly selective.
 
+pgvector shows the post-filter trap and one solution. Before 1.0, its HNSW index applied the filter after the scan by default. With the default `hnsw.ef_search` of 40 and a filter that 10% of the rows match, a query got approximately 4 rows.
+
+From 1.0.0 (2026-12-08), iterative index scans are on by default for HNSW, with `hnsw.iterative_scan = strict_order`. The scan continues until it has sufficient rows or comes to a limit, such as `hnsw.max_scan_tuples` (20,000 by default). On 0.8.x, set `hnsw.iterative_scan` yourself. On 1.0, a query that filters on the distance itself can become slower ([changelog](https://github.com/pgvector/pgvector/blob/v1.0.0/CHANGELOG.md) and [upgrade notes](https://github.com/pgvector/pgvector/blob/v1.0.0/README.md), verify).
+
 Good engines select a strategy for each query from the **estimated filter selectivity**. If the subset is small, they scan it with brute force. If it is large, they use filtered-graph search. If the filter aligns with a partition key, they use partition-scoped search. This selection has a design implication. **If a filter is always present and highly selective (tenant, user, document set), make it a partition or namespace, not a filter.**
 
 ```mermaid
@@ -287,6 +297,8 @@ flowchart LR
 
 **Reranking.** ANN returns the top 50–200 by approximate similarity. Then a **cross-encoder** (Cohere Rerank, bge-reranker, Jina, Voyage, or an LLM) scores each (query, document) pair jointly and puts the list in a new order. Rerankers cost more per pair, but they are far more accurate. Most of the quality in a RAG pipeline comes from this stage. Several databases now include reranking as a query step.
 
+> **New on Google Cloud (GA, March 2026).** Agent Retrieval (the former Vector Search 2.0) does the full step in one API. A collection makes the embeddings itself, and one request joins semantic, text and vector searches with weighted RRF. An optional reranker then scores the result, but [the v1 API](https://github.com/googleapis/googleapis/blob/master/google/cloud/vectorsearch/v1/data_object_search_service.proto) accepts only one model, `semantic-ranker-fast@latest`. (verify)
+
 **Multi-vector / late interaction.** ColBERT-style models keep one vector per token and score with MaxSim. For each query token, MaxSim takes the highest similarity to a document token, and then adds these similarities over the query tokens. The quality approaches that of a cross-encoder at near-ANN speed, but the storage is 50–300× that of a single vector. Native multi-vector fields (Vespa, Weaviate, Qdrant, Milvus, LanceDB) support late interaction, usually with compression (token pooling, 2-bit quantization). ColPali/ColQwen apply the idea to page images, and thus document RAG does not need OCR.
 
 ### 11. Scale-out: multi-tenancy, sharding, replication, storage tiers
@@ -309,6 +321,10 @@ flowchart LR
 - *Object-storage-native / serverless:* the vectors and indexes are in S3/GCS/Azure Blob as immutable files. Stateless query nodes fetch and cache what they need, and writes go through a log. A cold query has a higher latency. The latency is hundreds of milliseconds until the cache is warm. But the cost per million vectors decreases by an order of magnitude or more, and idle collections cost almost nothing. Pinecone serverless, Turbopuffer, LanceDB, Chroma Cloud, Milvus's tiered designs, and Amazon S3 Vectors use this pattern.
 
   This pattern is a good fit for the long tail of many small tenants and bursty agent workloads. It is the incorrect fit for sub-10 ms p99 on hot data, unless you keep the cache warm.
+
+  Milvus 3.0 (July 2026) goes one step more: it searches data in place in a data lake, through external collections (from a search extract, verify).
+
+> **New on Google Cloud (GA, 2026-08-07).** [BigQuery](https://cloud.google.com/blog/products/data-analytics/bigquery-search-innovations-unify-structured-unstructured-data) keeps the vectors in the warehouse, beside the rows. A column with `GENERATED ALWAYS AS (AI.EMBED(...))` gets its embeddings asynchronously when the source text changes, and `AI.SEARCH` takes the query as text and uses the same model. The hybrid mode (BM25 and RRF) was in Preview on that date. (verify)
 
 ---
 
@@ -410,7 +426,7 @@ The market now has four stable shapes. The names in this section are representat
 
 **C. Vector search inside general-purpose databases and search engines.** For most teams, this is the default answer.
 
-- **PostgreSQL + pgvector**: HNSW and IVFFlat, half-precision and binary vector types, sparse vectors, and iterative index scans for filtered queries. **pgvectorscale** adds StreamingDiskANN and label-based filtering. It is available on AlloyDB, Aurora, Neon, Supabase, Timescale, and every other managed Postgres. AlloyDB also has a ScaNN index.
+- **PostgreSQL + pgvector**: HNSW and IVFFlat, half-precision and binary vector types, sparse vectors, and iterative index scans for filtered queries. From 1.0.0, these scans are on by default for HNSW (§9). **pgvectorscale** adds StreamingDiskANN and label-based filtering. It is available on AlloyDB, Aurora, Neon, Supabase, Timescale, and every other managed Postgres. AlloyDB also has a ScaNN index.
 - **Elasticsearch / OpenSearch**: Lucene HNSW, and BM25 + learned sparse + dense hybrid. Both systems have BBQ and int8 quantization. OpenSearch also has Faiss and NMSLIB engines and GPU-accelerated index builds. This is the natural choice if you already operate them.
 - Also:
   - **MongoDB Atlas Vector Search**
@@ -423,13 +439,13 @@ The market now has four stable shapes. The names in this section are representat
   - **SQL Server / Azure SQL (native vector type)**
   - **MySQL HeatWave**
   - **Snowflake Cortex Search**
-  - **BigQuery vector search**
+  - **BigQuery vector search** (`VECTOR_SEARCH`, and `AI.SEARCH`, §11)
   - **Databricks Mosaic AI Vector Search**
   - **Azure Cosmos DB (DiskANN)**
 
 **D. Cloud-native managed search and vector services.**
 
-- This group contains **Azure AI Search** (HNSW, hybrid, semantic ranker, agentic retrieval) and **Google Vertex AI Vector Search** (ScaNN, large scale). It also contains **Amazon OpenSearch Serverless** and **Amazon S3 Vectors** (vectors as an S3-native primitive, for low-cost cold and warm storage). Also, **Amazon Bedrock Knowledge Bases** gives managed RAG over the services before it in this list.
+- This group contains **Azure AI Search** (HNSW, hybrid, semantic ranker, agentic retrieval) and Google Cloud **Agent Retrieval** (ScaNN, large scale, §10). Google's price page also has the earlier product, **Vector Search**, with index endpoints that cost money per node hour (2026-12-27, verify). The group also contains **Amazon OpenSearch Serverless** and **Amazon S3 Vectors** (vectors as an S3-native primitive, for low-cost cold and warm storage). Also, **Amazon Bedrock Knowledge Bases** gives managed RAG over the services before it in this list.
 
 The through-line of 2025–2026 is this: vectors moved from a database *category* to a *data type*. Standalone vendors now differentiate on scale, tenancy, and retrieval sophistication, not on the presence of vectors.
 
@@ -441,7 +457,7 @@ Ask these questions, in this order:
 2. **Where does the source-of-truth data live?** If it is in Postgres, Mongo, or Elastic, start with the vector support of that system. One system means one consistency model, one backup, one ACL model, and joins at no cost. Move out only when you hit a *measured* wall: index build time, memory, filtered recall, QPS.
 3. **What are the scale and shape?**
    - 1–50M vectors, single tenant, latency-sensitive: HNSW in pgvector, Qdrant, Weaviate, or Elasticsearch.
-   - 100M–1B+, high QPS, or GPU builds: Milvus/Zilliz, Vespa, Vertex.
+   - 100M–1B+, high QPS, or GPU builds: Milvus/Zilliz, Vespa, Agent Retrieval.
    - Thousands of tenants, bursty, cost-first: object-storage-native (Turbopuffer, Pinecone serverless, LanceDB, S3 Vectors).
    - Laptop, edge, or prototype: Chroma, LanceDB, sqlite-vec, DuckDB, Faiss.
 4. **How complex is retrieval?** For heavy hybrid, complex ranking, or multi-vector, use Vespa, Elastic/OpenSearch, Weaviate, Qdrant, or Milvus.
@@ -460,6 +476,36 @@ A useful heuristic for 2026: **treat vector search as a feature of your data pla
 - **Anomaly and fraud detection**: the distance to the nearest known-good or known-bad examples is a feature. This pattern needs low latency and streaming inserts.
 - **Multimodal search**: image, video, and audio retrieval with CLIP-family embeddings. Large blobs are in object storage.
 - **Code search and repository intelligence**: code-specific embeddings, symbol-aware chunking, and hybrid search with exact identifier match. This pattern uses per-repository namespaces.
+
+### On Google Cloud
+
+Google Cloud has vector search in three forms: a managed vector service, vector indexes in its databases, and vector search in the warehouse. The table maps the concepts of this primer to them. The labs of this topic are T0 only, and no concept needs a Google Cloud account.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Embedding step (§2, §13) | Gemini Embedding 2 on the Gemini platform (the former Vertex AI). It gives 3,072 dimensions. A pgvector index takes at most 2,000 for `vector` and 4,000 for `halfvec`, so truncate the vector or use `halfvec`. EmbeddingGemma 2 is the open-weight model. | Preview on the price page. GA from 2026-04-22 in search extracts of Google's launch post and model page | T0 only, with other models: [`rag-from-scratch/`](rag-from-scratch/README.md) |
+| Flat, exact search (§5) | An Agent Retrieval collection with no index does exact k-NN. | GA, March 2026 | T0 only: [`flat.py`](vector_stores/minifaiss/flat.py) |
+| IVF and ScaNN (§5) | The ScaNN index of AlloyDB, and the ScaNN index of Agent Retrieval. | GA. Four levels in AlloyDB: Preview, 2026-08-20 | T0 only: [`ivf.py`](vector_stores/minifaiss/ivf.py) |
+| HNSW (§5, §6) | pgvector on Cloud SQL (0.8.7, from a search extract) and on AlloyDB. | GA | T0: [`hnsw.py`](vector_stores/minifaiss/hnsw.py). T3: [the deploy of the memory lab](../agent-memory/memory-lab/deploy/gcp/README.md) |
+| Index on SSD (§5, §11) | The storage-optimized mode of Agent Retrieval: each capacity unit includes 1 TB of SSD. | GA, March 2026 | not in a lab |
+| Quantization (§5, §7) | PCA and SQ8 in the ScaNN index of AlloyDB. | announced 2026-12-03 | T0 only: [`pq.py`](vector_stores/minifaiss/pq.py) |
+| Filtering (§9) | Agent Retrieval filters inside the index, on the fields that you list in `filter_fields`. With an index, it rejects most unsupported filters, but it ignores some silently. On Cloud SQL, set `hnsw.iterative_scan` yourself while pgvector is 0.8.x. | GA | T0 only: [the filter trap in notebook 04](embeddings-lab/notebooks/04_vector_search.ipynb) |
+| Hybrid search and RRF (§10) | Weighted RRF in Agent Retrieval, and the hybrid mode of BigQuery. | GA. The BigQuery mode: Preview, 2026-08-07 | T0 only: [notebook 03](rag-from-scratch/notebooks/03_hybrid_search.ipynb) |
+| Reranking (§10) | The Ranking API, with `semantic-ranker-default-005` (from a search extract). | stage not confirmed, 2026-09-01 | T0 only: [notebook 04](rag-from-scratch/notebooks/04_reranking.ipynb) |
+| Vectors beside the rows (§15, C) | BigQuery, AlloyDB, Cloud SQL, and k-NN search in Firestore. | GA | not in a lab, except Cloud SQL (HNSW row) |
+| Managed pipeline (§12) | RAG Engine. Its serverless mode is new (from a search extract). | serverless: Preview, 2026-04-03 | T0 only: the notebooks of [`rag-from-scratch/`](rag-from-scratch/README.md) write each step by hand |
+
+The decision is question 2 of §16: where is the source of truth?
+
+- If the rows are in PostgreSQL, start with pgvector on Cloud SQL. Think about AlloyDB when the memory of the HNSW index is the measured limit, because its ScaNN index compresses the vectors.
+- If the rows are in BigQuery and the queries are analytical, keep the vectors there.
+- If retrieval is a service of its own, with hybrid search and reranking, use Agent Retrieval.
+
+An index of Agent Retrieval does not scale to zero. The minimum is one replica, and the default is two. On 2026-12-27, one capacity unit of the performance mode (2 GB of RAM) cost \$0.065 per hour. One unit of the storage-optimized mode cost \$2.30 per hour. The [price page](https://cloud.google.com/products/gemini-enterprise-agent-platform/pricing) bills the storage and the operations separately.
+
+For a small collection, exact search with no index prevents the cost of the replicas. But each query then has its own cost. It is one read operation for each batch of 100 objects in the scan, plus one for each document in the result. 100,000 read operations cost \$0.06, and 100,000 write operations cost \$0.18.
+
+Checked 2026-12-27 (verify).
 
 ---
 

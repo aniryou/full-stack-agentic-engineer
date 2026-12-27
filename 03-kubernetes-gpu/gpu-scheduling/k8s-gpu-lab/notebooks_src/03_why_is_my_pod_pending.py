@@ -1,7 +1,7 @@
 # %% [markdown]
 # # 03 · Why is my pod Pending? Reading the control plane's evidence
 #
-# **Tier:** T0. The notebook uses seventeen fixtures in the formats that `kubectl get -o json` returns
+# **Tier:** T0. The notebook uses eighteen fixtures in the formats that `kubectl get -o json` returns
 # (pods, events, nodes, Kueue Workloads), labelled *illustrative*. If the kind cluster from notebook 02 is
 # up, the last section creates the s6 "zoo" and diagnoses the real pods.
 #
@@ -37,6 +37,12 @@ for name in pending.fixture_names():
 #
 # Then the message tells what preemption can do. One result is *not helpful*: the failure is not about
 # resources that other pods hold. The other result is *no victims*: there is nothing of lower priority to evict.
+#
+# The text of the taint reason changed with the version. Kubernetes 1.34 names the taint:
+# `node(s) had untolerated taint {nvidia.com/gpu: present}`. Kubernetes 1.35 and later print only
+# `node(s) had untolerated taint(s)`. Then the histogram counts the control plane and the GPU nodes together.
+# For this form, `pending.diagnose()` reads the taints from the node objects. The fixture `gpu-taint-k8s-1-35`
+# has this form, and the next cell uses the 1.34 form.
 
 # %%
 fx = pending.load_fixture("gpu-taint-not-tolerated")

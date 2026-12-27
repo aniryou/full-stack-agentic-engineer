@@ -20,7 +20,8 @@ Docker Hub. Then [`../gke/apply.sh`](../gke/) installs the sandbox platform.
   demand in us-central1, verify).
 - The free tier covers the GKE management fee for one zonal cluster per billing account (verify).
 - The gVisor pool costs nothing at zero nodes. While executions run, it costs a Spot `e2-standard-2`
-  per node. Spot is 60-91 % off on-demand (verify).
+  per node. Spot is less than on-demand, and the discount
+  depends on the region and the date (60-91 % in September 2026, verify).
 - GKE Sandbox has no surcharge of its own (verify).
 - Artifact Registry storage for one ~50 MB image and Managed Prometheus ingestion are cents per month
   at lab volume (verify).
@@ -63,5 +64,19 @@ To see the `gcloud` equivalent of the cluster and the pool, run
 * **Metadata server**: a NetworkPolicy cannot block the node-local metadata path (verify). The
   protection is `GKE_METADATA` mode, `automountServiceAccountToken: false` and a KSA with no IAM binding.
 * **Agent Sandbox add-on**: `enable_agent_sandbox_addon` turns on the managed
-  kubernetes-sigs/agent-sandbox of GKE (verify availability). `../gke/apply.sh WITH_AGENT_SANDBOX=1`
-  installs the upstream controller instead.
+  kubernetes-sigs/agent-sandbox of GKE (verify availability). `WITH_AGENT_SANDBOX=1 ../gke/apply.sh`
+  installs the upstream controller instead. Use the upstream controller: a search extract of the GKE
+  documentation (2026-12-27) calls the add-on "legacy" and points to the open source release (verify).
+  With the add-on, the `v1beta1` objects of the lab need GKE 1.36.3-gke.1767000 or later (search extract,
+  verify).
+
+## Check of 2026-12-27
+
+* **Provider.** `terraform validate` accepts this configuration with the google provider 8.12.0 and Terraform
+  1.17.3. It gives one deprecation warning, for `remove_default_node_pool` (deprecated from 8.9.0). From GKE
+  1.36.4-gke.1469000, you can create a cluster with `initial_node_count = 0` instead. The code stays as it
+  is. Nobody ran `terraform apply` on that date.
+* **The sandbox type is a choice.** From provider 8.8.0 (2026-10-21), `sandbox_config.type` accepts `MICROVM`
+  beside `GVISOR`. A search extract gives GA from GKE 1.37.0-gke.4713000, x86 nodes with nested
+  virtualization, and no E2 machines. No other source confirms these facts (verify).
+  This Terraform keeps `GVISOR` on `e2-standard-2`.

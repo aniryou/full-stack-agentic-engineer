@@ -13,7 +13,7 @@ Kubernetes validates CRD objects against the CRD's openAPIV3Schema at apply time
 does the same offline against schema snapshots in igwlab/crds/ (upstream CRDs, descriptions
 stripped): types, required fields, enums, patterns, bounds and — like `kubectl apply` with
 strict field validation — unknown fields. CEL rules are not evaluated generically; the two
-InferencePool rules are checked by hand.
+InferencePool rules and the pool-reference rules of InferenceObjective are checked by hand.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ CRD_DIR = Path(__file__).resolve().parent / "crds"
 
 # apiVersion/kind pairs this lab emits (upstream APIs as of Sep 2026)
 INFERENCE_POOL = ("inference.networking.k8s.io/v1", "InferencePool")
-INFERENCE_OBJECTIVE = ("llm-d.ai/v1alpha2", "InferenceObjective")
+INFERENCE_OBJECTIVE = ("llm-d.ai/v1", "InferenceObjective")        # since llm-d Router 1.0; v1alpha2 is deprecated
 GATEWAY = ("gateway.networking.k8s.io/v1", "Gateway")
 HTTP_ROUTE = ("gateway.networking.k8s.io/v1", "HTTPRoute")
 POD_MONITORING = ("monitoring.googleapis.com/v1", "PodMonitoring")
@@ -62,10 +62,10 @@ def inference_pool(name: str, match_labels: dict, target_ports=(8000,), epp_serv
 
 
 def inference_objective(name: str, pool: str, priority: int | None = None, namespace: str | None = None) -> dict:
-    """InferenceObjective (llm-d.ai/v1alpha2): a request class in a pool; higher priority is served
+    """InferenceObjective (llm-d.ai/v1): a request class in a pool; higher priority is served
     first under contention; negative priorities are sheddable. Requests select one with the
     header `x-llm-d-inference-objective: <name>`."""
-    spec = {"poolRef": {"group": "inference.networking.k8s.io", "name": pool}}
+    spec = {"poolRefs": [{"group": "inference.networking.k8s.io", "name": pool}]}
     if priority is not None:
         spec["priority"] = int(priority)
     return {"apiVersion": INFERENCE_OBJECTIVE[0], "kind": INFERENCE_OBJECTIVE[1], "metadata": _meta(name, namespace),
@@ -182,6 +182,16 @@ def _inference_pool_cel(obj) -> list[str]:
     return errs
 
 
+def _inference_objective_cel(obj) -> list[str]:
+    spec = obj.get("spec", {})
+    fields = [f for f in ("poolRef", "poolRefs", "poolSelector") if f in spec]
+    if not fields:
+        return ["spec: poolRefs or poolSelector must be set (poolRef only in the deprecated v1alpha2)"]
+    if "poolRef" in fields and len(fields) > 1:
+        return ["spec: poolRef cannot be combined with poolRefs or poolSelector"]
+    return []
+
+
 def check(obj: dict, schemas: dict | None = None) -> list[str]:
     """Validate one manifest. Kinds without a bundled schema return ['no schema ...']."""
     schemas = schemas if schemas is not None else load_schemas()
@@ -193,6 +203,8 @@ def check(obj: dict, schemas: dict | None = None) -> list[str]:
         errs.append("metadata.name is required")
     if key == INFERENCE_POOL:
         errs += _inference_pool_cel(obj)
+    if key[1] == INFERENCE_OBJECTIVE[1]:
+        errs += _inference_objective_cel(obj)
     return errs
 
 

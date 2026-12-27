@@ -34,6 +34,10 @@ class Price:
         return self
 
 
+# September 2026 examples. On 2026-12-27 cloud.google.com/model-garden/pricing agrees with these rates (verify), with
+# three notes: 3.6 Flash is at half price until 2026-12-31; the page names the 3 Flash and 3.1 Pro models "Preview";
+# it prints no text-output rate for 3 Flash. Gemini 4 (input / output): Hydrogen 1.50 / 7.50, Neon 3.00 / 15.00,
+# Carbon and Argon 4.00 / 20.00.
 PRICES: dict[str, Price] = {   # verify: illustrative list prices
     "gemini-3.1-pro": Price(2.00, 0.20, 12.00, long_context=Price(4.00, 0.40, 18.00)),
     "gemini-3.6-flash": Price(1.50, 0.15, 7.50),

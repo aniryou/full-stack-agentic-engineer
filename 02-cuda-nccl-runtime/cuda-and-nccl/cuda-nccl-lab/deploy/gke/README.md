@@ -70,6 +70,18 @@ the data in `gpurt.dcgm.EXPORTED_BY` from the upstream files on 2026-09-26 (veri
 | GKE-managed DCGM (field list: verify). The GMP DCGM example from Google lists no XID, row-remap, clock-event or DRAM fields. | Probably the health fields | Probably every `GpuXid*`, row-remap and clock rule |
 | self-managed exporter with [`../any-gpu/dcgm-counters.csv`](../any-gpu/dcgm-counters.csv) | none | none |
 
+**From dcgm-exporter 4.9.0 (2026-11-06), the default file has new names (verify).** The rules here read the old names. Thus
+none of them can fire on the default file of 4.9.0 or later.
+
+* Examples of the new names are `DCGM_FI_DEV_XID_ERROR`, `DCGM_FI_DEV_ROW_REMAP_FAILED` and
+  `DCGM_FI_DEV_GPU_UTIL_RATIO`. Primer §8.2 has the table.
+* `DCGM_FI_DEV_GPU_UTIL_RATIO` is a ratio from 0 to 1. If you change only the name in a rule, a threshold `> 90` never
+  fires. Write `> 0.9`.
+* The exporter exports the names that a counters file of your own gives. Thus the old names still work there. But from
+  4.9.0 it does not accept the row `DCGM_FI_DEV_CLOCKS_EVENT_REASONS` and returns an error for the file. Keep the lab's
+  4.8.4 tag ([`../any-gpu`](../any-gpu/README.md) §6), or remove the row and lose the two clock rules.
+* The GMP DCGM example of Google still has the old names on 2026-12-27, with DCGM 3.3.0 images.
+
 `python -c "from gpurt import dcgm; print(dcgm.rules_that_cannot_fire(open('fields.txt').read().split()))"`
 shows the rules that cannot fire for any field list.
 
@@ -97,6 +109,10 @@ kubectl -n gmp-public create secret generic alertmanager \
 The alternative is Cloud Monitoring alerting policies with a PromQL condition (Terraform
 `google_monitoring_alert_policy`, `conditions.condition_prometheus_query_language.query` in provider
 8.4.0). These policies use the same expressions from `06-dcgm-alert-rules.yaml`.
+
+**Checked 2026-12-27 (verify).** Nobody ran the manifests on a cluster on this date. The nccl-tests Job pins v2.20.0, and
+v2.22.0 is current with the same busbw definition. For traces and metrics of your own workloads, Managed OpenTelemetry
+for GKE (GA, 2026-07-14) is an OTLP path that needs no collector of your own.
 
 Some items in the manifests have the mark `VERIFY:`. Examples are image tags, GKE node-label values
 and MIG profiles. These items are product details. Before you rely on them, examine them again against the

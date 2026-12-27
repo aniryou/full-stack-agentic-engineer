@@ -12,7 +12,8 @@
 #
 # ## The one-minute version
 # Memory costs tokens two times: the tokens that you inject, and the prefix-cache hits that you destroy. An engine uses
-# KV again only for an **exact prefix, in full blocks**. In vLLM, a block is 16 tokens, and a chained hash names each
+# KV again only for an **exact prefix, in full blocks**. In vLLM v0.30.0, a block is 16 tokens. From v0.34.0 the default
+# is 64 tokens (verify), and this notebook keeps 16. A chained hash names each
 # block: the hash of a block includes the hash of its parent. In vLLM, the engine always computes the last token of a
 # prompt again.
 #

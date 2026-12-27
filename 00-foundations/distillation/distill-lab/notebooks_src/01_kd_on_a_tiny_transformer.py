@@ -22,12 +22,12 @@
 #   make it correct. A student of 26K parameters has a labelled set in which 80% of the answers do not show the
 #   steps, like an answer key. Every student gets the same architecture, the same initial weights, 1,500 steps of 64
 #   sequences and 1,000 prompts. Only the thing that we ask it to match changes.
-# * **The expected result** (from the recorded run, with a check of your run later in this notebook). Hard labels teach the student to answer directly. It scores far below every distilled student (0.24 in the recorded run, where a
-#   guess scores 0.2). The teacher's logits on the *same* labelled sequences teach it to think first. This is because
+# * **The expected result** (from the recorded run, with a check of your run later in this notebook). Hard labels teach the student to answer directly. It scores 0.24 in the recorded run, where a
+#   guess scores 0.2. Every distilled student scores much higher there. The teacher's logits on the *same* labelled sequences teach it to think first. This is because
 #   the soft target says "think" 70% of the time at the branch (PRIMER §2 "Soft targets, temperature and the
 #   choice of divergence"). SeqKD on verifier-filtered teacher samples beats the teacher itself. GKD copies the
-#   teacher most closely (PRIMER §3 "Sequence-level distillation: learning from the teacher's outputs", §4
-#   "On-policy distillation").
+#   teacher most closely. Other runs can change this result, and a note later in this notebook gives the spread. The details are in PRIMER §3 "Sequence-level distillation: learning from the teacher's outputs", and §4
+#   "On-policy distillation".
 # * **What you will build:**
 #   * Hinton's loss and its gradient,
 #   * GKD's divergence in TRL's convention,
@@ -143,6 +143,23 @@ plot({m: s["curve"] for m, s in RUN["students"].items()}, "step", ["accuracy", "
 # %% [markdown]
 # Did *this* run separate the students as the one-minute version says? The next cell does a check and tells you the
 # result in each case. No cell after it assumes the answer.
+#
+# The numbers here belong to one torch build, one CPU and one thread count. Two builds can round `exp` and `log`
+# differently in the last bit, and 1,500 training steps change that difference into a different student. We did 41
+# runs with two torch builds. We changed the seed, the thread count, the CPU level and the last bit of the initial
+# weights. The script is `tools/torch_sensitivity.py`.
+#
+# * GKD had the lowest KL in 24 of the 41 runs. SeqKD had it in 10 runs, and logit KD had it in 7.
+# * Logit KD learned the sums in 37 runs, SeqKD in 36 and GKD in 29. At least one of them learned in every run.
+# * The students that learned scored 0.58 to 0.96. Hard labels scored 0.13 to 0.41, and the distilled students that had not
+#   learned at step 1,500 scored 0.11 to 0.46. Thus such a student can be worse than hard labels.
+# * Every distilled student that learned copied the teacher better than hard labels (`agree`, `kl` and `accept`).
+# * SeqKD scored higher than the teacher in the 36 runs in which it learned, by 0.02 to 0.26. It did not in the
+#   other five.
+# * Logit KD and SeqKD wrote the full scratchpad more often than hard labels in every run, by at least 0.23. For GKD, the
+#   smallest difference was 0.16.
+#
+# Thus a `NO` in the next cell does not show an error in your installation.
 
 # %%
 S = {m: s["final"] for m, s in RUN["students"].items()}
@@ -164,7 +181,7 @@ print(f"[{LABEL}] " + ("the four students separated as expected." if SEPARATED e
       "(DISTILLAB_NO_TORCH=1) or another seed."))
 
 # %% [markdown]
-# How to read the table:
+# How to read the table of the recorded run. Your run can be different, as the note before the check says.
 #
 # * **hard** learned the habit of the answer key. It rarely writes the scratchpad, and without the scratchpad the
 #   answer is a guess (1 in 5). Its 20% of examples with the full scratchpad were too few to learn the running sums
@@ -176,10 +193,11 @@ print(f"[{LABEL}] " + ("the four students separated as expected." if SEPARATED e
 #   write a correct scratchpad later in the run, and its accuracy increases.
 # * **seqkd** trained on the teacher's completions after the verifier removed the incorrect ones. The filter removed
 #   mostly the short ones. Thus this student thinks *more* than its teacher and scores *higher*. But it agrees with
-#   the teacher less than GKD does. Exercise 1.2 turns this into arithmetic.
+#   the teacher less than GKD does (in 25 of the 27 runs in which both learned). Exercise 1.2 turns this into arithmetic.
 # * **gkd** has the lowest KL to the teacher on the teacher's own samples *and* on its own samples (`rkl`).
 #   On-policy batches train it at the prefixes that it actually produces. By agreement, it is the best copy of the
-#   teacher.
+#   teacher. In another run, SeqKD or logit KD can have the lowest KL. But when GKD and logit KD both learned the sums,
+#   GKD had the lower `rkl` in all 27 runs.
 #
 # ## Exercise 1.2 — what the verifier filter does to the length distribution
 #
@@ -408,14 +426,18 @@ print(table([{"knob": "kd_temperature / kd_alpha", "try": "1 / 0.5", "what chang
 # ## In a design review
 #
 # **Two minutes:** "We distilled with three kinds of teacher signal and compared them on the same budget. Hard labels
-# from our answer key taught the student to skip the steps. It scored far below the distilled students, near the
-# score of a guess. The teacher's logits on the *same* sequences taught it to think as often as the teacher does.
+# from our answer key taught the student to skip the steps. In our recorded run, it scored far below the distilled
+# students, near the score of a guess. The teacher's logits on the *same* sequences taught it to think as often as the teacher does.
 # That is the extra information that soft targets carry: the teacher's behaviour at every position, not only the next
 # token.
 #
 # "Sequence-level distillation on the outputs of the teacher that the verifier accepted gave the most accurate
 # student, more accurate than the teacher. The reason is that the verifier kept mostly the long traces. That student
 # also inherits their length, so it costs more to serve. On-policy GKD gave the closest copy of the teacher.
+#
+# "One run is not sufficient evidence. In 41 repeated runs, GKD had the lowest KL in 24, and SeqKD beat the teacher
+# in 36. In 15 runs, at least one distilled student had not learned the task in the budget. Thus we compare the
+# methods on more than one run.
 #
 # "Reverse KL alone can pull a weak student onto the easy mode. The reason is that it increases the probability of
 # a token only as far as the student already proposes that token. Thus we start on-policy distillation from a student trained with SFT, as the published
@@ -427,7 +449,7 @@ print(table([{"knob": "kd_temperature / kd_alpha", "try": "1 / 0.5", "what chang
 # decreases to almost zero at high temperature.
 #
 # **Drill 2.** *The SeqKD student beats its teacher. Is that likely at scale?* It can occur on a narrow, verifiable
-# task when the filter keeps better-than-average behaviour. It occurred here, and in distill-core's toy (PRIMER §8,
+# task when the filter keeps better-than-average behaviour. It occurred here in 36 of 41 runs, and in distill-core's toy (PRIMER §8,
 # 0.975 against the teacher's 0.950). Do not expect it in general.
 #
 # The R1 distills show something different. SFT on the large model's traces beat RL on the same small base (72.6

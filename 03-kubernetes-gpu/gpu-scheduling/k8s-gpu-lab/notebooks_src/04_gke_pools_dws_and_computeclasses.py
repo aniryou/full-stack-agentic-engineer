@@ -2,8 +2,8 @@
 # # 04 · GKE: node pools, DWS flex-start and ComputeClasses — capacity is something you ask for
 #
 # **Tier:** T3 walkthrough. The cluster is GKE, from `deploy/gcp/terraform`. A Spot L4 node costs
-# approximately $0.25/h while a pod needs it (verify). Offline, everything here is **plan and examine**.
-# Read the Terraform, calculate its price, model the capacity choices, and render the manifests. With a
+# approximately $0.42/h while a pod needs it (us-central1, 2026-12-27, verify). Offline,
+# everything here is **plan and examine**. Read the Terraform, calculate its price, model the capacity choices, and render the manifests. With a
 # GKE `kubectl` context, the last section examines the live objects.
 #
 # ![Expected wall-clock hours of a 24-hour job on Spot against the number of nodes in the gang, when every reclaim restarts the whole gang, at 0.005 reclaims per node-hour and a 15-minute restart.](https://raw.githubusercontent.com/aniryou/full-stack-agentic-engineer/main/03-kubernetes-gpu/gpu-scheduling/figures/spot-gang-wall-clock.svg)
@@ -17,8 +17,8 @@
 # | how | price | you get | good for |
 # |---|---|---|---|
 # | on-demand | list | what is in stock (scarce shapes stock out) | serving, short jobs |
-# | Spot | 60-91 % off | the cloud can reclaim it after a ~30 s warning | batch jobs with checkpoints, more replicas |
-# | DWS flex-start (queued) | discounted (verify) | *all N nodes at once* after a queue, ≤ 7 days | gangs of scarce GPUs |
+# | Spot | approximately 40 % off (2026-12-27, verify). The model below uses 65 % | the cloud can reclaim it after a ~30 s warning | batch jobs with checkpoints, more replicas |
+# | DWS flex-start (queued) | discounted for H100, not for L4 (2026-12-27, verify) | *all N nodes at once* after a queue, ≤ 7 days | gangs of scarce GPUs |
 # | reservation / calendar | list or committed | guaranteed, billed when idle | deadlines, steady load |
 #
 # GKE turns that table into objects with these three mechanisms:

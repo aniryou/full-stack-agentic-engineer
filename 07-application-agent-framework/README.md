@@ -61,13 +61,13 @@ works.
 
 ```bash
 cd agent-fundamentals/agent-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q        # 32 tests
-cd ../gcp-agent-platform-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                   # 172 tests (149 unit, 15 notebook runs, 8 notebook-tooling), ~70 s
-cd ../../sandboxed-execution/sandbox-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q      # 100 tests, ~60 s
+cd ../gcp-agent-platform-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                   # 174 tests (151 unit, 15 notebook runs, 8 notebook-tooling), ~70 s
+cd ../../sandboxed-execution/sandbox-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q      # 105 tests, ~60 s
 cd ../sandbox-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                              # 122 tests, ~60 s, offline
 python3 -m sandboxlab env                                                                                    # which isolation levels this machine can run
 cd ../../long-running-durable/lra-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 13 tests, standard library
-cd ../../retrieval-rag/rag-from-scratch && python3 -m pip install -r requirements.txt && python3 -m pytest -q   # 12 tests
-cd ../../agent-memory/memory-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q              # 85 tests, ~20 s (1 skip by design)
+cd ../../retrieval-rag/rag-from-scratch && python3 -m pip install -r requirements.txt && python3 -m pytest -q   # 14 tests
+cd ../../agent-memory/memory-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q              # 97 tests, ~20 s (1 skip by design)
 cd ../memory-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                               # 175 tests, ~20 s, offline (1 skip by design)
 python3 -m memlab demo                                                                                       # write, recall, forget, count the bytes left on disk
 ```
@@ -94,6 +94,20 @@ every layer below it. If you already build agents, the curriculum suggests that 
 motivation. The layer next to this one is [`06-gateway`](../06-gateway/README.md). It sets limits on the turns and
 the authority of the agent.
 
+**On Google Cloud.** Five documents map their concepts to Google Cloud products:
+
+- [the platform lab](agent-fundamentals/gcp-agent-platform-lab/README.md#on-google-cloud)
+- [durable execution](long-running-durable/PRIMER.md#on-google-cloud)
+- [sandboxed execution](sandboxed-execution/PRIMER.md#on-google-cloud)
+- [agent memory](agent-memory/PRIMER.md#on-google-cloud)
+- [vector databases](retrieval-rag/vector-databases-primer.md#on-google-cloud)
+
+[`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#07--agents-and-applications) has the table for the layer. Cloud Run sandboxes
+(public Preview, 2026-07-09, verify) run model-written code with no node pool, and the default is no egress. The
+resume of ADK (stable in ADK 2.14, 2026-11-04, verify) is still at-least-once, so keep each tool idempotent. Agent
+Retrieval (the former Vector Search 2.0) makes the embeddings and does the hybrid search in one API. A search extract
+dates its GA to March 2026 (verify).
+
 ## Caveats
 
 - At T0, every model is a scripted model or a fake model. Thus the labs simulate their latencies and costs. If a lab
@@ -108,8 +122,9 @@ the authority of the agent.
   lists what came from each edition. `lra-core` and `lra-gcp` also keep their own short design notes, next to the
   topic [`PRIMER.md`](long-running-durable/PRIMER.md).
 - The product facts (ADK, MCP, gVisor, GKE Sandbox, pgvector, managed memory services, model names) have the date
-  September 2026. Each lab marks them with (verify). This layer does not cover these subjects yet: evals at scale and
-  computer-use agents ([`CURRICULUM.md`](../CURRICULUM.md) §2).
+  September 2026. Each lab marks them with (verify). The primers also give the results of a second check on 2026-12-27.
+  This layer does not cover these subjects yet: evals at scale and computer-use agents
+  ([`CURRICULUM.md`](../CURRICULUM.md) §2).
 
 <!-- colab-links:start -->
 ## Run in Colab

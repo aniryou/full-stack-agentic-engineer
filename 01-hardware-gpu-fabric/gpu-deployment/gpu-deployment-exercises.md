@@ -82,7 +82,7 @@ A 70B model at FP8 has 70 GB of weights. Every single decode step must read all 
 
 (a) On an H100 (3.35 TB/s HBM), what is the theoretical minimum time per decode step? Give the result in tokens/sec at batch size 1.
 
-(b) Do the same calculation for Rubin (22 TB/s).
+(b) Do the same calculation for Rubin (19.2 TB/s).
 
 (c) Go back to the H100. At batch size 64, what is the aggregate token throughput? What is the per-user token rate?
 
@@ -233,7 +233,7 @@ Decode is memory-bandwidth-bound. It must read the full weight set from HBM to m
 
 (a) 70 GB ÷ 3.35 TB/s = **20.9 ms per token**, thus **≈ 48 tokens/sec** at batch 1.
 
-(b) 70 GB ÷ 22 TB/s = **3.2 ms per token**, thus **≈ 314 tokens/sec**. The 6.6× bandwidth improvement becomes decode speed almost directly. This is the full purpose of the HBM4 jump.
+(b) 70 GB ÷ 19.2 TB/s = **3.65 ms per token**, thus **≈ 274 tokens/sec**. The 5.7× bandwidth improvement becomes decode speed almost directly. This is the full purpose of the HBM4 jump. The 19.2 TB/s is the value of the Vera Rubin NVL72 rack that ships (verify, 2026-12-27). The value announced before the part shipped was 22 TB/s. It gives 3.2 ms, ≈ 314 tokens/sec and 6.6×.
 
 (c) The 20.9 ms step does not change, but it makes 64 tokens. The result is **≈ 3,060 tokens/sec aggregate**, and still **≈ 48 tokens/sec per user**.
 
@@ -245,7 +245,7 @@ Decode is memory-bandwidth-bound. It must read the full weight set from HBM to m
 
 The Hopper pair gives the same answer. NVLink 4 has 450 GB/s per direction, and the NIC has 400 Gb/s (50 GB/s). The ratio is **9×** ([roofline primer §1 and §5.1](../roofline-and-fabric/PRIMER.md#51-the-link-ladder), `roofline.fabric.LINKS`).
 
-(b) 1,800 GB/s per direction ÷ 100 = **18×**. Thus the cliff doubles in that case. This result occurs only if the NIC speed does not increase at the same rate as NVLink. The NICs of the Rubin generation have an announced speed of 1.6 Tb/s, 200 GB/s per direction. If the NICs reach that speed, the per-GPU ratio stays near 9× (verify, 2026-09).
+(b) 1,800 GB/s per direction ÷ 100 = **18×**. Thus the cliff doubles in that case. This result occurs only if the NIC speed does not increase at the same rate as NVLink. It did not occur on Google Cloud's A5X, which has Vera Rubin GPUs. Each GPU there has two ConnectX-9 NICs of 800 Gb/s, thus 200 GB/s per direction. The per-GPU ratio stays 1,800 ÷ 200 = **9×** (verify, 2026-12-27).
 
 (c) The per-GPU ratio stayed near 9× for two generations, because the NICs doubled together with NVLink. During the same time, the scale-up domain grew from 8 GPUs to 72 and more. Thus the penalty for a tightly coupled collective that crosses the domain boundary does not decrease. Also, more of the parallelism of a model can now stay inside the domain. Partition the model so that tensor parallelism stays inside the scale-up domain. When you select a platform, make the size of the NVLink domain at least as important as per-GPU FLOPs.
 

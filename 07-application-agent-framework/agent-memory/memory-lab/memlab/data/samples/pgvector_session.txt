@@ -24,8 +24,8 @@ Indexes:
     "memories_deletion" btree (tenant, deletion_key)
     "memories_fts" gin (fts)
     "memories_hnsw" hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')
-    "memories_idempotency_key_key" UNIQUE CONSTRAINT, btree (idempotency_key)
     "memories_partition" btree (tenant, user_id, status)
+    "memories_tenant_user_id_idempotency_key_key" UNIQUE CONSTRAINT, btree (tenant, user_id, idempotency_key)
 
 -- the hybrid search for tenant acme, user u1: "Which city is my home city, and where did my trip go?"
                  text                 |   score   | rank_vector | rank_fts

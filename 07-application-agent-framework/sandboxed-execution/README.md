@@ -14,7 +14,7 @@ You can also render the Kubernetes objects that enforce these controls, and do a
 
 1. Read [`PRIMER.md`](PRIMER.md) §1–§2 (30 min). These sections tell why a code tool is the most dangerous tool.
    They also describe the isolation ladder from process to microVM.
-2. Run `cd sandbox-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. It runs 100 tests in ~60 s.
+2. Run `cd sandbox-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. It runs 105 tests in ~60 s.
    Then open
    [`sandbox-core/notebooks/01_the_threat_model.ipynb`](sandbox-core/notebooks/01_the_threat_model.ipynb).
    See a secret leak from code with no sandbox. Then see the sandbox contain the same secret.
@@ -45,7 +45,7 @@ and gives exercises, each with a check that prints ✅. It ends with "In a desig
 ```bash
 cd sandbox-core
 python3 -m pip install -e ".[dev]"     # the library is stdlib only; dev adds pytest, jupyter, pyyaml, kubernetes-validate
-python3 -m pytest -q                    # 100 tests, ~60 s
+python3 -m pytest -q                    # 105 tests, ~60 s
 python3 tools/build_notebooks.py        # (re)build notebooks/ and solutions/
 python3 -m jupyterlab notebooks         # do the exercises
 ```
@@ -96,4 +96,7 @@ gives the learning path.
   controls hold, and it does not pretend. See §2 and the Verify list of the primer.
 - **kind has no gVisor**, and Kata/Firecracker need `/dev/kvm`. Colab and most laptops do not have `/dev/kvm`.
   The lab says this clearly and uses GKE Sandbox for the gVisor path. The dated product facts are in the Verify
-  list of the primer (2026-09-26).
+  list of the primer (2026-09-26, with a second check on 2026-12-27).
+- **On Google Cloud.** §9 of the primer maps each concept to a Google Cloud product. The lab uses GKE Sandbox with
+  gVisor. GKE Sandbox also has a microVM type, and Cloud Run has sandboxes in public Preview (2026-12-27, verify).
+  The lab uses neither of them.

@@ -86,6 +86,27 @@ def parse_prometheus(text: str) -> tuple[list[Sample], dict]:
     return samples, meta
 
 
+# --------------------------------------------------------------------------- field names
+# From dcgm-exporter 4.9.0 (2026-11-06) the default counters file uses new names, some with a new unit
+# (etc/default-counters.csv at 4.8.4 and 4.10.0, dcgm_fields.h of DCGM 4.7.0, read 2026-12-27; verify).
+# new name -> (the name this module and its rules read, the factor that converts to that name's unit)
+RENAMED_FIELDS = {
+    "DCGM_FI_DEV_GPU_UTIL_RATIO": ("DCGM_FI_DEV_GPU_UTIL", 100.0),               # 0-1 -> percent
+    "DCGM_FI_DEV_FB_USED_BYTES": ("DCGM_FI_DEV_FB_USED", 1 / 2**20),             # bytes -> MiB
+    "DCGM_FI_DEV_FB_FREE_BYTES": ("DCGM_FI_DEV_FB_FREE", 1 / 2**20),
+    "DCGM_FI_DEV_FB_RESERVED_BYTES": ("DCGM_FI_DEV_FB_RESERVED", 1 / 2**20),
+    "DCGM_FI_DEV_GPU_TEMP_CELSIUS": ("DCGM_FI_DEV_GPU_TEMP", 1.0),
+    "DCGM_FI_DEV_BOARD_POWER_WATTS": ("DCGM_FI_DEV_POWER_USAGE", 1.0),
+    "DCGM_FI_DEV_XID_ERROR": ("DCGM_FI_DEV_XID_ERRORS", 1.0),
+    "DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL": ("DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS", 1.0),
+    "DCGM_FI_DEV_ROW_REMAP_FAILED": ("DCGM_FI_DEV_ROW_REMAP_FAILURE", 1.0),
+    "DCGM_FI_PROF_SM_UTIL_RATIO": ("DCGM_FI_PROF_SM_ACTIVE", 1.0),
+    "DCGM_FI_PROF_SM_OCCUPANCY_RATIO": ("DCGM_FI_PROF_SM_OCCUPANCY", 1.0),
+    "DCGM_FI_PROF_TENSOR_UTIL_RATIO": ("DCGM_FI_PROF_PIPE_TENSOR_ACTIVE", 1.0),
+    "DCGM_FI_PROF_DRAM_UTIL_RATIO": ("DCGM_FI_PROF_DRAM_ACTIVE", 1.0),
+}
+
+
 # --------------------------------------------------------------------------- per-GPU snapshots
 POD_LABELS = ("pod", "namespace", "container", "exported_pod", "exported_namespace", "exported_container")
 
@@ -113,7 +134,8 @@ class GpuSnapshot:
 
 
 def snapshots(samples: list[Sample]) -> list[GpuSnapshot]:
-    """Group DCGM_* samples by (host, gpu, MIG instance); pod labels are collected, not keyed on."""
+    """Group DCGM_* samples by (host, gpu, MIG instance); pod labels are collected, not keyed on.
+    A field with a dcgm-exporter 4.9.0 name is also stored under its older name, in the older unit."""
     out: dict[tuple, GpuSnapshot] = {}
     for s in samples:
         if not s.name.startswith("DCGM_"):
@@ -128,6 +150,9 @@ def snapshots(samples: list[Sample]) -> list[GpuSnapshot]:
             ns = s.labels.get("exported_namespace", s.labels.get("namespace", ""))
             snap.pods.add(f"{ns}/{pod}")
         snap.fields[s.name] = s.value
+        if s.name in RENAMED_FIELDS:
+            old, factor = RENAMED_FIELDS[s.name]
+            snap.fields.setdefault(old, s.value * factor)
     return list(out.values())
 
 
@@ -329,7 +354,8 @@ RULES = [
 ]
 
 # Fields each exporter configuration serves by default (enabled lines of the upstream files, read
-# 2026-09-26 — verify for your versions). "lab" is deploy/any-gpu/dcgm-counters.csv (a test keeps it in sync).
+# 2026-09-26, dcgm-exporter 4.8.x — verify for your versions; from 4.9.0 the stock file has the new names
+# of RENAMED_FIELDS, and SM activity and occupancy are still comments in it). "lab" is deploy/any-gpu/dcgm-counters.csv (a test keeps it in sync).
 _STOCK = frozenset({
     "DCGM_FI_DEV_SM_CLOCK", "DCGM_FI_DEV_MEM_CLOCK", "DCGM_FI_DEV_MEMORY_TEMP", "DCGM_FI_DEV_GPU_TEMP",
     "DCGM_FI_DEV_POWER_USAGE", "DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION", "DCGM_FI_DEV_PCIE_REPLAY_COUNTER",
@@ -362,7 +388,8 @@ SIGNAL_FIELDS = frozenset({"DCGM_FI_DEV_GPU_UTIL", "DCGM_FI_PROF_SM_ACTIVE", "DC
 
 def rules_that_cannot_fire(exported, rules=RULES) -> list[str]:
     """Rules reading a field that ``exported`` (field names) lacks. The older name
-    DCGM_FI_DEV_CLOCK_THROTTLE_REASONS counts as the new DCGM_FI_DEV_CLOCKS_EVENT_REASONS."""
+    DCGM_FI_DEV_CLOCK_THROTTLE_REASONS counts as the new DCGM_FI_DEV_CLOCKS_EVENT_REASONS. The names of
+    dcgm-exporter 4.9.0 (RENAMED_FIELDS) do not count: the deployed PromQL reads the older names."""
     have = set(exported)
     if THROTTLE_FIELDS[1] in have:
         have.add(THROTTLE_FIELDS[0])
@@ -428,6 +455,9 @@ def report(text: str) -> str:
     if blind:
         missing = sorted(set().union(*(r.fields for r in RULES if r.name in blind)) - exported)
         lines.append(f"not in this scrape: {', '.join(missing)} -> rules that cannot fire: {', '.join(blind)}")
+    if exported & set(RENAMED_FIELDS):
+        lines.append("field names of dcgm-exporter 4.9.0 or later: converted here to the older names and units. "
+                     "The deployed PromQL rules read the older names, so the alerts below are offline checks only")
     for snap in snapshots(samples):
         s = derive(snap)
         pct = lambda v: "n/a" if v is None else f"{v:.0%}"  # noqa: E731

@@ -224,6 +224,8 @@ def test_s5_thinking_numbers():
     assert round(s["length"], 1) == round(t["length"], 1)
     present(f"costs ${w.api_cost(5000, 350, 2700):.6f}; the same call with 3,500 output tokens costs "
             f"${w.api_cost(5000, 3500, 2700):.6f}, {w.api_cost(5000, 3500, 2700) / w.api_cost(5000, 350, 2700):.2f}×")
+    dec = dict(usd_in=1.50, usd_out=7.50, usd_cached=0.075)           # Gemini 4 Hydrogen, list prices of 2026-12-27
+    present(f"calls cost \\${w.api_cost(5000, 350, 2700, **dec):.7f} and \\${w.api_cost(5000, 3500, 2700, **dec):.7f}")
 
 
 def test_s6_test_time_compute_numbers():
@@ -306,6 +308,9 @@ def test_s7_serving_numbers():
     t2 = w.turn_prefills(1000, [(100, 800, 200)] * 4, keep_thinking=True)
     present("| thinking dropped: prompt / prefilled | " + " | ".join(f"{p:,} / {p - h:,}" for p, h in t1) + " |",
             "| thinking kept (one tool loop): prompt / prefilled | " + " | ".join(f"{p:,} / {p - h:,}" for p, h in t2) + " |")
+    b1, b2 = ([p - h for p, h in w.turn_prefills(1000, [(100, 800, 200)] * 4, keep_thinking=k, block=64)][1:] for k in (False, True))
+    present("gives {}, {} and {} prefilled tokens for turns 2 to 4 of the first row".format(*b1),
+            "It gives {}, {} and {} for the second row".format(*b2))             # vLLM v0.34.0's default block
     cells = {c: (w.budget_outcome(1500, 1.0, 300, 0.7, max_tokens=c), w.budget_outcome(1500, 1.0, 300, 0.7, budget=c - 300))
              for c in (2048, 4096, 8192, 16384)}
     present("| `max_tokens`: accuracy / truncated | " + " | ".join(f"{a['accuracy']:.3f} / {a['truncated']:.3f}" for a, _ in cells.values()) + " |",

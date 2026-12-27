@@ -11,7 +11,7 @@ Cloud Run variables for the serving lab's Terraform and the container args for i
 Pre-quantized checkpoints need no ``--quantization`` flag (vLLM reads ``quantization_config``;
 passing a different one is an error); a bf16 checkpoint is quantized at load time with the online
 names (``fp8_per_tensor``: ``--quantization fp8`` on a bf16 checkpoint works in v0.30.0 but raises
-on main). PRIMER §9 "Producing a checkpoint" and §10 "Choosing a scheme" explain the table.
+from v0.31.0). PRIMER §9 "Producing a checkpoint" and §10 "Choosing a scheme" explain the table.
 """
 from __future__ import annotations
 
@@ -186,7 +186,7 @@ def plan(scheme: str, gpu_name, *, model: str | None = None, kv_cache_dtype: str
             notes.append(f"{g.name} has no FP8 tensor cores: FP8 halves weight bytes but not FLOPs")
         if scheme == "fp8-online":
             notes.append("--quantization fp8_per_tensor quantizes a bf16 checkpoint as it loads "
-                         "(`fp8` works in v0.30.0 but raises on main); no calibration, `lm_head` stays 16-bit")
+                         "(`fp8` works in v0.30.0 but raises from v0.31.0); no calibration, `lm_head` stays 16-bit")
     elif scheme == "w4a16":
         compute = "weight-only INT4: dequantize in registers, 16-bit tensor-core math (bytes win, not FLOPs)"
         kernel = "MacheteLinearKernel" if sm == 90 else "MarlinLinearKernel"
@@ -330,7 +330,9 @@ def parse_cache_config_info(metrics_text: str) -> dict:
 def parse_startup_log(text: str) -> dict:
     """The quantization-relevant lines of a ``vllm serve`` log (wording of v0.30.0, verify): the linear
     kernels chosen (``Using MarlinLinearKernel for CompressedTensorsWNA16``), the attention backend, the
-    KV dtype, weight memory, KV memory and capacity."""
+    KV dtype, weight memory, KV memory and capacity. From v0.35.0 (checked 2026-12-27) vLLM prints one table,
+    "Backends selected for ...", instead of the kernel and attention-backend lines (now DEBUG only), so its INFO
+    log gives an empty ``kernels`` and no ``attention_backend``."""
     import re
     out: dict = {"kernels": sorted(set(re.findall(_LOG["kernels"], text)))}
     for key, pat in _LOG.items():

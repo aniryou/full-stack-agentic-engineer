@@ -1,5 +1,5 @@
 # Helm values for the llm-d Router *standalone* chart (EPP + Envoy sidecar) on kind.
-#   helm install igw oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v0.10.0 -f router-values.yaml
+#   helm install igw oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v1.1.0 -f router-values.yaml
 # The release name (igw) names the InferencePool the chart creates and the EPP Service (igw-epp).
 router:
   modelServers:
@@ -21,7 +21,7 @@ router:
     image:
       registry: ghcr.io/llm-d
       repository: llm-d-router-endpoint-picker
-      tag: v0.10.0                 # (verify) release tag; the chart default is the moving `main`
+      tag: v1.1.0                  # (verify) release tag; the chart default is the moving `main`
       pullPolicy: IfNotPresent
     resources:                     # chart default requests 8 CPU / 8 GiB: far too much for a laptop
       requests:
@@ -34,7 +34,7 @@ router:
       # The same EndpointPickerConfig as the lab preset `default-weighted`
       # (igwlab/configs/default-weighted.yaml; tests/test_manifests.py keeps them identical).
       igw-lab.yaml: |
-        # The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v0.10):
+        # The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v1.1):
         # prefix affinity weighted 3 against two load signals weighted 2 each.
         apiVersion: llm-d.ai/v1
         kind: EndpointPickerConfig

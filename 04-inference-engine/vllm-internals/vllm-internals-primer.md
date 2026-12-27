@@ -22,6 +22,14 @@ At fetch time, the latest PyPI release was **0.30.0** (2026-09-22). `pyproject.t
 for the build. The author examined the paths at that commit and marked with `(verify)` each item that the source
 did not confirm.
 
+**Second check, 2026-12-27.** The current release is v0.36.0 (2026-12-24). The first release that contains `5840d95`
+is v0.31.0 (2026-10-02). This primer still describes `5840d95`, and the numbers that the serving lab computes are for
+the pinned v0.30.0. Where a later release is different, the text at that mechanism says from which version.
+
+The other releases are v0.32.0 (2026-10-17), v0.33.0 (2026-10-31), v0.34.0 (November 2026) and v0.35.0 (2026-12-07).
+Release v0.34.0 changed the most: one model runner (§1.4), 64-token blocks (§4.2) and a KV pool that vLLM sizes after
+the warm-up (§4.7). These facts come from the source of vLLM. Nobody ran them on a GPU here `(verify)`.
+
 **Conventions.** `(path: Class.method)` means "read it there". Paths are relative to the root of the vLLM
 repository. [`source-map.md`](source-map.md) lists the same files with line numbers at `5840d95`. It also gives a
 plan to read them in four sessions of about two hours.
@@ -52,6 +60,9 @@ vLLM divides serving into two kinds of processes.
 - **On the GPU**, `torch.compile` compiles the model into pieces, divided at attention. The engine replays the
   pieces as CUDA graphs: full graphs for pure-decode batches, piecewise graphs for mixed batches. Attention is a
   pluggable backend, and the engine selects it for each GPU generation.
+
+These are the block size and the pool of `5840d95`. From v0.34.0, the default block has 64 tokens, and vLLM measures
+the memory for the pool after the warm-up (§4.2, §4.7, verify).
 
 ```mermaid
 flowchart TB
@@ -97,7 +108,7 @@ top of paging, the engine adds three things:
 
 "V1" is the new architecture of vLLM, and it is now the only engine in the tree. `VLLM_USE_V1` no longer exists in
 `vllm/envs.py`. V0 stays only in comparisons in docstrings. For example, `vllm/v1/sample/sampler.py: Sampler.forward` says
-"This is different from the V0 sampler". The release that removed V0 is `(verify)`.
+"This is different from the V0 sampler". Release v0.11.0 removed the V0 engine, and v0.11.1 removed the variable.
 
 | Choice | What it means | Where |
 |---|---|---|
@@ -137,7 +148,12 @@ GPU step (`EngineCoreProc.__init__`, `process_input_sockets`, `process_output_so
 
 ### 1.4 Which model runner
 
-`main` has two GPU model runners. `vllm/v1/worker/gpu_model_runner.py: GPUModelRunner` ("MRV1") keeps a
+**From v0.34.0, there is only one GPU model runner `(verify)`.** That release removed MRV1 and its files, and
+`vllm/v1/worker/gpu/model_runner.py: GPUModelRunner` is the one that stays. With `VLLM_USE_V2_MODEL_RUNNER=0`, vLLM now
+stops with an error. With `=1`, it logs that the variable is redundant. The rest of this section describes the choice
+at `5840d95` and in the releases until v0.33.0.
+
+At `5840d95`, `main` has two GPU model runners. `vllm/v1/worker/gpu_model_runner.py: GPUModelRunner` ("MRV1") keeps a
 persistent `InputBatch` and builds inputs on the CPU. `vllm/v1/worker/gpu/model_runner.py: GPUModelRunner`
 ("MRV2") keeps request state in GPU slots that do not move, and builds inputs with Triton kernels.
 
@@ -329,7 +345,7 @@ advances `num_computed_tokens` with no compute.
 | Budget | Source | Default for `vllm serve` | Enforced in |
 |---|---|---|---|
 | tokens per step | `--max-num-batched-tokens`. `max_num_scheduled_tokens` defaults to it. | 2048 on GPUs under 70 GiB and on A100. 8192 on ≥ 70 GiB non-A100 (H100/H200). 16384 on ≥ 160 GiB (B200/B300). `--performance-mode throughput` doubles the value. | `Scheduler.schedule` (`token_budget`) |
-| requests in RUNNING | `--max-num-seqs`. `--max-num-active-seqs` (main after 0.30.0, verify) lowers only the admission limit. | 256 below 70 GiB and on A100, 1024 above | WAITING pass |
+| requests in RUNNING | `--max-num-seqs`. `--max-num-active-seqs` (from v0.31.0) lowers only the admission limit. | 256 below 70 GiB and on A100, 1024 above | WAITING pass |
 | per-request chunk | `--long-prefill-token-threshold` | 0 (off). The scheduler ignores it when one request is eligible. | both passes |
 | encoder tokens per step | `MultiModalBudget.encoder_compute_budget` | derived | `_try_schedule_encoder_inputs` |
 | distinct LoRAs per step | `--max-loras` | 1 | WAITING pass |
@@ -364,7 +380,7 @@ for req in running:
 
 # (2) WAITING requests, only if nothing was preempted in (1)
 if not preempted_reqs:
-    # max_num_active_seqs: main after 0.30.0 (verify); in the 0.30.0 wheel the cap is max_num_seqs
+    # max_num_active_seqs: from v0.31.0; in the 0.30.0 wheel the cap is max_num_seqs
     while (waiting or skipped_waiting) and token_budget > 0 and len(running) < max_num_active_seqs:
         req = queue.peek_request()            # deque (fcfs) or heap on (priority, arrival, id)
         if blocked (grammar compiling, remote KV pending, LoRA cap): move to skipped; continue
@@ -395,6 +411,18 @@ These results of the algorithm matter in a review:
 - **`num_computed_tokens` advances at schedule time** (`_update_after_schedule`). Thus the scheduler can schedule
   the next chunk immediately. Later, `update_from_output` subtracts the rejected drafts.
 
+**The queues from v0.31.0 `(verify)`.** There is no `skipped_waiting` queue. A request that the scheduler skips goes
+back to the front of its own queue at the end of the step. A new queue, `kv_holding_waiting`, holds requests that
+already have KV blocks, and the scheduler takes these first. Release v0.34.0 added a third queue, `async_kv_waiting`.
+If you set a limit on asynchronous KV loads, it holds the requests that can load KV asynchronously.
+
+At v0.36.0, the policy is the same. The RUNNING pass is first, and there is no admission after a preemption. The WAITING
+pass stops at the first request that does not fit.
+
+Newer options can change the order of admission, and they are off by default. For example, use
+`--cache-aware-admission-window N` (from v0.34.0, FCFS only). Then the scheduler first admits those of the next $N$
+requests whose prefix is in the cache. This applies only when the KV cache is at least half used `(verify)`.
+
 ### 3.4 Chunked prefill and `long_prefill_token_threshold`
 
 Chunked prefill is the `min(n, token_budget)` in the algorithm of Section 3.3. It is not a separate code path. The
@@ -406,8 +434,8 @@ shares a step waits for all of the step. `--long-prefill-token-threshold` sets a
 At the default 0, a long prompt can take all of the budget that stays. At 512, two concurrent long prompts each
 advance 512 per step, and one prompt does not block the other.
 
-The scheduler removes the cap when only one request is eligible. `--long-prefill-token-threshold-adaptive` (main
-after 0.30.0, verify) sets a lower limit for the cap at `max_num_batched_tokens / num_requests` (`SchedulerConfig`).
+The scheduler removes the cap when only one request is eligible. `--long-prefill-token-threshold-adaptive` (from
+v0.31.0) sets a lower limit for the cap at `max_num_batched_tokens / num_requests` (`SchedulerConfig`).
 
 A chunk that ends in the middle of the prompt still gets a logits row and a draw, and the engine then discards the
 draw. In MRV2, `get_num_sampled_and_rejected` (`vllm/v1/worker/gpu/input_batch.py`) sets `num_sampled = 0` for each
@@ -420,6 +448,9 @@ The setup is `vllm serve` on an L4: `max_num_batched_tokens = 2048`, `max_num_se
 `long_prefill_token_threshold = 0`, an empty prefix cache and sufficient free blocks. A (3,000-token prompt) and B
 (500) arrive together. C (6,000) arrives before step 3. The number of blocks is `ceil(tokens / 16)`: A 188, B 32,
 C 375.
+
+The examples of this primer use 16-token blocks, the default until v0.33.0. On a current release, `--block-size 16`
+gives the same blocks (§4.2, verify).
 
 ![Three requests through six scheduler steps: in each step the 2,048-token budget goes to the RUNNING requests first and then to a WAITING request, in chunks.](figures/scheduler-six-steps.svg)
 
@@ -497,7 +528,8 @@ one in-flight token changes some counts by one.
 
 Async scheduling has a second effect. Until the engine processes the in-flight output of R2 (a step), the WAITING
 pass moves R2 into `skipped_waiting` with `continue` (the `num_stale_output_tokens` check). This move can let the
-admissions of that step go past R2. The outcome is the same.
+admissions of that step go past R2. The outcome is the same. From v0.31.0, R2 goes back to the front of its queue
+at the end of that step (Section 3.3).
 
 "Free" is `get_num_free_blocks()`, which counts cached, unreferenced blocks.
 
@@ -548,6 +580,9 @@ With async scheduling, `SchedulerConfig.get_scheduler_cls` returns `AsyncSchedul
 step N:   schedule(N) ─▶ execute_model(N) (non-blocking) ─▶ sample_tokens(N) (non-blocking) ─▶ return early
 step N+1: schedule(N+1) while GPU runs N ─▶ enqueue ─▶ block on N's result ─▶ update_from_output(N)
 ```
+
+From v0.35.0, `--async-scheduling-depth` (default 2) sets how many steps are in flight. The number is
+`pp_size + async_scheduling_depth − 1`, so the default is the same two steps on one GPU `(verify)`.
 
 The scheduler must schedule a decode for a token that it has not seen. `AsyncScheduler._update_after_schedule` adds
 `num_output_placeholders` and `-1` placeholder draft ids. The runner writes the real ids on the GPU. In MRV2,
@@ -631,6 +666,18 @@ objects (class docstring). The operations are these:
 sliding window. The usable capacity is `num_gpu_blocks − 1`, and `BlockPool.get_usage` is
 `1 − free / (num_gpu_blocks − 1)`.
 
+**The default block size is 16 tokens until v0.33.0 and 64 tokens from v0.34.0 `(verify)`.** `block_size` is the unit
+of allocation. With one KV cache group, as in an ordinary transformer, it is also the unit of the hash. Thus the
+length of a prefix hit is 64 tokens, 128 tokens, and so on. In that case, vLLM refuses a different `--prefix-match-unit`.
+
+With several groups (§4.8), that flag sets the unit of the hash. A backend that cannot use 64 gets a different size, and
+vLLM logs it.
+
+> **New on Google Cloud (open source, 2026-12-14).** On TPUs, vLLM JAX (`vllm-tpu` 0.35.0) keeps this block pool but
+> sets its own block size. An MLA model gets 1,024 tokens, and other models get 16 or more, which increases with a long
+> `max_model_len` and a large `max_num_seqs`. In its disaggregated mode, its free queue holds contiguous intervals of
+> blocks, because TPU writes prefer contiguous slices. (verify)
+
 ### 4.3 Block hashes: a chain over the prefix
 
 The hash of each full block depends on **all tokens before it** (`hash_block_tokens`, `get_request_block_hasher`):
@@ -663,6 +710,14 @@ h2 = H( (h1,        (t32 … t47), extra_keys_2) )      # H = sha256(pickle.dump
   blocks at the same time, the map keeps both (no deduplication, `BlockHashToBlockMap` NOTE #1). Thus block tables stay
   append-only.
 
+**From v0.31.0, each extra key has a tag, and the adapter key is `("lora", name, path)` `(verify)`.** Thus the path of
+the adapter is now also in every block hash. The other tags are `mm`, `cache_salt` and `prompt_embeds`. The hash of a
+request with extra keys is thus different from v0.31.0, but the KV events keep the form without tags. With
+an EAGLE-type or MTP drafter, the hash also covers the lookahead tokens after the block (the default from v0.35.0).
+
+From v0.34.0, the optional Rust front end can compute the hashes of the prompt before the request gets to EngineCore.
+The source of this fact is the title of the commit (#63842), not its code `(verify)`.
+
 Because each hash includes its parent, the longest cached prefix is a scan that stops at the first miss.
 
 ### 4.4 Lookup: `get_computed_blocks`
@@ -673,12 +728,18 @@ automatically (`vllm/sampling_params.py`). The reason is that a hit leaves those
 other cases, the function calls
 `coordinator.find_longest_cache_hit(request.block_hashes, max_cache_hit_length = request.num_tokens − 1)`. The
 `− 1` is there because the last prompt token must go through the model to make logits.
+
+From v0.34.0, a request for prompt log-probabilities can use a part of the cache. For this, it sets
+`prompt_logprob_start` and `skip_reading_prefix_cache=False`, and the hit stops at the first scored position `(verify)`.
+
 `FullAttentionManager.find_longest_cache_hit` goes through `max_length // block_size` hashes until the first miss.
 
 | Prompt (`block_size = 16`) | Cached | Hit | Computed | Saved |
 |---|---|---|---|---|
 | 1,000-token system prompt + 200-token user turn, second user | the blocks of the first request | 62 blocks = 992 tokens (block 63 contains both system and user tokens) | 208 | 82.7% |
 | the identical 1,200-token prompt again | all 75 blocks | `(1199 // 16) × 16 = 1,184` | 16 (hits are block-aligned) | 98.7% |
+
+With the 64-token blocks of v0.34.0, the two rows hit 960 and 1,152 tokens. The engine then computes 240 and 48.
 
 The rule for prompt design is as follows. Put all shared content first and byte-identical (system prompt, tool
 schemas, few-shot examples, documents). Put all content that is different for each request after the shared content (timestamps,
@@ -712,9 +773,12 @@ The docstring of `KVCacheManager.allocate_slots` shows the layout:
 
 It then **caches immediately**. `coordinator.cache_blocks(request, min(computed + new, request.num_tokens))` hashes
 each block that will be full after this step runs. It does this before the forward pass. The cap at `num_tokens`
-keeps unverified drafts out. A consequence `(verify)`: a later request in the same `schedule()` call can already hit
-those blocks. This consequence depends on one condition: in each layer, the forward pass writes the KV before it
-reads it.
+keeps unverified drafts out. A consequence: a later request in the same `schedule()` call can already hit those
+blocks. This is correct because, in each layer, the forward pass writes the KV before it reads it.
+
+A source comment in v0.36.0 confirms this for full attention: "Full-block attention hits can share blocks written
+later in the same step". Partial hits and Mamba states cannot do this. From v0.36.0, `allocate_slots` returns `None`
+when such a hit is not yet written. This primer did not run the case `(verify)`.
 
 ### 4.6 Free and eviction order
 
@@ -775,6 +839,21 @@ line also suggests how much to increase `--gpu-memory-utilization` to keep the o
 `--kv-cache-memory-bytes` skips profiling. `--num-gpu-blocks-override` forces the count. If free memory at startup is
 below `requested`, startup fails in `request_memory`.
 
+**From v0.34.0, vLLM sizes the pool after the warm-up `(verify)`.** This is the default on CUDA and ROCm, with the
+name extensible KV cache. `_initialize_kv_caches` then does these steps:
+
+1. It plans the KV cache groups and their layout (`plan_kv_cache` in the new `vllm/v1/core/kv_cache_planning.py`).
+2. It reserves a range of GPU addresses for the pool.
+3. It warms up the model and captures the CUDA graphs.
+4. It measures the free memory and commits the memory of the blocks.
+
+`gpu_memory_utilization` is now unset by default. Its value becomes 1.0 with the extensible cache and 0.92 without it.
+The result is in the log line `Memory after warmup`. The line `Available KV cache memory` stays, but it is an estimate
+from before the warm-up. The formula above still applies where vLLM does not use the extensible cache, for example
+with `--no-enable-extensible-kv-cache` or `--num-gpu-blocks-override`.
+
+The budget that follows is for the pinned v0.30.0: 16-token blocks and a utilization of 0.92.
+
 **Worked budget: Llama-3.1-8B-Instruct, BF16.** The model has 32 layers, 32 query heads, 8 KV heads, head_dim 128,
 hidden 4,096 and vocab 128,256. It has 8,030,261,248 parameters (computed from the config shape).
 
@@ -809,6 +888,10 @@ and the lab no longer agree. Your `Available KV cache memory: … GiB` log line 
 | at 32,768 (2,048 blocks) | 1.15× | 13.99× |
 | at 131,072, the model default (8,192 blocks = 16 GiB) | **does not start** | 3.50× |
 | with `--kv-cache-dtype fp8` (1 MiB per block) | 4,727 blocks, 75,632 tokens | 57,297 blocks, 916,752 tokens |
+
+With the 64-token blocks of v0.34.0 and the same 4.62 GiB, the L4 has 590 blocks of 8 MiB. The new rule also changes
+the memory. With the estimates of the lab, it gives about 5.8 GB of KV on the L4, against 4.96 GB here. This number is
+arithmetic, not a measurement ([serving-engine §4](../serving-engine/PRIMER.md), verify).
 
 The L4 row shows the most common failure of a first deployment. With no `--max-model-len`, one 131,072-token request
 needs 16 GiB of KV. Then `_check_enough_kv_cache_memory` raises "To serve at least one request with the model's max
@@ -848,6 +931,13 @@ of that state at block boundaries for prefix caching.
 `HybridKVCacheCoordinator.find_longest_cache_hit` iterates to a fixed point where every group accepts the hit length.
 `--disable-hybrid-kv-cache-manager` allocates every layer as full attention (simpler, more memory).
 
+**From v0.35.0, the spec and the allocation policy are separate `(verify)`.** One `AttentionSpec` says how a layer
+stores its KV, and a manager class says when vLLM allocates and frees the blocks. `FullAttentionSpec` and
+`SlidingWindowSpec` are gone. `SlidingWindowManager.max_admission_blocks` now gives the limit for admission.
+
+Release v0.35.0 also removed `mamba_cache_mode`. The setting `prefix_cache_retention_interval` (default 0) stays, and
+it is already in `5840d95`. It controls how many sliding-window or Mamba states stay in the cache `(verify)`.
+
 ---
 
 ## 5. The model runner and the executor
@@ -867,6 +957,8 @@ of that state at block boundaries for prefix caching.
 The Ray default comes from `vllm/envs.py` and `Executor.get_class`. In `vllm/envs.py`,
 `VLLM_USE_RAY_V2_EXECUTOR_BACKEND` defaults to `"1"`, with the comment "use RayExecutorV2 (MQ-based) instead of
 RayDistributedExecutor (compiled-graph backend)".
+Release v0.33.0 removed the legacy executor and this variable. From that release, `RayExecutorV2` is the only Ray
+executor `(verify)`.
 
 `MultiprocExecutor.collective_rpc` enqueues `(method, args, kwargs, output_rank)` on one `MessageQueue`
 (`vllm/distributed/device_communicators/shm_broadcast.py`). The queue has two parts:
@@ -930,6 +1022,9 @@ stages:
    `capture_model`. `capture_model` captures the largest shapes first, "so that the smaller shapes can reuse the
    memory pool". Then it does a warmup of the sampler at maximum shape. It logs "Graph capturing finished in N secs,
    took X GiB". EngineCore logs "init engine (profile, create kv cache, warmup model) took N s".
+
+From v0.34.0 on CUDA, stage 5 reserves only addresses, and vLLM commits the memory of the blocks after stage 6 (§4.7,
+verify).
 
 At runtime, each step is two RPCs: `execute_model(scheduler_output)`, then `sample_tokens(grammar_output)`. Thus
 EngineCore can compute the structured-output bitmask while the forward runs (`EngineCore.step`).
@@ -1009,6 +1104,9 @@ decoding work together without host syncs.
 
 ### 5.4 Model runner V1: the persistent batch (fallback and contrast)
 
+**This section is history from v0.34.0 `(verify)`.** That release removed MRV1 and all the MRV1 files that this section
+names. The comparison still shows why the slots of MRV2 exist. To read the MRV1 code, check out `5840d95`.
+
 `vllm/v1/worker/gpu_model_runner.py: GPUModelRunner` runs when MRV2 refuses a configuration (Section 1.4) or when
 `VLLM_USE_V2_MODEL_RUNNER=0`. It keeps an `InputBatch` (`vllm/v1/worker/gpu_input_batch.py`). An `InputBatch` is a set of
 arrays with a constant capacity and one row for each request. They include `token_ids_cpu_tensor`
@@ -1081,6 +1179,13 @@ dynamic speculation, the $q$ of each tier gets its own list (`_set_cudagraph_siz
 
 A batch of $n$ tokens replays the next captured size up (a 3-token decode replays size 4). Larger batches run
 without graphs. `--performance-mode interactivity` captures every size 1–32 to decrease the padding.
+
+**From v0.34.0, prefill and decode have separate lists `(verify)`.** `prefill_cudagraph_capture_token_sizes` and
+`max_prefill_cudagraph_capture_tokens` count tokens. `decode_cudagraph_capture_request_sizes` and
+`max_decode_cudagraph_capture_requests` count requests. The two older settings, `cudagraph_capture_sizes` and
+`max_cudagraph_capture_size`, are deprecated. The grid above is still the default at v0.36.0, except on GPUs of the
+B200 class (SM100). There, vLLM captures prefill graphs up to 8,192 tokens and decode graphs up to `max_num_seqs`
+requests.
 
 ```mermaid
 flowchart LR
@@ -1167,6 +1272,9 @@ the kernel computes attention over that prefix one time. Then it merges the resu
 (`use_cascade_attention`, `_compute_cascade_attn_prefix_len`). Cascade attention is off with async speculative
 decoding and with `--disable-cascade-attn`.
 
+Release v0.32.0 removed cascade attention from vLLM, with `num_common_prefix_blocks` and `use_cascade_attention`.
+Release v0.35.0 also removed the flag. Thus, do not set `--disable-cascade-attn` on a current release `(verify)`.
+
 ### 6.3 How a backend is chosen
 
 `get_attn_backend` (`vllm/v1/attention/selector.py`) collects the head size, dtype, KV dtype, MLA, sinks, sliding
@@ -1192,15 +1300,26 @@ The floors come from the `supports_compute_capability` of each backend:
 - `triton_attn.py`: any.
 - `mla/flashmla.py`: major 9 or 10.
 
-The FA version comes from `get_flash_attn_version` (`fa_utils.py`). It is FA3 on SM90, FA4 on SM100 when there is
+The FA version comes from `get_flash_attn_version` (`fa_utils.py`). At `5840d95`, it is FA3 on SM90, FA4 on SM100 when there is
 support for it, and FA2 in all other cases. You can override it. If `--block-size` excludes a backend with a higher
 priority, the selector gives a warning. It suggests that you remove the flag.
+
+The table does not show two details of the code. `TURBOQUANT` is the last entry of each list for standard attention.
+On a B200, FlashAttention is first for non-causal attention.
+
+At v0.36.0, the order and the floors are the same as at `5840d95`, but one FA version is different `(verify)`. On an
+H100 with FP8 KV, `get_flash_attn_version` now gives FA4, not FA3, if FA4 is available and you do not set a version.
+The log message in `fa_utils.py` gives the reason: "FA4 runs FP8 KV cache natively on SM90".
+
+This applies when K and V have the same head size, and that size is 64, 96, 128, 192 or 256. It does not apply with a
+softcap on the logits, or with `VLLM_BATCH_INVARIANT` on.
 
 **In one line each.**
 
 - *FlashAttention* (vLLM's fork, `vllm.vllm_flash_attn`): one varlen kernel for mixed batches, paged KV through
-  `block_table`, and block sizes in multiples of 16. It supports FP8 KV with descales only with FA3 on SM 9.0 or
-  FA4 on SM 10.x (`flash_attn_supports_kv_cache_dtype` in `fa_utils.py`). On an L4 or A100, `--kv-cache-dtype fp8`
+  `block_table`, and block sizes in multiples of 16. At `5840d95`, it supports FP8 KV with descales only with FA3 on SM 9.0
+  or FA4 on SM 10.x (`flash_attn_supports_kv_cache_dtype` in `fa_utils.py`). At v0.36.0, SM 9.0 usually runs FA4 for
+  this (the paragraph above, verify). On an L4 or A100, `--kv-cache-dtype fp8`
   makes the selector skip FlashAttention and use FlashInfer. FlashAttention also supports sliding windows. FA3 supports CUDA
   graphs of mixed batches, and FA2 only of uniform batches (the algorithm is in
   [`../flash-attention/`](../flash-attention/)).
@@ -1303,7 +1422,8 @@ bit-identical.
    compilation to a thread pool. The request waits in `WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR`. During that time,
    the scheduler skips the request (`Scheduler._try_promote_blocked_waiting_request`).
 2. **Backend**: `--structured-outputs-config` sets `backend = auto` (default), `xgrammar`, `guidance`, `outlines`
-   or `lm-format-enforcer` (`vllm/config/structured_outputs.py`). There is one backend for each engine. The vLLM
+   or `lm-format-enforcer` (`vllm/config/structured_outputs.py`). Release v0.35.0 removed `lm-format-enforcer`
+   `(verify)`. There is one backend for each engine. The vLLM
    source says: "We do NOT support different backends on a per-request basis in V1". The constraints come from
    `SamplingParams.structured_outputs` (`json`, `regex`, `choice`, `grammar`, `json_object`, `structural_tag`).
 3. **Mask**: in each step, `Scheduler.get_grammar_bitmask` and then `grammar_bitmask` fill a packed int32
@@ -1313,7 +1433,8 @@ bit-identical.
    (`vllm/v1/worker/gpu/structured_outputs.py: StructuredOutputsWorker.apply_grammar_bitmask`, called from
    `GPUModelRunner.sample`). In MRV1, `apply_grammar_bitmask` does it (`vllm/v1/structured_output/utils.py`).
 4. **Advance**: `update_from_output` calls `accept_tokens`. `validate_tokens` validates the drafts in advance. An
-   invalid draft becomes `-1`, and the rejection sampler always rejects `-1`.
+   invalid draft becomes `-1`, and the rejection sampler always rejects `-1`. From v0.34.0, the scheduler keeps such
+   a draft, and the rejection sampler refuses it `(verify)`.
 
 Size: a 128,256-token vocabulary needs `ceil(128256 / 32) = 4,008` int32 words = 16,032 B per row. 256 rows are
 4.1 MB, and 1,024 rows are 16.4 MB. Thus the shared-memory chunk of the executor defaults to 24 MiB
@@ -1335,6 +1456,11 @@ Size: a 128,256-token vocabulary needs `ceil(128256 / 32) = 4,008` int32 words =
 - many model-specific **MTP** types (`deepseek_mtp`, `qwen3_next_mtp`, `glm4_moe_mtp`, …, in `MTPModelTypes`).
   They use the multi-token-prediction layers of the checkpoint again.
 - also `medusa`, `mlp_speculator`, `suffix`, `dflash`, `dspark`, `custom_class`.
+
+Release v0.33.0 removed `medusa` and `mlp_speculator`. At v0.36.0, `custom_class` is also gone, and a plugin registers
+its method with `register_speculative_method`. The three proposer files of `vllm/v1/spec_decode/` went away with MRV1
+in v0.34.0. The drafters are in `vllm/v1/worker/gpu/spec_decode/` `(verify)`. The
+[serving-engine primer](../serving-engine/PRIMER.md) names the newer drafters in its §7.
 
 **Scheduling.** Drafts are only more tokens to compute. The sequence is this:
 
@@ -1406,6 +1532,10 @@ checkpoint. If there is none, it treats the weights as unquantized, in `--dtype`
 | GPTQ / AWQ | `gptq`, `gptq_marlin`, `auto_gptq` / `awq`, `awq_marlin`, `auto_awq` | `AutoGPTQConfig` ("using Marlin kernels"), `AutoAWQConfig` (Triton, Marlin, XPU, with min capability 7.5) | |
 | llm-compressor | `compressed-tensors` | `CompressedTensorsConfig` | the schemes W8A8 FP8/INT8, W8A16 FP8, W4A16, W4A8, W4A4 NVFP4/MXFP4 (`compressed_tensors/schemes/`) |
 | vendor formats | `modelopt*`, `quark`, `torchao`, `inc`, `mxfp4`, `gpt_oss_mxfp4`, `moe_wna16`, `experts_int8`, … | different classes | deprecated: `fbgemm_fp8`, `fp_quant` |
+
+At v0.36.0, `fp_quant` is no longer an accepted name. The online names also include `mxfp4_hadamard32`,
+`nvfp4_weight_only` and `lut_b_moe`. In the kernel lists of the next paragraph, `Exllama` is gone, and the FP8 list has
+a new entry, `B12xTensorFp8` `(verify)`.
 
 vLLM selects the kernels for each layer. Weight-only int4/int8 layers go through `choose_mp_linear_kernel`. Its CUDA
 list is `CutlassW4A8`, `Machete` (Hopper only), `Marlin` (capability ≥ 7.5), `Conch`, `Exllama`, `TritonW4A16`,
@@ -1480,6 +1610,10 @@ Ada/Hopper/Blackwell tensor cores, but weight-only INT4 does not decrease the FL
 `--kv-cache-dtype fp8` is independent, and it halves the KV bytes (Section 4.7). You must measure the accuracy for
 each model and task (serving-engine primer).
 
+`--kv-cache-dtype` also accepts types below 8 bits. The list at v0.36.0 has NVFP4, TurboQuant (3 and 4 bits),
+UltraQuant (4 bits) and Octave (3 bits, on ROCm). NVFP4 and TurboQuant are already in `5840d95`. This primer did not
+check an accuracy number for any of them `(verify)`.
+
 ### 8.3 The loading path
 
 ```
@@ -1536,7 +1670,8 @@ adapter per batch), `--max-lora-rank` (16), `--max-cpu-loras` (host cache), `--f
 
 The scheduler applies the cap **only at admission**. After the RUNNING pass, `scheduled_loras` collects the adapters
 of the RUNNING requests. If the adapter of a WAITING request makes the count go above `max_loras`, the WAITING pass
-puts that request in `skipped_waiting`. It uses `continue`, not `break` (`Scheduler.schedule`). The cap never puts a
+puts that request in `skipped_waiting`. It uses `continue`, not `break` (`Scheduler.schedule`). From v0.31.0, the
+request goes back to the front of its queue (Section 3.3). The cap never puts a
 RUNNING request aside.
 
 Take the default of 1, and let the requests of adapter A run. Then the scheduler does not admit a request for adapter
@@ -1602,6 +1737,10 @@ Configure the KV connector with `--kv-transfer-config '{"kv_connector": "...", "
 `FlexKVConnectorV1`, `HF3FSKVConnector`, `MoRIIOConnector`, `MultiConnector` (it chains several). There are also
 example and bench connectors.
 
+`5840d95` also registers `HiSparseConnector` (§10.3). Release v0.36.0 has more names: `MooncakePullConnector`,
+`UMBPStoreConnector` and `PrefillBenchConnector`. The methods of the table are still there, and the base class has more
+of them, for example `may_load_async` `(verify)`.
+
 ### 10.2 Prefill/decode disaggregation with NIXL, step by step
 
 These steps come from `vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py` (pull mode, the
@@ -1621,7 +1760,7 @@ These steps come from `vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_sc
 5. The decode side sends a notification to the prefill side, and the prefill side frees the blocks. If no
    notification arrives, the lease frees them anyway. `kv_load_failure_policy` controls failed loads, and the
    default is recompute (`Scheduler._handle_invalid_blocks`). `nixl/tp_mapping.py` maps different TP layouts on the
-   two sides.
+   two sides. Release v0.36.0 removed that file, and the mapping now comes from the cache spec `(verify)`.
 
 ```mermaid
 sequenceDiagram
@@ -1649,8 +1788,19 @@ Routing, P:D ratios and the conditions in which disaggregation is worth its cost
 
 `--kv-offloading-size <GiB>` with `--kv-offloading-backend native|lmcache` adds a CPU KV tier through the same
 connector hooks (`CacheConfig.kv_offloading_size`). `OffloadingConnector` and `LMCacheConnectorV1` report external
-hits through `get_num_new_matched_tokens`. `vllm:external_prefix_cache_queries/_hits` counts these hits. The
-worked numbers for Llama-3.1-8B, a 4,000-token prompt and BF16 KV, are these:
+hits through `get_num_new_matched_tokens`. `vllm:external_prefix_cache_queries/_hits` counts these hits.
+
+**More tiers.** The native path can put more tiers behind the CPU tier: a file system (`fs`), an object store (`obj`)
+or a peer engine (`p2p`). The blocks go to host memory first, and from there to the next tier. The setting is
+`spec_name` = `TieringOffloadingSpec` in the configuration of `OffloadingConnector`. The code is already in `5840d95`,
+and the documentation of v0.36.0 describes it. A request can also set a limit on the tokens that it loads from the
+tiers, with `max_load_tokens` (experimental, verify).
+
+**HiSparse.** This is a different division of the KV, for models with sparse attention. The host holds the KV of the
+whole context. The GPU holds the active tail, the indexer cache and a hot set with LRU eviction. The code is
+already in `5840d95`, and the design page gives its status as "experimental", also at v0.36.0 `(verify)`.
+
+The worked numbers for Llama-3.1-8B, a 4,000-token prompt and BF16 KV, are these:
 
 ```
 KV to move       = 4,000 × 131,072 B = 524 MB (500 MiB)
@@ -1683,7 +1833,7 @@ The defaults are for `vllm serve` at `5840d95`. "GPU-dependent" values come from
 | `--max-model-len` | model maximum. `-1`/`auto` fits the length to memory. | per-request cap. One max-length request must fit. | — | — | — | A lower value lets small GPUs start. |
 | `--max-num-batched-tokens` | 2048 / 8192 / 16384 (GPU-dependent) | per-step budget, profiling size | lower under load | higher (longer mixed steps) | higher | more activations, thus less KV |
 | `--max-num-seqs` | 256 / 1024 | slots for RUNNING requests, sampler buffers, graph-size ceiling | — | higher at high occupancy | higher | more buffers |
-| `--max-num-active-seqs` (main after 0.30.0, verify) | = max-num-seqs | admission-only cap | more time in the queue | lower | lower | — |
+| `--max-num-active-seqs` (from v0.31.0) | = max-num-seqs | admission-only cap | more time in the queue | lower | lower | — |
 | `--long-prefill-token-threshold` | 0 (off) | per-request chunk cap | lower for short prompts behind long ones | fewer spikes | about the same | — |
 | `--enable-chunked-prefill` | on (decoders) | divides prompts across steps | about the same | lower | higher | — |
 | `--enable-prefix-caching` | on | block-hash reuse (Section 4) | much lower on shared prefixes | — | higher | CPU for the block hashes |
@@ -1709,6 +1859,22 @@ The defaults are for `vllm serve` at `5840d95`. "GPU-dependent" values come from
 | `--enable-lora`, `--max-loras`, `--max-lora-rank` | off, 1, 16 | Section 9 | — | higher (LoRA kernels) | adapter mix | slots |
 | `--kv-offloading-size` / `--kv-transfer-config` | unset | CPU tier / P/D connector (Section 10) | lower on reuse | less interference (P/D) | higher hit rate | host RAM |
 | `--attention-backend` | auto (Section 6.3) | forces a backend | — | — | — | — |
+
+On v0.36.0, these rows are different `(verify)`:
+
+- `--gpu-memory-utilization` is unset. On CUDA and ROCm, its value becomes 1.0 (Section 4.7). A lower value is a cap
+  that takes blocks away.
+- `--block-size` is 64 (Section 4.2).
+- `--cudagraph-capture-sizes` and `--max-cudagraph-capture-size` are deprecated (Section 5.5).
+- `--async-scheduling-depth` (2) and `--cache-aware-admission-window` (0) are new.
+
+The batch limits, `--watermark`, `--scheduler-reserve-full-isl` and `--long-prefill-token-threshold` have the same
+defaults. To see the defaults of your version, run `vllm serve --help=all`.
+
+> **On Google Cloud (samples, checked 2026-12-27).** The GKE samples repository pins old images: 32 image lines use
+> `vllm/vllm-openai:v0.10.0`, and 9 use `v0.8.5`. Both are older than the removal of the V0 engine (§1.2), so the
+> flags, defaults and metrics of this primer do not describe those pods. Change the tag before you compare numbers.
+> (verify)
 
 ![The estimated activation peak of the profiling pass against max_num_batched_tokens for Llama-3.1-8B in BF16, with 256 and 1,024 sampler rows.](figures/profiling-activations-vs-budget.svg)
 
@@ -1748,6 +1914,9 @@ are `model_name` and `engine`. `prometheus_client` exposes the counters with a `
 | `vllm:kv_block_lifetime_seconds`, `_idle_before_evict_`, `_reuse_gap_` | histograms | sampled block residency (`--kv-cache-metrics`) | the cache size for reuse |
 | `vllm:mm_cache_queries/_hits`, `vllm:lora_requests_info`, `vllm:cache_config_info`, `vllm:corrupted_requests`, `vllm:engine_sleep_state` | different types | MM cache, LoRA mix, `CacheConfig` as labels, NaN logits, sleep level. The `CacheConfig` labels are on a gauge set to 1 that emulates Info. | configuration and faults |
 
+The two waiting metrics and their labels are the same at v0.36.0. From v0.31.0, they count the queues of Section 3.3
+`(verify)`.
+
 Keep these queries:
 
 - hit rate `rate(vllm:prefix_cache_hits_total[5m]) / rate(vllm:prefix_cache_queries_total[5m])`,
@@ -1768,6 +1937,14 @@ Keep these queries:
 | `GPU KV cache size: … tokens, Maximum concurrency for … tokens per request: …x` | `update_kv_cache_capacity` | capacity |
 | `Graph capturing finished in … secs, took … GiB` | `GPUModelRunner.capture_model` | graph cost |
 | `init engine (profile, create kv cache, warmup model) took … s` | `EngineCore._initialize_kv_caches` | total startup |
+
+On a current release, three of these lines are different `(verify)`:
+
+- **The runner.** The two runner lines are gone from v0.34.0, because there is only one runner.
+- **The KV memory.** From v0.34.0, `Memory after warmup: … GiB free, …` gives the result, with the number of KV cache
+  blocks. `Available KV cache memory` is only the estimate before the warm-up.
+- **The attention backend.** From v0.35.0, the `Using …` lines are at DEBUG level. After the model load, vLLM logs one
+  summary of the backends that it selected.
 
 At runtime, `LoggingStatLogger.log` writes this line every `VLLM_LOG_STATS_INTERVAL` seconds (default 10.0, off
 with `--disable-log-stats`): `Avg prompt throughput: X tokens/s, Avg generation throughput: Y tokens/s, Running: R
@@ -1831,7 +2008,9 @@ flowchart TB
 
 The recipe runs the default runner, MRV2, whose input preparation is Triton kernels. Thus you examine the tensors
 that the kernels make, and you do not step through the arithmetic. To step through the input build line by line in
-NumPy, add `os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "0"`. Then use the MRV1 breakpoints in Section 13.3.
+NumPy, add `os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "0"`. Then use the MRV1 breakpoints in Section 13.3. This step
+works at `5840d95` and in the releases until v0.33.0. From v0.34.0, vLLM stops with an error for this value, because
+MRV1 is gone `(verify)`.
 
 ### 13.3 Where to put breakpoints
 
@@ -1846,9 +2025,15 @@ NumPy, add `os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "0"`. Then use the MRV1 bre
 | Why did generation stop, or why does vLLM mask a token? | Stop: `check_stop`, `IncrementalDetokenizer.update`. Mask: `Scheduler.get_grammar_bitmask`, then `StructuredOutputsWorker.apply_grammar_bitmask` (MRV2) or `structured_output/utils.py: apply_grammar_bitmask` (MRV1). |
 | Where did startup memory go? | `Worker.determine_available_memory`, `get_kv_cache_configs` |
 
+At v0.36.0, the MRV1 breakpoints are gone, and two functions have new names `(verify)`.
+`Scheduler._try_promote_blocked_waiting_request` is now `_handle_blocked_waiting_request`. `plan_kv_cache` in
+`vllm/v1/core/kv_cache_planning.py` replaces `get_kv_cache_configs`. The last section of
+[`source-map.md`](source-map.md) lists the other names that moved.
+
 Two cautions:
 
-- In a multi-process setup, long pauses can go past `VLLM_ENGINE_ITERATION_TIMEOUT_S` (default 60).
+- In a multi-process setup, long pauses can go past `VLLM_ENGINE_ITERATION_TIMEOUT_S` (default 60). Release v0.32.0
+  removed this variable. The timeout that stays is `VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` (default 300, verify).
 - Code inside compiled, graph-captured regions runs at capture, and then the graph replays it. Thus breakpoints
   there stop the program during warm-up, not during serving.
 
@@ -1867,6 +2052,9 @@ Two cautions:
 | `CUDA_LAUNCH_BLOCKING=1` | CUDA, not vLLM: synchronous launches, so that errors name the correct kernel. Use it with `--enforce-eager`. |
 | `VLLM_USE_V1`, `VLLM_ATTENTION_BACKEND`, `VLLM_TORCH_PROFILER_DIR` | **gone**: V1 is the only engine. Use `--attention-backend`. Use `--profiler-config`. |
 
+From v0.34.0, unset `VLLM_USE_V2_MODEL_RUNNER`: the value 0 causes an error, and the value 1 causes a warning
+`(verify)`.
+
 ### 13.5 Profiling
 
 To profile, do these steps:
@@ -1884,6 +2072,9 @@ only when you configure a profiler. In Perfetto, look for gaps between GPU kerne
 ranges, `GPUModelRunner._register_layerwise_nvtx_hooks`). Then run under `nsys profile -t cuda,nvtx`.
 `profiler: "cuda"` and `"proton"` are the other options.
 
+From v0.34.0, `--enable-layerwise-nvtx-tracing` is deprecated. It no longer traces each layer, and it marks only the
+calls to the compiled model `(verify)`.
+
 ### 13.6 Common errors
 
 | Symptom | Cause | Solution | Message source |
@@ -1900,6 +2091,38 @@ ranges, `GPUModelRunner._register_layerwise_nvtx_hooks`). Then run under `nsys p
 | Waiting increases, KV usage is low | The engine is budget-bound or blocked (LoRA cap, grammar compile, remote KV). | Read `num_requests_waiting_by_reason`. Increase `--max-num-seqs`/`--max-loras`. | metrics |
 | The first request after start is slow | The causes are a lazy JIT/compile and cold caches. | Send warm-up requests. Keep the compile cache on persistent storage. | logs |
 
+From v0.34.0 on CUDA, the default utilization is already 1.0, so an increase is not a solution on a default server.
+At v0.36.0, the image has CUDA 13.2.1 with the same architecture list, so SM 7.0 is still absent `(verify)`.
+
+### 13.7 On Google Cloud
+
+On the GPUs of Google Cloud, the engine is the same vLLM. The version of your container decides which sections of
+this primer apply. On TPUs, a plugin replaces the worker side of the engine.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| The engine at a pinned version (§13.1) | Cloud Run with a GPU, or GKE with a GPU node pool | GA | the serving lab deploys v0.30.0: [Cloud Run](../serving-engine/vllm-serving-lab/deploy/gcp/cloud-run/), [GKE](../serving-engine/vllm-serving-lab/deploy/gcp/gke/) |
+| Model runner, attention and KV layout on TPU, for JAX models (§4 to §6) | vLLM JAX (packages `vllm-tpu` and `tpu-inference` 0.35.0): a `TPUModelRunner`, a Pallas attention kernel and one JAX array of KV for each layer | open source, 2026-12-14 | not in a lab |
+| The same on TPU, for PyTorch models (§5.3, §5.5, §6) | `vllm-torchtpu` 0.34.0: the PyTorch runner and models of vLLM, `torch.compile(backend="tpu")` and Pallas kernels | open source, 2026-12-04 | not in a lab |
+| Defaults, metrics and log lines (§11, §12) | the vLLM container of Model Garden in the Gemini platform (the former Vertex AI), `vllm-serve-gpu` | tag of 2026-11-08 | not in a lab |
+| Flags for a latency target (§11) | GKE Inference Quickstart: profiles that Google measured for a model, an engine and an accelerator | GA | not in a lab |
+| A first manifest to read (§11) | the vLLM samples in `kubernetes-engine-samples` | samples, old image tags (§11) | not in a lab |
+
+**Which internals a TPU changes.** The front end, the interface of the scheduler and the design of the block pool stay.
+The runner, the attention kernel and the KV layout change. In vLLM JAX, the default kernel for non-MLA models is
+Ragged Paged Attention v3.
+
+The selection of §6.3 does not apply in vLLM JAX. The plugin sets the backend name to `FLASH_ATTN`, or to
+`FLASH_ATTN_MLA` for an MLA model. You can also select a backend that the plugin registers. For PyTorch models, the README of `vllm-torchtpu` recommends that
+plugin, on TPU v7x (Ironwood).
+
+**Which version is in the container.** The tag of the Model Garden image has a date and no vLLM version. Run
+`vllm --version` in the container before you apply a default from this primer. The date is before v0.34.0, thus
+16-token blocks are probable, but this is an inference. For numbers that you can compare with this primer, use the
+image of the serving lab, which pins v0.30.0.
+
+Checked 2026-12-27 (verify).
+
 ---
 
 ## 14. vLLM vs SGLang vs TensorRT-LLM
@@ -1907,21 +2130,23 @@ ranges, `GPUModelRunner._register_layerwise_nvtx_hooks`). Then run under `nsys p
 All three now share the core ideas (paged KV, continuous batching with chunked prefill, CUDA graphs, speculative
 decoding, P/D disaggregation, FP8/FP4). Thus the useful comparison is about architecture. The vLLM facts come from
 this primer. The SGLang and TensorRT-LLM facts come from their READMEs (`sgl-project/sglang`, `NVIDIA/TensorRT-LLM`,
-fetched 2026-09-26). Anything more specific is `(verify)`.
+fetched 2026-09-26). Anything more specific is `(verify)`. The second check on 2026-12-27 read the source of SGLang 1.0.1
+and the release notes of TensorRT-LLM 1.3.0.
 
 | Dimension | vLLM | SGLang | TensorRT-LLM |
 |---|---|---|---|
 | Execution | PyTorch model code, `torch.compile` pieces + CUDA graphs, custom CUDA/Triton kernels | PyTorch runtime with a "zero-overhead CPU scheduler" (README) | "Architected on PyTorch", with a Python LLM API. Custom attention/GEMM/MoE kernels (README). In the past, ahead-of-time TensorRT engines. |
 | Prefix reuse | block-hash chain, LRU free queue (Section 4) | RadixAttention, a radix tree over token sequences (README, SGLang paper) | "KV cache reuse" (README news). The structure is `(verify)`. |
-| Structured output | an xgrammar/guidance/outlines bitmask that overlaps the forward | "compressed finite state machine" (README news, 2024). The current backends are `(verify)`. | guided decoding together with speculation (README news) |
+| Structured output | an xgrammar/guidance/outlines bitmask that overlaps the forward | "compressed finite state machine" (README news, 2024). At 1.0.1, the backends are `xgrammar`, `outlines` and `llguidance` (verify). | guided decoding together with speculation (README news) |
 | Disaggregation | KV connector API: NIXL, LMCache, Mooncake, … | P/D disaggregation, large-scale EP (README) | disaggregated serving, wide EP (README) |
 | Hardware | NVIDIA, AMD, TPU, CPU, XPU, platform plugins | NVIDIA, AMD, Intel Xeon, Google TPU, Ascend (README) | NVIDIA only |
 | Serving entry | `vllm serve` (OpenAI-compatible) | OpenAI-compatible server | `trtllm-serve`. It integrates with Dynamo and Triton Inference Server (README). |
 
 This is what the rows mean as mechanisms:
 
-- **Prefix reuse: hash chain versus radix tree.** vLLM hashes each full 16-token block one time, when the tokens
-  arrive (in the EngineCore input thread). A lookup is one dictionary probe for each block, until the first miss.
+- **Prefix reuse: hash chain versus radix tree.** vLLM hashes each full block one time, when the tokens
+  arrive (in the EngineCore input thread). A block has 16 tokens at `5840d95` and 64 from v0.34.0. A lookup is one
+  dictionary probe for each block, until the first miss.
   Thus the cost is proportional to the block count of the prompt, and the reuse is in whole blocks. The engine
   always recomputes the last partial block (Section 4.4).
 
@@ -1930,21 +2155,23 @@ This is what the rows mean as mechanisms:
     parent. Its cost is a tree walk, and node splits on insert, on the CPU path of the scheduler.
 
     Eviction is LRU over leaves. This eviction gives the same "tail before root" order as in vLLM. In vLLM, that order
-    comes from the way vLLM frees each chain: in reverse, onto an LRU queue. It is `(verify)` if current SGLang still
-    uses pages of one token.
+    comes from the way vLLM frees each chain: in reverse, onto an LRU queue. SGLang 1.0.1 matches whole
+    pages, and the page size is a setting. Model overrides select, for example, pages of 1, 64 or 128 tokens `(verify)`.
 
 - **Structured output: overlap versus skip.** The lever of vLLM is overlap. The CPU computes the bitmask while
   the GPU runs the forward (Section 7.3). Thus a grammar costs almost nothing per step if the mask is ready in time.
   The compressed-FSM idea from the SGLang paper adds a skip. Where the grammar permits only one continuation (a
-  constant key name, a bracket), the engine appends several tokens without a model step. The current SGLang backends,
-  and if they still jump forward, are `(verify)`.
+  constant key name, a bracket), the engine appends several tokens without a model step. In SGLang 1.0.1, this check
+  found no grammar backend that still does it, thus the skip is probably history `(verify)`.
 - **Execution: JIT versus ahead-of-time.** vLLM compiles with `torch.compile` at startup and caches the result
   (Section 5.5). In the past, TensorRT-LLM built a TensorRT engine ahead of time for each model, parallel layout and
   GPU. The result was fast fused kernels, a long build, and a new build after any change. Its README now puts a
-  PyTorch-based architecture first. How much of the engine-build path stays in a typical deployment is `(verify)`.
+  PyTorch-based architecture first. Release 1.3.0 (2026-11-20) removed the TensorRT engine and its build step. PyTorch
+  is now the only back end, so the ahead-of-time path is history `(verify)`.
 - **Disaggregation: where the transfer hooks live.** In vLLM, the KV transfer is a plugin with a scheduler half and a
   worker half (Section 10.1). Thus the same engine binary serves prefill, decode or both, as the configuration sets.
-  The equivalent interfaces in SGLang and TensorRT-LLM are `(verify)`.
+  SGLang 1.0.1 has sender and receiver classes for each transfer back end (`nixl`, `mooncake`, `mori`, `ascend`). The
+  equivalent interface in TensorRT-LLM is `(verify)`.
 
 As a design argument, not a benchmark claim:
 
@@ -1966,6 +2193,9 @@ endpoint.
 ## In a design review
 
 ### The two-minute walkthrough
+
+The numbers in this walkthrough are for the pinned v0.30.0. For v0.34.0 or later, say "64-token blocks". Also say that
+vLLM measures the memory for the pool after the warm-up (§4.2, §4.7).
 
 "A request comes to the API server. The API server applies the chat template, tokenizes the request and sends an
 `EngineCoreRequest` over ZMQ to the EngineCore process. The input thread of EngineCore builds a `Request` and hashes
@@ -2021,6 +2251,9 @@ Concurrency is max_num_seqs, bounded by that capacity."
     The 131k default context needs 16 GiB for one request. Thus the engine refuses to start until you decrease
     `--max-model-len` (16k gives 2.3× concurrency). The log line `Available KV cache memory` replaces the estimate.
 
+    These are the defaults of the pinned v0.30.0. From v0.34.0, a block has 64 tokens and 8 MiB. vLLM then measures the
+    pool after the warm-up, and you read `Memory after warmup` (Section 4.7, verify).
+
 4. **Why recompute on preemption instead of swapping, and how much does it cost?**
 
     The V1 scheduler has no swap path. A CPU tier exists as a connector (`--kv-offloading-size`), not as preemption.
@@ -2036,7 +2269,7 @@ Concurrency is max_num_seqs, bounded by that capacity."
 5. **A prompt is fully cached. Why are 16 tokens still computed?**
 
     The last prompt token must run to produce logits. Thus the cap on the hit is `num_tokens − 1`. Hits are whole
-    blocks, so the engine recomputes the final block.
+    blocks, so the engine recomputes the final block. With the default block of v0.34.0, that is 64 tokens.
 
 6. **Where are stop conditions checked?**
 
@@ -2046,7 +2279,7 @@ Concurrency is max_num_seqs, bounded by that capacity."
 
 7. **Two tenants share a system prompt but use different LoRA adapters. Do they share KV?**
 
-    No. The adapter name is an extra key in every block hash. With the default `--max-loras 1`, they cannot even
+    No. The adapter name (from v0.31.0, also its path) is an extra key in every block hash. With the default `--max-loras 1`, they cannot even
     share a step. The scheduler does not admit the requests of the second adapter while any request on the first is
     RUNNING. Thus the TTFT of the requests of the second adapter includes whole generations of the other tenant.
     These requests can starve under steady first-tenant traffic.
@@ -2070,17 +2303,17 @@ Concurrency is max_num_seqs, bounded by that capacity."
 | `num_computed_tokens` | how far the engine has computed the KV of a request. The scheduler moves it toward `num_tokens_with_spec`. |
 | chunked prefill | the computation of a prompt over several steps. Each chunk is not more than the token budget of its step. |
 | preemption | the release of the blocks of a RUNNING request and the return of that request to the queue, for recompute |
-| KV block / null block | `block_size` token slots (default 16) per layer of a group / block 0, a placeholder |
-| block hash, extra keys | the hash of (parent hash, block tokens, extra keys: LoRA name, MM item id and offset, cache salt, prompt-embeds digest) |
+| KV block / null block | `block_size` token slots (default 16, and 64 from v0.34.0) per layer of a group / block 0, a placeholder |
+| block hash, extra keys | the hash of (parent hash, block tokens, extra keys: LoRA name (from v0.31.0, also the path), MM item id and offset, cache salt, prompt-embeds digest) |
 | free block queue | a doubly linked list of free blocks in reuse order. Cached blocks are at the tail. |
 | KV cache group | layers that share a cache type and a block table (hybrid models have several) |
 | slot mapping | for each token, `block_id × block_size + offset`, the location where the engine writes its K/V |
-| persistent batch / Model Runner V2 | the incrementally updated `InputBatch` of MRV1 / slot-based request state on the GPU, with Triton input preparation |
+| persistent batch / Model Runner V2 | the incrementally updated `InputBatch` of MRV1 (until v0.33.0) / slot-based request state on the GPU, with Triton input preparation |
 | piecewise / full CUDA graph | graphs over compiled pieces between attention ops / one graph for the whole forward |
 | capture size | a token count that has a captured graph. The engine pads a batch up to one. |
 | async scheduling | the schedule of step $N+1$ while step $N$ runs, with output placeholders |
 | attention backend | a pluggable kernel family (FlashAttention, FlashInfer, Triton, MLA variants) |
-| cascade attention | attention over a shared prefix one time, then a merge with per-request suffixes |
+| cascade attention | attention over a shared prefix one time, then a merge with per-request suffixes. vLLM removed it in v0.32.0. |
 | logits processor | a batch-level class that changes logits (min tokens, logit bias, min-p, custom) |
 | bitmask | a packed permitted-token mask from a grammar, a row per structured request and position |
 | rejection sampler, bonus token | the component that does the verification of drafts against the target / the extra target token when all drafts pass |
@@ -2107,6 +2340,13 @@ numbers. The main files are these:
 - `vllm/v1/metrics/{loggers,stats}.py`, `vllm/entrypoints/`, `docker/Dockerfile`.
 
 Other engines: the `README.md` of `sgl-project/sglang` and of `NVIDIA/TensorRT-LLM` (main, fetched 2026-09-26).
+
+The second check, on 2026-12-27, read these sources:
+
+- vLLM at `5840d95` and at the tag v0.36.0, with the commit history between the tags
+- SGLang at v1.0.1, and the release notes of TensorRT-LLM v1.3.0
+- `vllm-project/tpu-inference` (main) and the README of `vllm-project/vllm-torchtpu`
+- `GoogleCloudPlatform/kubernetes-engine-samples` and `GoogleCloudPlatform/vertex-ai-samples` (main)
 
 **Papers**:
 
@@ -2144,22 +2384,29 @@ Other engines: the `README.md` of `sgl-project/sglang` and of `NVIDIA/TensorRT-L
 
 ## Verify list (dated 2026-09-26)
 
+The second check on 2026-12-27 compared this list with the source of vLLM v0.36.0. Rows with an answer now give the
+version. The other rows are still open `(verify)`.
+
 | Item | Value used | Why it needs a check |
 |---|---|---|
-| vLLM state | `main` at `5840d95` (2026-09-25), PyPI latest 0.30.0 (2026-09-22), `torch == 2.13.0` build pin | `main` moves daily. The line numbers in `source-map.md` go out of date. |
-| Flags newer than the wheel | `--max-num-active-seqs` and `--long-prefill-token-threshold-adaptive` are in `SchedulerConfig`/`EngineArgs` at `5840d95` but not at the `v0.30.0` tag | `vllm serve` from the 0.30.0 wheel rejects them. Read the release notes of the next release. |
-| Model Runner V2 | the default when vLLM supports the configuration. The README still says "[Experimental]". | The defaults and the unsupported-feature list change often. |
-| V0 removal | V1 is the only engine. `VLLM_USE_V1` is absent. | This primer does not record the release that removed V0. |
+| vLLM state | `main` at `5840d95` (2026-09-25), PyPI latest 0.30.0 (2026-09-22), `torch == 2.13.0` build pin. On 2026-12-27: v0.36.0 (2026-12-24, on PyPI 2026-12-25), `torch == 2.14.0`, Python 3.11 or later | `main` moves daily. The last section of `source-map.md` lists what moved until v0.36.0. |
+| Flags newer than the wheel | Answered: v0.31.0 has `--max-num-active-seqs` and `--long-prefill-token-threshold-adaptive`. | `vllm serve` from the pinned 0.30.0 wheel rejects them. |
+| Model Runner V2 | Answered: it is the only runner from v0.34.0. Release v0.33.0 removed the README that said "[Experimental]". | The design page at v0.36.0 still says "not yet feature-complete". |
+| V0 removal | Answered: v0.11.0 removed the V0 engine, and v0.11.1 removed `VLLM_USE_V1`. | no open question |
+| Default block size | 16 until v0.33.0, 64 from v0.34.0 | A backend can select a different size. Read the startup log. |
+| KV pool after the warm-up | the default on CUDA and ROCm from v0.34.0 (4.7) | from the source, not from a run |
 | GPU memory seen by CUDA | L4 22.49 GiB, H100 80 GB 79.65 GiB (the `sizing.GPUS` table of the serving lab) | typical driver-reported totals, not measured in this session |
 | Memory bandwidth and peaks | L4 300 GB/s, 121 BF16 / 242.5 FP8 dense TFLOP/s. H100 SXM 3.35 TB/s, 989 / 1,979. | spec sheets (`roofline.specs` in layer 01). The primer uses them only for floors and roofline times. |
-| Non-KV overheads in 4.7 | L4 0.42 + 0.5 + 0.2 GiB, H100 1.67 + 0.5 + 0.2 GiB (`servelab.sizing.overhead_estimate`) | estimates. Read `Available KV cache memory` and the graph-capture lines from the logs. |
+| Non-KV overheads in 4.7 | L4 0.42 + 0.5 + 0.2 GiB, H100 1.67 + 0.5 + 0.2 GiB (`servelab.sizing.overhead_estimate`) | estimates for v0.30.0. Read `Available KV cache memory` and the graph-capture lines from the logs. From v0.34.0, read `Memory after warmup`. |
 | Quantized checkpoint layout | FP8 and GPTQ/AWQ keep `embed_tokens`, `lm_head` and norms in BF16. INT4 at 4.16 bits per weight. | typical of llm-compressor, GPTQ and AWQ exports. Examine the `quantization_config` of the checkpoint. |
 | Link and storage rates | NVLink 4 450 GB/s per direction, storage read 2 GB/s (assumed) | datasheet peak and an assumption. Measure the rates that you get. |
-| Ray against `mp` step overhead | the same `MessageQueue` control plane since `RayExecutorV2` | This primer has no measurement. |
-| Same-step prefix hits | vLLM hashes blocks at allocation. Thus a later request in the same `schedule()` can get a hit on them. | inferred from `allocate_slots`. Do a test to make sure. |
+| Ray against `mp` step overhead | the same `MessageQueue` control plane with `RayExecutorV2`, also at v0.36.0 | This primer has no measurement, and the second check found none. |
+| Same-step prefix hits | Answered from a source comment of v0.36.0: possible for full blocks of full attention (4.5). | Nobody ran the case here. |
 | DeepSeek-V3 MLA shape | 61 layers, latent 512 + RoPE 64 | This primer did not fetch the model config. |
-| NIXL proxy convention | the prefill request with `max_tokens = 1` and `do_remote_decode` | Proxy and router implementations are different. |
-| GGUF and bitsandbytes loaders | not in the loader registry at this commit: out-of-tree plugins `vllm-gguf-plugin` 0.0.5 and `vllm-bnb-plugin` 0.0.3. The quantization topic read them on 2026-09-26. | plugin versions, and if either returns in-tree |
+| NIXL proxy convention | the prefill request with `max_tokens = 1` and `do_remote_decode`. The scheduler side is the same at v0.36.0. | Proxy and router implementations are different. The second check did not read a proxy. |
+| GGUF and bitsandbytes loaders | not in the loader registry at `5840d95` or at v0.36.0: out-of-tree plugins `vllm-gguf-plugin` 0.0.5 and `vllm-bnb-plugin` 0.0.3, the same versions on 2026-12-27 | plugin versions, and if either returns in-tree |
+| KV types below 8 bits | the names in the `--kv-cache-dtype` list of v0.36.0 (8.2) | no accuracy or throughput number checked |
 | `--enforce-eager` ITL cost | larger on small models than on large ones | Measure it in the serving lab. |
-| SGLang and TensorRT-LLM specifics marked `(verify)` | from READMEs and the SGLang paper only | Examine their docs and code before a decision. |
+| SGLang and TensorRT-LLM specifics marked `(verify)` | SGLang 1.0.1 from its source, TensorRT-LLM 1.3.0 from its release notes. The other items come from READMEs and the SGLang paper. | Examine their docs and code before a decision. The second check did not read the KV manager of TensorRT-LLM. |
 | Orchestrator support | llm-d, Dynamo and KServe integrate vLLM | from FACTS.md (Dynamo) and project descriptions. Examine each support matrix. |
+| Google Cloud | the two TPU plugins, the Model Garden image and the GKE samples (13) | The second check did not find the vLLM version in the Model Garden image or in the Inference Quickstart profiles. |

@@ -37,6 +37,12 @@ hits obey the block rules of vLLM, and its TTFTs come from a roofline model. Whe
 The passwords and the token key in `compose.yaml` are local-only defaults, because `compose.yaml` binds the ports to 127.0.0.1.
 For anything shared, set your own `MEMLAB_TOKEN_KEY` and `MEMLAB_PG_PASSWORD` in your shell.
 
+## The pgvector pin
+
+The image pin is 0.8.6. On 2026-12-27 the current release is 1.0.0 (2026-12-08), and nobody ran this path on it
+(verify). If you move the pin, HNSW iterative scans are on by default. The `pg17` images of 1.0.0 use Debian Trixie, so make
+the volume again (`./down.sh`) and do not use the old data directory. This deletes the local data.
+
 ## Cost
 
 This local setup costs nothing more than the CPU of your laptop and about 1 GB of disk for the images.

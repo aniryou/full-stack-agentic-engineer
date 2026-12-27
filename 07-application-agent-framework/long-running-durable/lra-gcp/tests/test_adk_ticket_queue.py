@@ -2,6 +2,7 @@
 semantics, staleness routing, and the notebook 04 grader. Offline (no model); skipped without the adk extra."""
 
 import asyncio
+import importlib
 import sys
 import warnings
 from pathlib import Path
@@ -111,3 +112,37 @@ def test_rerun_on_resume_only_matters_for_the_node_that_interrupted():
         return Workflow(name="flagged", edges=[tuple(nodes)])
 
     assert check_adk_workflow(rerun_flagged_queue) == "adk workflow ok"
+
+
+def _load_main(monkeypatch, **env):
+    """Import the Cloud Run entry point with only the given settings, as a new container does."""
+    for name in ("SESSION_SERVICE_URI", "ARTIFACT_SERVICE_URI", "GOOGLE_CLOUD_PROJECT",
+                 "TRIGGER_OIDC_AUDIENCE", "TRIGGER_OIDC_SERVICE_ACCOUNTS"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delitem(sys.modules, "examples.adk_ticket_queue.main", raising=False)
+    return importlib.import_module("examples.adk_ticket_queue.main")
+
+
+TRIGGER = "/apps/adk_ticket_queue/trigger/pubsub"
+PUSH = {"message": {"data": "e30=", "messageId": "1"}, "subscription": "projects/p/subscriptions/s"}
+
+
+def test_cloud_run_entry_point_starts_without_a_trigger_audience(monkeypatch):
+    """ADK >= 2.12 raises at import if a trigger route has no OIDC audience and no verifier."""
+    testclient = pytest.importorskip("fastapi.testclient")
+    for env in ({}, {"TRIGGER_OIDC_SERVICE_ACCOUNTS": "push@p.iam.gserviceaccount.com"}):
+        client = testclient.TestClient(_load_main(monkeypatch, **env).app)
+        assert client.get("/healthz").json() == {"ok": True}
+        assert client.post(TRIGGER, json=PUSH).status_code in (404, 405)      # the route is off, not open
+
+
+def test_cloud_run_entry_point_authenticates_the_trigger_route(monkeypatch):
+    testclient = pytest.importorskip("fastapi.testclient")
+    main = _load_main(monkeypatch, TRIGGER_OIDC_AUDIENCE="https://agent.example",
+                      TRIGGER_OIDC_SERVICE_ACCOUNTS="push@p.iam.gserviceaccount.com, ops@p.iam.gserviceaccount.com")
+    assert main.TRIGGER_ACCOUNTS == ["push@p.iam.gserviceaccount.com", "ops@p.iam.gserviceaccount.com"]
+    client = testclient.TestClient(main.app)
+    assert client.get("/healthz").json() == {"ok": True}
+    assert client.post(TRIGGER, json=PUSH).status_code in (401, 403)          # on, and no token: rejected

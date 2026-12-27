@@ -129,8 +129,10 @@ def normalize_stream(dialect: str, events: list) -> list:
 
 
 # The model catalogue: USD per 1M tokens (input, output, cached input[, cache write]). Hosted prices dated 2026-09-26
-# (verify): the Gemini rows equal scalelab.capacity.PRICES (checked 2026-09-05, unchanged), the others LiteLLM's price
+# (verify): the Gemini rows equal scalelab.capacity.PRICES (checked 2026-09-05), the others LiteLLM's price
 # file @849f303. A cache write without its own price bills at the input rate.
+# Read again on 2026-12-27: the gemini-3.8-flash row is its list price from 2027-01-01, as in scalelab.capacity; the
+# introductory price through 2026-12-31 was (0.75, 3.75, 0.075). The other rows are unchanged where a price was read (verify).
 @dataclass(frozen=True)
 class Model:
     name: str
@@ -146,7 +148,7 @@ CATALOGUE = {m.name: m for m in [
     Model("gemini-3.5-flash", "google", "gemini", (1.50, 9.00, 0.15), 1_048_576, frozenset({"tools", "reasoning"})),
     Model("gemini-3.5-flash-lite", "google", "gemini", (0.30, 2.50, 0.03), 1_048_576, frozenset({"tools", "reasoning"})),
     Model("gemini-3.1-flash-lite", "google", "gemini", (0.25, 1.50, 0.025), 1_048_576, frozenset({"tools", "reasoning"})),
-    Model("gemini-3.8-flash", "google", "gemini", (0.75, 3.75, 0.075), 1_048_576, frozenset({"tools", "reasoning"})),
+    Model("gemini-3.8-flash", "google", "gemini", (1.50, 7.50, 0.15), 1_048_576, frozenset({"tools", "reasoning"})),
     Model("gemini-3.1-pro-preview", "google", "gemini", (2.00, 12.00, 0.20), 1_048_576, frozenset({"tools", "reasoning"})),
     Model("gpt-5.4-mini", "openai", "openai", (0.75, 4.50, 0.075), 272_000, frozenset({"tools", "reasoning"})),
     Model("claude-haiku-4-5", "anthropic", "anthropic", (1.00, 5.00, 0.10, 1.25), 200_000, frozenset({"tools", "reasoning"})),

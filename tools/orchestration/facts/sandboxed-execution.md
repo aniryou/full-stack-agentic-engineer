@@ -1,5 +1,20 @@
 # FACTS — 07 · sandboxed-execution (researched 2026-09-26)
 
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - GKE Sandbox: `sandbox_config.type` accepts `GVISOR` and, from provider 8.8.0 (2026-10-21), `MICROVM`. Its GA and
+>   its limits come from a search extract (verify).
+> - gVisor is a CNCF Sandbox project, and its repository is `gvisor/gvisor`. It needs Linux 5.9 or later, not 5.6.
+> - A measured gVisor restore exists: 939 ms from disk and 71 ms from the page cache, for a 2 GiB program (gVisor's
+>   blog, 2026-11-12).
+> - Kubernetes 1.38 has an alpha per-pod PID limit, `limits.pids`, and an alpha `podNetwork: Isolated`. Both are off
+>   by default.
+> - agent-sandbox is at v1.0.15 (the lab pins v1.0.2), Kata at 4.5.0 and Firecracker at v1.19.0.
+> - The policy `secure-sandbox-policy` of agent-sandbox requires the gVisor node selector and toleration in a
+>   `Sandbox`; the lab's template has them now.
+> - Cloud Run sandboxes are a public preview (2026-07-09), with no outbound network by default.
+
 Source of truth for the `sandbox-core` / `sandbox-lab` builders and reviewers. Extends `$SP/FACTS.md` (not repeated here).
 `$REF` = `$SP/ref`. Every bullet names its source. **(unverified)** = not found in a source; best knowledge + why.
 Upstream snapshots: gvisor `849f391` (2026-09-25), k8s-website `af194d7` (2026-09-26), firecracker `edb6061` (2026-09-25),

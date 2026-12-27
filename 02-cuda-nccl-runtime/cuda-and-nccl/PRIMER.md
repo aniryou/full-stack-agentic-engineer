@@ -1,7 +1,8 @@
 # The GPU software substrate: CUDA's execution model, collectives, and how a container gets a GPU
 
-*This is the primer for layer 02 of the stack, written in September 2026. Versions, profiles and product names
-change. The rules under them do not change. The [Verify list](#verify-list) collects all the dated facts.*
+*This is the primer for layer 02 of the stack, written in September 2026. A second check of the versions and
+the product facts has the date 2026-12-27. Versions, profiles and product names change. The rules under them do not
+change. The [Verify list](#verify-list) collects all the dated facts.*
 
 This primer is about the software between the silicon ([layer 01](../../01-hardware-gpu-fabric/roofline-and-fabric/PRIMER.md))
 and the schedulers and engines above it. Those are layer 03, [`03-kubernetes-gpu/gpu-scheduling/`](../../03-kubernetes-gpu/gpu-scheduling/), and layer 04,
@@ -96,6 +97,11 @@ to CUDA 9.0, is `gpusim.compat.CUDA_MIN_DRIVER` (verify). For older drivers, `ch
 |---|---|---|---|---|---|---|---|---|---|---|
 | driver >= | 450.51.05 | 535.54.03 | 550.54.14 | 570.26 | 575.51.03 | 580.65.06 | 590.44.01 | 595.45.04 | 610.43.02 | R615 (inferred) |
 
+CUDA 13.5 is the current toolkit (13.5 Update 1, runtime wheel of 2026-12-07). Its release notes pair 13.4 with driver
+branch R615 and 13.5 with branch R620 (search extract, verify). We found no exact minimum driver for the two. An app
+built with any 13.x still runs on driver 580 or later by minor-version compatibility. From 13.4, the toolkit does not
+contain the Linux driver (verify).
+
 An example, calculated with `gpusim.compat.check()`: an app built with **CUDA 12.4** runs on an **H100** under
 driver **535.183.01**. That driver supports CUDA 12.2.
 
@@ -141,6 +147,10 @@ PTX  compute_XY  JITs to CC >= X.Y            compute_80 → 8.x, 9.0, 10.0, 12.
 | B300, GB300 | Blackwell Ultra | 10.3 | 12.9 | |
 | RTX 5090, RTX PRO 6000 | Blackwell | 12.0 | 12.8 | consumer/workstation line. It is *not* binary-compatible with 10.0. |
 
+The table stops at the GPUs that `gpusim.compat` knows. Rubin (Vera Rubin NVL72) is compute capability **10.7**
+(`sm_107`), and CUDA 13.4 is the first toolkit that targets it (verify). A higher number does not always mean a newer
+data-center GPU: 12.0 is the consumer and workstation line.
+
 The classic failure is this: you run a wheel built for `8.0 8.6 9.0` without `+PTX` on an RTX 5090 (12.0). It
 fails with **209**. The wheel has no sm_12x SASS, and the driver cannot JIT-compile any PTX. If the wheel has
 `9.0+PTX`, the driver JIT-compiles the PTX and the wheel runs (slowly at first). On a T4, the same wheel also
@@ -150,10 +160,17 @@ The same check predicts "no device" when the branch of the driver is older than 
 GPU. An example is a B200 on an R550 driver. The check uses an approximation of the minimum driver of each GPU
 (verify).
 
+> **New on Google Cloud (GA, 2026-11-06).** **A5X** (`a5x-highgpu-4g-metal`, Vera Rubin NVL72, arm64 host) shows the two
+> gates on a new architecture. Gate 1 needs GKE 1.37.3-gke.1247000 or later, whose node image has driver 620.70.10. At
+> gate 2, our inference from the rules above is that `sm_100` SASS runs and `sm_100a` SASS does not. (verify)
+
 ### 1.4 Libraries, frameworks and the errors you will meet
 
 The Linux wheels of PyTorch contain their own CUDA runtime, cuBLAS, cuDNN and NCCL as `nvidia-*` pip packages.
-Thus a host needs **only a driver**. **Triton** compiles Python kernels at the first call, through PTX to a cubin
+Thus a host needs **only a driver**. The default wheels on PyPI now use CUDA 13 (13.2 for PyTorch 2.16.0 of
+2026-12-17, verify). Thus a plain `pip install torch` needs driver 580 or later.
+
+**Triton** compiles Python kernels at the first call, through PTX to a cubin
 with its own bundled `ptxas`, and then caches them (`~/.triton/cache`). For each shape,
 **cuBLAS/cuBLASLt** select GEMM kernels. **NCCL** is the topic of §5. `torch.cuda.get_arch_list()` lists the
 SASS/PTX targets of your build.
@@ -603,6 +620,11 @@ TP and EP inside the NVLink domain, PP and DP across it.
   from a latency-and-bandwidth model like the model in §5.3.
 - **Algorithms** that you can see by name: Ring, Tree, CollnetDirect, CollnetChain, NVLS, NVLSTree, and PAT (NCCL
   2.23+, for all-gather and reduce-scatter at scale). The current release is 2.32 (September 2026).
+  The same is true on 2026-12-27: 2.32.7, with the same algorithms and the variables of the table below (verify).
+- **Device API and one-sided calls.** A kernel can start a network transfer itself through NCCL's device API
+  (GPU-initiated networking, GIN, from 2.28.7). The host then does no launch for each transfer. This is for small,
+  frequent traffic, such as the all-to-all of expert parallelism (§5.6). The public header also has one-sided calls
+  (`ncclPutSignal`, `ncclWaitSignal`) (verify).
 
 | Variable | Use |
 |---|---|
@@ -612,6 +634,12 @@ TP and EP inside the NVLink domain, PP and DP across it.
 | `NCCL_P2P_DISABLE`, `NCCL_SHM_DISABLE`, `NCCL_IB_DISABLE`, `NCCL_NVLS_ENABLE` | switch transports off or on, to bisect a problem |
 | `NCCL_ALGO`, `NCCL_PROTO`, `NCCL_MIN_NCHANNELS` / `NCCL_MAX_NCHANNELS` | force choices for experiments. Do not deploy them without a test. |
 | `NCCL_NET_GDR_LEVEL`, `NCCL_NET_PLUGIN` | GPUDirect RDMA distance and the network plugin |
+
+A Pod also needs the NICs. In a multi-node job, NCCL finds only the NICs that the container has.
+
+> **New on Google Cloud (GA, April 2026).** With **managed DRANET**, a Pod on GKE claims the RDMA NICs with the
+> DeviceClass `mrdma.google.com` of Dynamic Resource Allocation. NCCL then sees only the NICs of that claim. Google's NCCL
+> tests for A4X Max and A5X use this path. The map in §9 gives the GKE versions. (verify)
 
 ### 5.8 Debugging hangs and slowness
 
@@ -624,8 +652,9 @@ the data with no error.
 with the flight recorder dumps of PyTorch or with `NCCL_DEBUG=INFO` logs. The checklist:
 
 1. **Make hangs into errors.** Set timeouts and async error handling (`TORCH_NCCL_ASYNC_ERROR_HANDLING`). Use the
-   flight recorder (`TORCH_NCCL_TRACE_BUFFER_SIZE`, verify names). Use NCCL's RAS client (`ncclras`, NCCL 2.24+) to
-   see the state of each rank. Use `py-spy dump` for Python stacks.
+   flight recorder (`TORCH_FR_BUFFER_SIZE`, and the older alias `TORCH_NCCL_TRACE_BUFFER_SIZE` still works). In PyTorch
+   2.16 the two are on by default, with 2,000 recorded events, so you only read the dump (verify). Use NCCL's RAS
+   client (`ncclras`, NCCL 2.24+) to see the state of each rank. Use `py-spy dump` for Python stacks.
 2. **Make sure that the control flow is rank-uniform.** Also make sure that each rank reached the same call count.
 3. **Examine the path.** In a node, the `NCCL_DEBUG=INFO` log must show the P2P or NVLS transport. SHM inside one node means
    that P2P is off. Possible causes are ACS or IOMMU on PCIe, containers without a shared IPC namespace, or
@@ -634,6 +663,11 @@ with the flight recorder dumps of PyTorch or with `NCCL_DEBUG=INFO` logs. The ch
    that the network plugin is available. Look for a small `/dev/shm` in containers (`--ipc=host` or
    `--shm-size`). Look for NCCL versions that do not match. Make sure that NVSwitch systems have a fabric manager.
 5. **Then measure.** Run nccl-tests on the same nodes. Compare busbw with the link rate (the lab's notebook 04).
+   NCCL also publishes reference busbw for GB300, B200 and H100 systems (`docs/perf/` in its repository). It says that
+   a difference of 5% is normal (verify).
+
+After a rank fails, a job does not always need a full restart. NCCL can remove ranks from a communicator and add ranks
+to it (`ncclCommShrink`, `ncclCommGrow`, verify).
 
 ---
 
@@ -665,7 +699,7 @@ docker run --gpus all    pod asking for nvidia.com/gpu: 1        docker run --de
  → nvidia-container-cli; added                      library mounts and hooks. The engine applies it
  by Docker's --gpus or by the                       natively (recent Docker, containerd, CRI-O; verify
  nvidia-container-runtime shim                      versions), or the nvidia-container-runtime shim
- (a runc wrapper)                                   does it ("cdi" mode)
+ (a runc wrapper), up to toolkit 1.17               does it ("cdi" mode, "jit-cdi" from 1.18)
         └───────────────────────────┬───────────────────────────────────────────────┘
                                     ▼
    inside: /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm        (created and allowed)
@@ -678,6 +712,12 @@ docker run --gpus all    pod asking for nvidia.com/gpu: 1        docker run --de
 (`compute,utility` in CUDA base images) control which GPUs and which parts of the driver the toolkit injects. In
 the container, `CUDA_VISIBLE_DEVICES` also masks and renumbers what the process sees. `gpusim.compat.origin()`
 classifies any path as host-injected or image.
+
+**CDI is the default path of the NVIDIA runtime now.** From toolkit 1.18, `nvidia-container-runtime` makes a CDI spec
+in memory when the container starts (mode `jit-cdi`) and applies it. The prestart hook is the legacy path, and the hook
+binary still uses it. The toolkit also has a systemd unit, `nvidia-cdi-refresh.service`, that runs
+`nvidia-ctk cdi generate`. If the unit is active, you do not write the spec by hand after each driver update. The GPU
+Operator v26.7.3 has CDI on by default, and an optional containerd plugin (NRI) that is off (verify).
 
 ### 6.3 In Kubernetes
 
@@ -715,8 +755,9 @@ things: small models, dev notebooks, low-QPS endpoints, CI.
 
 ### 7.2 MIG: partitions
 
-Multi-Instance GPU divides one GPU into up to **seven instances**. It is available on the A100, A30, H100, H200
-and B200 class, but not on L4, T4 or RTX 40. Each instance has its own SMs, L2 slice, memory controllers and
+Multi-Instance GPU divides one GPU into up to **seven instances**. It is available on the A100, A30, H100, H200,
+B200 and GB200 class, but not on L4, T4 or RTX 40. The RTX PRO 6000 Blackwell also has MIG, with at most four instances
+(`1g.24gb`, verify). Each instance has its own SMs, L2 slice, memory controllers and
 memory. This gives hardware isolation of performance, memory and faults.
 
 The geometry has strict rules. There are 7 compute slices and 8 memory slices. A profile takes a constant number of
@@ -732,7 +773,8 @@ each, and it can *start* only at listed slice indices (`nvidia-smi mig -lgipp`, 
 | 7g.80gb | 7/7 | 8 | 0 | 1 |
 
 A100 80 GB has the same shapes. A100 40 GB has half the memory (1g.5gb ... 7g.40gb), and H200 141 GB increases it
-(1g.18gb ... 7g.141gb). `gpusim.sharing.pack()` searches for a layout:
+(1g.18gb ... 7g.141gb). B200 has the same maximum counts, from 1g.23gb (7) to 7g.180gb (1) (verify).
+`gpusim.sharing.pack()` searches for a layout:
 
 ```
 4g.40gb + 2g.20gb + 1g.10gb           | 4g  |  -  |  -  |  -  | 2g  |  -  | 1g  |  .  |   fits
@@ -791,6 +833,12 @@ request fill. The time-slicing column is the mean over arrival times from §7.4 
 | idle-heavy notebooks, CI, demos | time-slicing |
 | one large model | none: whole GPUs, batching in the engine |
 
+A cloud can also sell you a part of a GPU, and then you do not configure the split.
+
+> **New on Google Cloud (Preview, 2026-11-18).** A search extract of the release notes says that a **Cloud Run** service
+> can request half of an RTX PRO 6000 (48 GB). We did not confirm this. On Compute Engine, the price list
+> has `g4-standard-6`, `g4-standard-12` and `g4-standard-24` with 1/8, 1/4 and 1/2 of the same GPU. (verify)
+
 ---
 
 ## 8. Health and observability
@@ -830,19 +878,46 @@ fields instead:
 
 *The figure shows one kernel of 8 blocks on a 132-SM H100 that runs all the time (`gpusim.health.util_counters()`). GPU util is the share of time with a kernel, and it reads 100%. SM active is the share of SM-cycles with a resident warp, and it reads 6%.*
 
+**The names changed in dcgm-exporter 4.9.0 (2026-11-06).** Its default counters file uses new names, and some units
+are different. Up to 4.8.4, the default file has the names of the table above (verify):
+
+| Name up to 4.8.4 | Name in the default file from 4.9.0 | Unit |
+|---|---|---|
+| `DCGM_FI_DEV_GPU_UTIL` | `DCGM_FI_DEV_GPU_UTIL_RATIO` | percent, now 0 to 1 |
+| `DCGM_FI_DEV_FB_USED` / `FB_FREE` | `DCGM_FI_DEV_FB_USED_BYTES` / `FB_FREE_BYTES` | MiB, now bytes |
+| `DCGM_FI_DEV_SM_CLOCK` | `DCGM_FI_DEV_SM_CLOCK_HERTZ` | MHz, now Hz |
+| `DCGM_FI_DEV_POWER_USAGE`, `DCGM_FI_DEV_GPU_TEMP` | `DCGM_FI_DEV_BOARD_POWER_WATTS`, `DCGM_FI_DEV_GPU_TEMP_CELSIUS` | the same |
+| `DCGM_FI_DEV_XID_ERRORS` | `DCGM_FI_DEV_XID_ERROR` | the same |
+| `DCGM_FI_DEV_ROW_REMAP_FAILURE` | `DCGM_FI_DEV_ROW_REMAP_FAILED` | the same |
+| `DCGM_FI_PROF_SM_ACTIVE`, `DCGM_FI_PROF_SM_OCCUPANCY` | `DCGM_FI_PROF_SM_UTIL_RATIO`, `DCGM_FI_PROF_SM_OCCUPANCY_RATIO` | the same |
+| `DCGM_FI_PROF_PIPE_TENSOR_ACTIVE`, `DCGM_FI_PROF_DRAM_ACTIVE` | `DCGM_FI_PROF_TENSOR_UTIL_RATIO`, `DCGM_FI_PROF_DRAM_UTIL_RATIO` | the same |
+
+Release 4.10.0 also renames the PCIe fields, for example to `DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND` (verify).
+
+> **Pitfall.** Change the threshold together with the name. An alert `> 90` on `DCGM_FI_DEV_GPU_UTIL_RATIO` never
+> fires, because the value is at most 1. An alert on a name that the exporter no longer exports also never fires. The
+> exporter keeps the names of a counters file that you supply. Thus most of the old names still work there.
+
 **Find which fields your exporter exports.** The default counters file of stock dcgm-exporter
 (`default-counters.csv`) has `DCGM_FI_PROF_SM_ACTIVE` and `DCGM_FI_PROF_SM_OCCUPANCY` only as comments. It does not
 include `DCGM_FI_DEV_CLOCKS_EVENT_REASONS` (§8.3). Thus, by default, you get neither the first two rows of the table
-nor the throttle bits.
+nor the throttle bits. The same is true for 4.10.0 (2026-11-30), under the new names.
 
 The lab supplies a counters file that adds all three
 ([`deploy/any-gpu/dcgm-counters.csv`](cuda-nccl-lab/deploy/any-gpu/dcgm-counters.csv)). The field lists for each
 exporter are `gpurt.dcgm.EXPORTED_BY`. [`deploy/gke/README.md`](cuda-nccl-lab/deploy/gke/README.md) shows which
 alert rules can fire with each exporter.
 
+The lab pins exporter 4.8.4, and its counters file is for that version. From 4.9.0, the exporter does not accept
+`DCGM_FI_DEV_CLOCKS_EVENT_REASONS` in a counters file. It tells you to use its own counters, for example
+`DCGM_EXP_CLOCK_EVENTS_TOTAL`. For XIDs, the counter `DCGM_EXP_XID_ERRORS_TOTAL` is the better field for an alert,
+because the gauge holds only the last error. The default file has the two counters only as comments (read in the source,
+not run, verify).
+
 The DCGM field list of Google's managed Prometheus (its `nvidia-dcgm` example) has SM active, occupancy and tensor
 active. But the list has no XID or row-remap fields, and no clock-event or DRAM fields (verify). GKE's managed package
-is like that example. Thus, on GKE, the §8.3–8.4 signals need a self-managed exporter with that counters file.
+is like that example. The example still has the old names and DCGM 3.3.0 images (2026-12-27).
+Thus, on GKE, the §8.3–8.4 signals need a self-managed exporter with that counters file.
 
 `gpusim.health.diagnose()` turns a sample into findings. Examples are *"busy but mostly empty"* (util high, SM
 active low: small batch, launch gaps, small grids) and *"memory-bandwidth-bound"*. Notebook 05 shows both.
@@ -879,10 +954,26 @@ XIDs are the error reports of the driver (in `dmesg` and DCGM). What is importan
 | 64 | row-remapper failure | hardware | Drain the node. Send the GPU for RMA. |
 | 74, 79 | NVLink error, GPU fell off the bus | hardware | Drain, reboot, diagnose (PCIe, power, thermals). If it occurs again, send the GPU for RMA. |
 | 92, 119 | high single-bit ECC rate, GSP RPC timeout | node | Schedule diagnostics. Reset the GPU. Update the driver. |
+| 120 | GSP error | node | Reset the GPU. Update the driver. |
+| 140 | unrecoverable ECC error | hardware | On GB200 and GB300, Google's recovery tool reboots the node first, then reports the host. |
+| 144–150 | NVLink errors | hardware | The same two steps on GB200 and GB300. |
+| 154 | the recovery action of the GPU changed | node | Information. Google's recovery tool takes no step for it. |
+
+The names of the last four rows come from the header of driver 620.85.02 (verify). `gpusim.health.XIDS` does not have
+these codes. It sends each unknown code to the node operator. The lab's table has 120.
 
 From A100 on, the GPU **remaps rows** of HBM that show memory errors. It does not retire pages. The remap takes
 effect at the next GPU reset. A remap *failure* means that you must replace the GPU. `gpusim.health.alerts()` maps
 all of this to severities: page, ticket, notify.
+
+> **New on Google Cloud (Preview, 2026-12).** **GPU Health Recovery**, an open-source tool of Google, runs passive
+> checks on an A4X or A4X Max host. It finds the GPU or the node at fault and recommends one step, such as a reboot or a
+> report of the host. On GKE, its operator can quarantine the node, but never evicts a Pod, and a person does the
+> recommended step. (verify)
+
+On GKE GPU nodes, Google's device plugin also sets the node condition `XidCriticalError`. It does this for the XIDs 48,
+63, 64, 79, 119, 120, 123 and 140. A comment in the source of the plugin says that these codes do not trigger node
+auto-repair (verify). Thus do not depend on the condition for the drain.
 
 ### 8.5 Fleet practice
 
@@ -905,20 +996,55 @@ availability.
 | compatibility, containers | `compat` | lab `05`: what the container sees | GKE-installed drivers, container images |
 | sharing, health | `sharing`, `health` | MIG and DCGM on a rented A100/H100 VM | GKE MIG and time-sharing pools, DCGM metrics (lab `06`) |
 
-**On GCP.** GKE installs the NVIDIA driver on GPU nodes for you. From control plane 1.32.2-gke.1297000, it
+### On Google Cloud
+
+On Google Cloud, this layer is mostly settings of a GKE node pool: the driver, the GPU sharing mode and the DCGM metrics.
+Your image brings the CUDA userland, as on any host.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Driver (§1.2) | GKE installs it (`gpu_driver_installation_config`). Terraform provider 8.10.0 (2026-11-03) changes it with no new node pool. | GA | [`deploy/gcp`](cuda-nccl-lab/deploy/gcp/README.md) |
+| New compute capability 10.7 (§1.3) | A5X (Vera Rubin NVL72) | GA, 2026-11-06 | not in a lab |
+| NCCL network plugin (§5.7) | gIB for RDMA machines, GPUDirect-TCPXO for A3 Mega, GPUDirect-TCPX for A3 High | stage not read | not in a lab |
+| RDMA NICs for a Pod (§5.7) | GKE managed DRANET | GA, April 2026. A search extract gives GKE 1.35.2-gke.1842000 as the first GA version. Google's Cluster Toolkit asks for 1.34.1-gke.1829001 or later (verify). | not in a lab |
+| Container gets a GPU (§6) | GKE's own device plugin, with the driver at `/usr/local/nvidia` | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `01-gpu-smoke.yaml` |
+| MIG (§7.2) | `gpu_partition_size` of the node pool | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `05-mig.yaml` |
+| MPS, time-slicing (§7.3, §7.4) | `gpu_sharing_config` of the node pool | GA | [`deploy/gke`](cuda-nccl-lab/deploy/gke/README.md), `04-time-sharing.yaml` |
+| A part of a GPU as a product (§7.5) | half of an RTX PRO 6000 on Cloud Run | Preview, 2026-11-18 (search extract, not confirmed) | not in a lab |
+| DCGM metrics (§8.2) | GKE managed DCGM metrics in Managed Service for Prometheus | stage not read | lab notebook [`06`](cuda-nccl-lab/notebooks/06_gpu_sharing_and_dcgm_on_gke.ipynb) |
+| Engine metrics and traces (§8.5) | Managed OpenTelemetry for GKE, an OTLP path with no collector of your own | GA, 2026-07-14 | not in a lab |
+| Triage and recovery (§8.4) | GPU Health Recovery for A4X and A4X Max | Preview, 2026-12 | not in a lab |
+
+GKE installs the NVIDIA driver on GPU nodes for you. From control plane 1.32.2-gke.1297000, it
 installs the default driver automatically. `gpu_driver_version` takes `DEFAULT`, `LATEST` (COS only) or
 `INSTALLATION_DISABLED` (for the GPU Operator path). GKE puts the taint `nvidia.com/gpu=present:NoSchedule` on GPU
 nodes (verify).
 
 You configure GPU sharing per node pool. For MIG, use `guest_accelerator.gpu_partition_size` (for example
 `"1g.10gb"`). For time-sharing or MPS, use `gpu_sharing_config` (`gpu_sharing_strategy = "TIME_SHARING" | "MPS"`,
-`max_shared_clients_per_gpu`).
+`max_shared_clients_per_gpu`). From Terraform provider 8.10.0, a change of the driver or sharing setting does not make a
+new node pool (verify).
 
 **Deep Learning VM** images have preinstalled drivers. For multi-node NCCL, A3 High (H100, `a3-highgpu-8g`) uses
-GPUDirect-TCPX (verify). A3 Mega (H100) uses GPUDirect-TCPXO. A3 Ultra (H200), A4 (B200), A4X (GB200 NVL72) and
-A4X Max (GB300 NVL72) use GPUDirect RDMA over ConnectX-7 NICs. They use a rail-aligned network with Google's NCCL
-network plugin (gIB, verify names). DCGM metrics can go into Cloud Monitoring through GKE's managed collection
+GPUDirect-TCPX (verify). A3 Mega (H100) uses GPUDirect-TCPXO. A3 Ultra (H200), A4 (B200) and
+A4X (GB200 NVL72) use GPUDirect RDMA over ConnectX-7 NICs. A4X Max (GB300 NVL72) uses ConnectX-8 NICs, and A5X (Vera
+Rubin NVL72) uses ConnectX-9 NICs (verify).
+
+The RDMA machines use a rail-aligned network with Google's NCCL network plugin, gIB.
+But the A5X test of Google uses NCCL's own InfiniBand transport (`NCCL_NET=IB`) (verify).
+
+A DaemonSet copies the plugin and NCCL to the node, and the container reads them from there. Thus the plugin sets the
+NCCL version that you can use. For example, the TCPXO release of 2026-06-26 supports NCCL 2.28.7-1 on driver
+595.71.05. On Autopilot, GKE does this installation for `a3-ultragpu-8g` and `a4-highgpu-8g` from 1.36.2-gke.1368000
+(search extract, verify). DCGM metrics can go into Cloud Monitoring through GKE's managed collection
 (verify).
+
+**Which one to use.** Let GKE install the driver, unless you must have the GPU Operator. Give a large model whole GPUs.
+Use a MIG pool for tenants that need isolation, and a time-sharing pool for notebooks. For multi-node NCCL, start from
+the machine type, because it sets the transport and the plugin. For the XID and row-remap alerts of §8.4, run your own
+dcgm-exporter: the managed field list probably does not have those fields (verify).
+
+Checked 2026-12-27 (verify).
 
 The deploy assets in [`cuda-nccl-lab`](cuda-nccl-lab/) hold the Terraform and the Jobs. The Terraform is for a zonal
 GKE Standard cluster with these node pools:
@@ -927,7 +1053,9 @@ GKE Standard cluster with these node pools:
 - an `l4x2` pool of `g2-standard-24` nodes (2 × L4, also Spot and from zero) that hosts the 2-GPU nccl-tests Job,
 - optional time-sharing and MIG pools.
 
-**Elsewhere.** **Colab** gives one T4 (CC 7.5, and thus no bf16 tensor cores). **Kaggle** gives **2 × T4 over PCIe**
+### Elsewhere
+
+**Colab** gives one T4 (CC 7.5, and thus no bf16 tensor cores). **Kaggle** gives **2 × T4 over PCIe**
 for free. That is a real 2-GPU NCCL box without NVLink. There, `NCCL_DEBUG=INFO` shows P2P or SHM over PCIe, and
 PCIe sets the limit for busbw.
 
@@ -1018,6 +1146,15 @@ time-slicing. We alert on SM active and engine metrics, not GPU util. Hardware X
 
 ## Sources
 
+The check of 2026-12-27 used these sources:
+
+- NVIDIA: the source of NCCL v2.32.7, nccl-tests v2.22.0, DCGM v4.7.0, dcgm-exporter 4.8.4, 4.9.0 and 4.10.0.
+- NVIDIA: the source of Container Toolkit v1.20.3 and GPU Operator v26.7.3, and the driver headers of 620.85.02.
+- Google Cloud: `container-engine-accelerators`, `cluster-toolkit` v1.111.0 and the changelog of the Terraform provider.
+- Search extracts only, for the pages of docs.nvidia.com and docs.cloud.google.com.
+
+The primer uses these sources:
+
 - NVIDIA, *CUDA C++ Programming Guide*: execution model, compute capabilities and their limits, binary and
   PTX compatibility. <https://docs.nvidia.com/cuda/cuda-c-programming-guide/>
 - NVIDIA, *CUDA C++ Best Practices Guide*: coalescing, shared memory, occupancy. <https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/>
@@ -1054,6 +1191,12 @@ time-slicing. We alert on SM active and engine metrics, not GPU util. Hardware X
 
 The date of this list is 2026-09-26. Each fact in it can change. Do a check of each fact before you rely on it.
 
+A second check on 2026-12-27 compared the list with CUDA 13.5, NCCL 2.32.7, DCGM 4.7.0 and PyTorch 2.16.0. It changed
+the DCGM names, the default CDI path and the NICs of A4X Max. The last rows of the table give the new facts.
+
+The code tables of `gpusim` and the pins of the lab stay as they were. The second check does not include the MPS client
+limits, the vLLM flags, CUDA Graphs or the CDI versions of Docker, containerd and CRI-O.
+
 | Fact used here | Where in `gpusim` | Status |
 |---|---|---|
 | Minimum drivers for CUDA 9.0–13.3 (release notes). 13.2 = 595.45.04 and 13.3 = 610.43.02 come from meson's copy of the table. | `compat.CUDA_MIN_DRIVER` | checked against copies of the table, 2026-09-26, verify |
@@ -1067,7 +1210,7 @@ The date of this list is 2026-09-26. Each fact in it can change. Do a check of e
 | MIG profiles and placements for A100, H100, H200. A30 and B200 profiles are different. | `sharing.MIG` | verify with `nvidia-smi mig -lgipp` |
 | SMs available to a 7g MIG instance (A100: 98 of 108) | primer §7.2 | verify |
 | MPS fault-isolation behaviour on current drivers | `sharing.TRAITS` | verify |
-| Latest NCCL 2.32.3 (PyPI `nvidia-nccl-cu12/cu13`, 2026-09-22). NVLS from 2.17, PAT from 2.23, RAS from 2.24. | primer §5.7 | version checked on PyPI, feature versions verify |
+| Latest NCCL 2.32.3 (PyPI `nvidia-nccl-cu12/cu13`, 2026-09-22). On 2026-12-27, it is 2.32.7 (`cu13`, 2026-12-01). NVLS from 2.17, PAT from 2.23, RAS from 2.24. | primer §5.7 | version checked on PyPI, feature versions verify |
 | NCCL and PyTorch environment-variable names (`TORCH_NCCL_*`) | primer §5.7–5.8 | verify for your versions |
 | DCGM field names. `CLOCK_THROTTLE_REASONS` has the new name `CLOCKS_EVENT_REASONS`. | `health` | verify |
 | XID meanings and recommended actions | `health.XIDS` | verify |
@@ -1076,6 +1219,18 @@ The date of this list is 2026-09-26. Each fact in it can change. Do a check of e
 | vLLM flags (`--enforce-eager`, CUDA-graph capture sizes) | primer §4.3 | verify |
 | GKE driver auto-install from 1.32.2-gke.1297000, `gpu_driver_version` values | primer §9 | from project FACTS (2026-09-26) |
 | The GKE GPU taint `nvidia.com/gpu=present:NoSchedule`, the gIB plugin name, DCGM in Cloud Monitoring. A3 High uses GPUDirect-TCPX. | primer §9 | verify |
-| A3 Mega uses GPUDirect-TCPXO. A3 Ultra, A4, A4X and A4X Max use GPUDirect RDMA on ConnectX-7. | primer §9 | from project FACTS |
+| A3 Mega uses GPUDirect-TCPXO. A3 Ultra, A4 and A4X use GPUDirect RDMA on ConnectX-7, A4X Max on ConnectX-8 and A5X on ConnectX-9. | primer §9 | corrected on 2026-12-27 from Google's `cluster-toolkit` v1.111.0, verify |
 | Kaggle 2 × T4 (PCIe), 30 GPU-hours per week | primer §9 | from project FACTS, verify quotas |
 | Illustrative $\alpha$ = 2 µs and $B$ = 450 GB/s (NVLink 4), loaded DRAM latency 600 ns, eager launch 5 µs, graph launch 10 µs. NVLS busbw 744 GB/s (model). | primer §2.4, §4.2, §5 | assumptions and model output, not measurements. Measure your own values in the lab. |
+| CUDA 13.5 pairs with driver branch R620, and 13.4 with R615. The toolkit has no Linux driver from 13.4. | primer §1.2 | 2026-12-27, search extracts of the release notes, exact minimums not found, verify |
+| Rubin is CC 10.7, with CUDA 13.4 as the first toolkit. A5X needs GKE 1.37.3-gke.1247000 and driver 620.70.10. | primer §1.3 | 2026-12-27, NCCL's makefile and `cluster-toolkit`, verify |
+| PyTorch 2.16.0 uses CUDA 13.2. The names `TORCH_FR_*`, with recorder size 2,000 by default | primer §1.4, §5.8 | 2026-12-27, PyPI and the PyTorch source, verify |
+| NCCL's device API (from 2.28.7), one-sided calls, shrink and grow, reference busbw in `docs/perf/` | primer §5.7–5.8 | 2026-12-27, NCCL v2.32.7 source, verify |
+| `jit-cdi` as the default mode from toolkit 1.18, `nvidia-cdi-refresh.service`, CDI on by default in the GPU Operator v26.7.3 | primer §6.2 | 2026-12-27, read in the sources, not run, verify |
+| MIG on RTX PRO 6000 Blackwell (at most 4) and GB200, and the B200 profiles | primer §7.2 | 2026-12-27, Google's `container-engine-accelerators`, verify |
+| DCGM names and units from dcgm-exporter 4.9.0, and its refusal of `DCGM_FI_DEV_CLOCKS_EVENT_REASONS` in a counters file | primer §8.2, `gpurt.dcgm.RENAMED_FIELDS` | 2026-12-27, read in the source of 4.9.0 and 4.10.0, not run, verify |
+| XIDs 120, 140, 144–150 and 154. The `XidCriticalError` condition and its codes | primer §8.4 | 2026-12-27, driver header 620.85.02 and Google's sources, verify |
+| Managed DRANET, GPU Health Recovery and Managed OpenTelemetry for GKE | primer §5.7, §8.4, §9 | 2026-12-27, Google's sources, verify |
+| Half of a GPU on Cloud Run, the NCCL installation by Autopilot | primer §7.5, §9 | 2026-12-27, search extracts only, verify |
+| The parts of a GPU in the G4 machine types | primer §7.5 | 2026-12-27, Google Cloud's price list, verify |
+| Driver and sharing changes with no new node pool | primer §9 | 2026-12-27, changelog of Terraform provider 8.10.0, verify |

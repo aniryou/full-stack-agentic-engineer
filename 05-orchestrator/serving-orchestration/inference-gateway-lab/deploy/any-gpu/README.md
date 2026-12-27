@@ -1,6 +1,6 @@
 # deploy/any-gpu — the lab router in front of real vLLM (T1/T2)
 
-**Tier:** T1 or T2. T1 is one small GPU: a Colab or Kaggle T4 for free, or a rented 24 GB card for ~$0.3–0.7/h.
+**Tier:** T1 or T2. T1 is one small GPU: a Colab or Kaggle T4 for free, or a rented 24 GB card for ~$0.35–0.9/h.
 T2 is Kaggle's free 2 × T4, or a rented multi-GPU box. You do not need Kubernetes or a cloud account.
 
 Here the numbers are real, not emulated. Two or more real vLLM replicas run on the GPU(s).
@@ -13,7 +13,7 @@ things:
 
 Every number that those cells print is a **measurement on your GPU**.
 
-**Cost:** Colab and Kaggle are free. A rented RTX 4090 costs ≈ $0.3–0.4/h (verify). **Cleanup:** run `./down.sh`.
+**Cost:** Colab and Kaggle are free. A rented RTX 4090 costs ≈ $0.35–0.9/h (verify). **Cleanup:** run `./down.sh`.
 Then *terminate* the rented machine. The machine bills until you terminate it, not until vLLM stops.
 
 | File | What it does |
@@ -36,6 +36,12 @@ Then *terminate* the rented machine. The machine bills until you terminate it, n
 The flag names are from vLLM 0.30.0 (verify for other releases). Layer 04's `vllm-serving-lab/deploy/any-gpu` has
 the single-replica recipe and the flags in depth
 ([`04-inference-engine/serving-engine/vllm-serving-lab/deploy/any-gpu/README.md`](../../../../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/any-gpu/README.md)).
+
+On 2026-12-27, the current vLLM release is v0.36.0 (verify). The pin stays at 0.30.0, because nobody ran this path on a
+GPU on that date. Before you move the pin, know that v0.34.0 changed two defaults. The KV block is 64 tokens, not 16.
+Also, vLLM sizes the KV cache itself if you do not set `--gpu-memory-utilization`. The lab sets it.
+
+The lab router in front of the replicas follows llm-d Router v1.1.0. The offline checks of the lab pass on 2026-12-27.
 
 ## Colab or Kaggle (free T4)
 

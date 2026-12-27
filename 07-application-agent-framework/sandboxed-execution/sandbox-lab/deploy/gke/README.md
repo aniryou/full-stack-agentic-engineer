@@ -48,3 +48,14 @@ kubectl get runtimeclass gvisor -o yaml                 # what GKE created (comp
 `kubectl apply -f deploy/gke/` (not recursive) applies only the numbered files. The image fields contain
 `LOCATION-docker.pkg.dev/PROJECT_ID/sandbox/python:3.12-slim`. `apply.sh` replaces the repository part of this
 path with your repository.
+
+## Check of 2026-12-27
+
+- **agent-sandbox.** The pin stays at v1.0.2. The current release is v1.0.15 (2026-12-17), with the same `v1beta1` API
+  (verify).
+- **The template sets the node selector and the toleration of the gVisor nodes.** From GKE 1.35.5, a cluster with the
+  Agent Sandbox add-on has the policy `secure-sandbox-policy`. The policy refuses a `Sandbox` without these two fields.
+  It reads the `Sandbox` before the RuntimeClass can add them to the pod (verify). The text of the policy is in
+  agent-sandbox v1.0.15, `examples/policy/vap/`. `apply.sh` installs the open source controller and not this policy.
+- **Tests.** The render check and the offline tests of the lab pass with this template. Nobody ran it on GKE on
+  2026-12-27.

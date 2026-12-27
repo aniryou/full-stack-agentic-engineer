@@ -14,7 +14,7 @@ After this topic, you can do these things:
 
 1. Read [`PRIMER.md`](PRIMER.md) §1–§3 (40 min). These sections give the typed memory record, the write path and
    retrieval. They also show where the generative-agents paper and its code disagree.
-2. Run `cd memory-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. The 85 tests take
+2. Run `cd memory-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. The 97 tests take
    approximately 20 s. For the fastest result, in less than one second, run
    `python3 -c "from memcore import hits_per_turn, hit_rate, LAYOUTS; print({l: f'{hit_rate(hits_per_turn(l)):.0%}'
    for l in LAYOUTS})"`.
@@ -49,7 +49,7 @@ with a check that prints ✅, and it ends with "In a design review". The finishe
 ```bash
 cd memory-core
 python3 -m pip install -e ".[dev]"     # the library needs numpy; dev adds pytest and Jupyter
-python3 -m pytest -q                    # 85 tests, ~20 s (one skip: the Colab injector check, not used here)
+python3 -m pytest -q                    # 97 tests, ~20 s (one skip: the Colab injector check, not used here)
 python3 tools/build_notebooks.py        # (re)build notebooks/ and solutions/ from notebooks_src/
 python3 -m jupyterlab notebooks         # do the exercises
 ```
@@ -113,3 +113,7 @@ path, see [`CURRICULUM.md`](../../CURRICULUM.md).
 
 - **Product facts change.** mem0 went ADD-only in 2.0.0. Letta archived its Python server. The memory
   conventions of OpenTelemetry are still in development. The date of the Verify list in the primer is 2026-09-26.
+
+    A second check on 2026-12-27 found newer releases (verify). The labs keep vLLM v0.30.0 and pgvector 0.8.6. From
+    vLLM v0.34.0, the default block of the prefix cache is 64 tokens, not 16. From pgvector 1.0.0, HNSW iterative
+    scans are on by default.

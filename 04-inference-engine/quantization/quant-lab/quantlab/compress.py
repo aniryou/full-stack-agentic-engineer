@@ -600,7 +600,7 @@ def llmcompressor_script(recipe: Recipe, model_id: str = "Qwen/Qwen2.5-0.5B-Inst
             f'oneshot(model=model, recipe=recipe, dataset="{ds}", splits="train_sft[:{n}]",',
             f"        num_calibration_samples={n}, max_seq_length={seqlen})"] if needs_data else \
         ["oneshot(model=model, recipe=recipe)          # no calibration data needed"]
-    lines = ["# llm-compressor 0.14 (verify): pip install llmcompressor  -- in an environment without vLLM",
+    lines = ['# llm-compressor 0.14 (verify): pip install "llmcompressor==0.14.0"  -- in an environment without vLLM',
              "from transformers import AutoModelForCausalLM, AutoTokenizer", *imports, "",
              f'MODEL_ID = "{model_id}"',
              'model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype="auto")',
@@ -630,7 +630,7 @@ def run_llmcompressor(recipe: Recipe, model_id: str, out_dir: str) -> str:
     """T1: execute :func:`llmcompressor_script` when llm-compressor and a GPU are present (imports lazily)."""
     import importlib.util
     if importlib.util.find_spec("llmcompressor") is None:
-        raise RuntimeError("llmcompressor is not installed: pip install llmcompressor (a separate env from vLLM)")
+        raise RuntimeError('llmcompressor is not installed: pip install "llmcompressor==0.14.0" (a separate env from vLLM)')
     src = llmcompressor_script(recipe, model_id, out_dir)
     exec(compile(src, "<llmcompressor recipe>", "exec"), {})   # noqa: S102 — our own generated source
     return out_dir

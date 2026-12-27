@@ -1,6 +1,6 @@
 # deploy/any-gpu — the gateway in front of one real vLLM (T1)
 
-**Tier:** T1: one small GPU. This is a Colab or Kaggle T4 for free, or a rented 24 GB card for about $0.3–0.7/h
+**Tier:** T1: one small GPU. This is a Colab or Kaggle T4 for free, or a rented 24 GB card for about $0.35–0.9/h
 (verify in [`COMPUTE.md`](../../../../../COMPUTE.md)). No Kubernetes, no cloud account.
 
 **Cost:** Colab/Kaggle is free. With a rented RTX 4090 or L4, you pay for the ~2 GPU-hours that the T1 cells of
@@ -64,3 +64,6 @@ The T1 cells measure TTFT and inter-token latency on a GPU. `cached_tokens` come
 `vllm:generation_tokens_total` from vLLM's own `/metrics`. The self-hosted price row is
 `GWLAB_GPU_HOUR_USD / (GWLAB_TOKENS_PER_S × 3600 × 0.6)` per token. Set the two variables to what you pay and what
 you measure.
+
+The pin stays at vLLM v0.30.0. On 2026-12-27, the current release is v0.36.0 (2026-12-24, verify). From v0.34.0, the
+default KV block has 64 tokens, so add `--block-size 16` if you move the pin. Nobody ran this path on a GPU on that date.

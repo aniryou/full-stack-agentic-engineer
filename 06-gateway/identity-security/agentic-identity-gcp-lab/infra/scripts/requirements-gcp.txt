@@ -1,8 +1,9 @@
 # Runtime requirements for the agent on Agent Engine (Terraform path B `requirements_file`,
 # and the `requirements` list in deploy_agent_engine.py). Mirrors pyproject.toml + the `gcp`
-# extra; keep the two in sync. Versions per docs/sources.md (PyPI, 5 Sep 2026).
+# extra; keep the two in sync. Versions per docs/sources.md (PyPI, 5 Sep 2026; the ADK floor
+# is from 27 Dec 2026: 2.12.0 stops an OAuth secret leak).
 google-cloud-aiplatform[agent_engines,adk]>=2.0
-google-adk[agent-identity,mcp]>=2.8.0
+google-adk[agent-identity,mcp]>=2.12.0
 mcp>=1.27,<2
 a2a-sdk>=1.1
 google-auth>=2.30

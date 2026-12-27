@@ -38,7 +38,7 @@ Register this redirect URI at your identity provider:
   https://agentidentitycredentials.googleapis.com/v1/projects/${PROJECT_ID}/locations/${LOCATION}/authProviders/${NAME}/oauthcallback
 
 Next: bind the agent with roles/agentidentity.user (infra/scripts/grant_agent_iam.sh <principal>).
-VERIFY: whether your gcloud version exposes flags for allowed scopes / PKCE / default continue URI
-        (Terraform sets allowed_scopes, enable_pkce = true and default_continue_uri; the documented
-        create command above does not).
+NOTE: the create command above does not set allowed scopes, PKCE or the default continue URI
+      (Terraform sets all three). gcloud 594.0.0 has GA flags for them: --allowed-scopes,
+      --three-legged-oauth-enable-pkce and --three-legged-oauth-default-continue-uri.
 EOF

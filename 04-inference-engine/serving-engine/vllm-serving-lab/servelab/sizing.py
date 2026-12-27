@@ -33,7 +33,9 @@ DTYPE_BYTES = {"float32": 4, "float": 4, "bfloat16": 2, "float16": 2, "half": 2,
 # Weight bytes per *quantized linear-layer* parameter. Embeddings, lm_head, norms and biases stay
 # in 16-bit in typical AWQ/GPTQ/FP8 checkpoints; group-wise int4 also stores one fp16 scale and a
 # 4-bit zero point per group (2.5 bytes per group of 128 -> +0.0195 bytes/param).
-QUANT_BYTES = {"fp8": 1.0, "int8": 1.0, "w8a8": 1.0, "awq": 0.5, "gptq": 0.5, "int4": 0.5}
+# "fp8_per_tensor" is vLLM's flag for FP8 quantization of a BF16 checkpoint at load time (plain "fp8" does that
+# at v0.30.0 only and raises an error from v0.31.0); the arithmetic is the same.
+QUANT_BYTES = {"fp8": 1.0, "fp8_per_tensor": 1.0, "int8": 1.0, "w8a8": 1.0, "awq": 0.5, "gptq": 0.5, "int4": 0.5}
 INT4_GROUP_OVERHEAD = 2.5 / 128
 
 
@@ -336,7 +338,8 @@ def overhead_estimate(m: ModelConfig, *, dtype: str = "auto", max_num_batched_to
 
 
 def size(model, gpu_name=None, *, gpu_memory_utilization: float = 0.92, max_model_len: int | None = None,
-         block_size: int = 16, dtype: str = "auto", quantization: str | None = None,
+         block_size: int = 16,  # vLLM v0.30.0's default, the pin; 64 from v0.34.0
+         dtype: str = "auto", quantization: str | None = None,
          kv_cache_dtype: str = "auto", tensor_parallel_size: int = 1, max_num_batched_tokens: int | None = None,
          max_num_seqs: int | None = None, enforce_eager: bool = False, gpu_memory_bytes: int | None = None,
          overhead_bytes: dict | None = None, kv_budget_bytes: int | None = None,
@@ -348,7 +351,9 @@ def size(model, gpu_name=None, *, gpu_memory_utilization: float = 0.92, max_mode
     ``max_num_batched_tokens`` / ``max_num_seqs`` left unset resolve per GPU exactly as
     ``vllm serve`` does (:func:`serve_scheduler_defaults`). The memory model mirrors v0.30.0's
     worker: KV budget = ``util × total − weights − profiled activation peak − non-torch memory −
-    CUDA-graph estimate``; the last three are *estimates* here. ``kv_budget_bytes`` bypasses the
+    CUDA-graph estimate``; the last three are *estimates* here. From v0.34.0 (checked 2026-12-27) the
+    defaults are other ones: ``block_size`` 64, and on CUDA an unset utilization with a KV cache that is
+    sized from the memory measured after warm-up. ``kv_budget_bytes`` bypasses the
     memory model (useful to pin the block arithmetic, or to replay vLLM's logged "Available KV
     cache memory")."""
     m = load_config(model)
@@ -374,7 +379,7 @@ def size(model, gpu_name=None, *, gpu_memory_utilization: float = 0.92, max_mode
     notes = []
     if g is not None and not g.bf16 and dtype_bytes(dtype, m) == 2 and dtype in ("auto", "bfloat16"):
         notes.append(f"{g.name} has no bfloat16: serve with --dtype half (float16), same 2 bytes")
-    if g is not None and (quantization == "fp8" or str(kv_cache_dtype).startswith("fp8")) and not g.fp8_tflops:
+    if g is not None and (str(quantization).startswith("fp8") or str(kv_cache_dtype).startswith("fp8")) and not g.fp8_tflops:
         notes.append(f"{g.name} has no FP8 tensor cores: fp8 weights/KV save memory only if the "
                      "engine supports a fallback kernel for this GPU (verify)")
     if m.num_kv_heads < tensor_parallel_size:
@@ -419,13 +424,21 @@ _LOG_PATTERNS = {
 def parse_startup_log(text: str) -> dict:
     """Pull the capacity lines out of a ``vllm serve`` log. The wording is that of vLLM v0.30.0
     (``gpu_model_runner.py``, ``gpu_worker.py``, ``kv_cache_utils.py``, ``core.py``; verified
-    against the source, 2026-09-26); other releases may word them differently (verify)."""
+    against the source, 2026-09-26); other releases may word them differently (verify).
+
+    From v0.34.0, "Available KV cache memory" is only an estimate from before the warm-up, and the
+    "Memory after warmup" line (``extensible_kv_cache.py``, read at v0.36.0 on 2026-12-27) carries the
+    result. When that line is there, ``available_kv_gib`` is its KV size, and ``requested_gib`` is the
+    budget it states."""
     out = {}
     for key, pat in _LOG_PATTERNS.items():
         mt = re.search(pat, text)
         if mt:
             v = mt.group(1).replace(",", "")
             out[key] = int(v) if key in ("kv_cache_tokens", "max_model_len") else float(v)
+    measured = re.search(r"KV cache blocks \(([\d.]+) GiB\) fit within the requested ([\d.]+) GiB", text)
+    if measured:
+        out["available_kv_gib"], out["requested_gib"] = float(measured.group(1)), float(measured.group(2))
     return out
 
 
@@ -435,9 +448,12 @@ def calibrate(report: SizingReport, log: dict, gpu_memory_utilization: float | N
     ``implied_overhead = util × total - logged_weights - logged_available_kv``: plug it back in as
     ``overhead_bytes={"measured": ...}`` and the next prediction for this GPU/model is exact.
     ``util`` must be the one the *logged* server ran with — ``gpu_memory_utilization=``, else the
-    value the log states, else the report's. A server started at 0.85 but calibrated against a
+    value the log states (from v0.34.0: the requested GiB over the total), else the report's. A server started at 0.85 but calibrated against a
     0.92 prediction would silently add 0.07 × total to the "overhead"."""
-    util = gpu_memory_utilization or log.get("gpu_memory_utilization") or report.gpu_memory_utilization
+    stated = log.get("gpu_memory_utilization")
+    if "requested_gib" in log:
+        stated = min(1.0, log["requested_gib"] * GiB / report.total_bytes)
+    util = gpu_memory_utilization or stated or report.gpu_memory_utilization
     requested = math.ceil(report.total_bytes * util)
     res = {"predicted_kv_gib": report.kv_budget_bytes / GiB, "predicted_kv_tokens": report.kv_cache_tokens,
            "gpu_memory_utilization": util}

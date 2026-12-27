@@ -1,6 +1,6 @@
 # A GPU Primer
 
-*From first principles to the state of the art in August 2026.*
+*From first principles to the state of the art in August 2026, with a second check of the hardware facts on 2026-12-27.*
 
 ---
 
@@ -184,7 +184,7 @@ Modern frontier work does not use a GPU as the unit of compute. The unit is a ra
 
 That gap defines the standard vocabulary. **Scale-up** means to make the NVLink domain larger. The NVLink domain is the set of GPUs that can use the memory of each other as almost local memory. **Scale-out** means to add nodes over the slower network.
 
-The main hardware trend of the last two years is that scale-up domains become much larger. GB200 NVL72 puts 72 GPUs in one liquid-cooled NVLink domain. Vera Rubin NVL144 goes further than that. AMD works toward the same idea with its Helios rack, and with the open UALink standard as an alternative to NVLink.
+The main hardware trend of the last two years is that scale-up domains become much larger. GB200 NVL72 puts 72 GPUs in one liquid-cooled NVLink domain. Vera Rubin NVL72 keeps 72 GPUs and gives each one 3.6 TB/s of NVLink, two times the Blackwell value (verify). The earlier name "NVL144" counted the dies of the same 72 GPUs. AMD works toward the same idea with its Helios rack of 72 GPUs, and with the open UALink standard as an alternative to NVLink (verify).
 
 ![Inside a node, NVSwitch makes NVLink an all-to-all fabric between the GPUs, the NVLink domain; between nodes, the NICs carry about 9 times less bandwidth per direction, within one generation, over InfiniBand or high-end Ethernet.](figures/scale-up-scale-out.svg)
 
@@ -228,13 +228,13 @@ CUDA Tile is important for you specifically. It is the first structural change t
 
 - **vLLM** and **SGLang** are the standard serving engines. Their central innovation is PagedAttention. PagedAttention applies virtual-memory paging to the KV cache to remove fragmentation.
 - **TensorRT-LLM** is NVIDIA's own engine. It is faster on NVIDIA hardware and less flexible.
-- **Disaggregated serving** is the current architectural direction. It runs *prefill* (compute-bound, processes the whole prompt) and *decode* (memory-bound, one token at a time) on separate pools of hardware. The reason is that the two phases have opposite bottlenecks. NVIDIA even builds a distinct SKU for this, Rubin CPX. Rubin CPX aims at prefill with contexts of extreme length.
+- **Disaggregated serving** is the current architectural direction. It runs *prefill* (compute-bound, processes the whole prompt) and *decode* (memory-bound, one token at a time) on separate pools of hardware. The reason is that the two phases have opposite bottlenecks. Vendors also make different silicon for the two phases. NVIDIA announced a SKU for prefill, Rubin CPX, and then set it aside in 2026, as the press reports (verify). Its Groq 3 LPX goes in the other direction: processors with SRAM only do a part of decode beside a Vera Rubin rack (verify). Google announced two TPUs in 2026, 8t for training and 8i for serving (verify).
 
 ### Non-NVIDIA
 
 **ROCm** is the stack of AMD. It is much better than its reputation. PyTorch, JAX, Triton, vLLM, and FlashAttention all work on it. HIP gives you an almost mechanical port path from CUDA. The gap now is less about basic support. It is more about the depth of tuned kernels and the long tail of libraries.
 
-Google's **TPUs** (compiled through XLA, programmed through JAX) and Amazon's **Trainium** are the other volume alternatives. Both are systolic-array designs. Their approach puts the compiler first, not the kernel.
+Google's **TPUs** (compiled through XLA, programmed through JAX) and Amazon's **Trainium** are the other volume alternatives. Both are systolic-array designs. Their approach puts the compiler first, not the kernel. You can rent TPUs from Google Cloud and Trainium from AWS (verify).
 
 ---
 
@@ -247,15 +247,19 @@ Google's **TPUs** (compiled through XLA, programmed through JAX) and Amazon's **
 | Hopper (2022) | H100, H200 | 80 GB HBM3 / 141 GB HBM3e | FP8, TMA, thread block clusters |
 | Blackwell (2024–25) | B200, GB200 | 192 GB HBM3e physical. 180 GB usable per B200 in HGX, 186 GB per GB200 GPU (verify, 2026-09) | FP4, dual-die, NVL72 racks |
 | Blackwell Ultra (2025) | B300, GB300 | 288 GB HBM3e | current volume part |
-| **Rubin** (2026) | Rubin + Vera CPU | 288 GB HBM4 | in production, volume H2 2026 |
-| Rubin CPX | long-context prefill SKU | — | expected end of 2026 |
+| **Rubin** (2026) | Rubin + Vera CPU | 288 GB HBM4 | ships as Vera Rubin NVL72 (November 2026, verify) |
+| Rubin CPX | long-context prefill SKU | — | set aside in 2026 (press reports, verify) |
 | Rubin Ultra, then Feynman | 2027+ | — | announced roadmap only |
 
 The usable figures are the figures that the [roofline primer's catalogue](../roofline-and-fabric/PRIMER.md#9-the-accelerator-landscape-september-2026-snapshot) (`roofline.specs`) uses in its plans. Use these figures when you calculate how much memory a deployment needs, not the physical stack count.
 
-Rubin entered full production at approximately the time of CES 2026. Volume shipments target the second half of this year. Thus Rubin arrives now, but HBM4 yields and TSMC N3 capacity limit the supply. Hyperscalers get most of the early allocation. NVIDIA claims gains over Blackwell of approximately 3.5× in training and 5× in inference per GPU, with a 10× decrease in cost per token. Treat vendor multipliers as sales claims until MLPerf results arrive, but the direction is real.
+Rubin entered full production at approximately the time of CES 2026. Volume shipments target the second half of this year. Thus Rubin arrives now, but HBM4 yields and TSMC N3 capacity limit the supply. Hyperscalers get most of the early allocation.
 
-**AMD:** MI355X (CDNA 4) ships now. The MI400 series comes in 2026. It divides into MI450X for AI and MI430X for HPC, with rack-scale Helios systems and UALink. AMD announced MI500 for 2027.
+By November 2026, the Vera Rubin NVL72 rack shipped, with 19.2 TB/s of HBM4 bandwidth per GPU (verify). Google Cloud has it as A5X, GA from 2026-11-06 (verify).
+
+NVIDIA claims gains over Blackwell of approximately 3.5× in training and 5× in inference per GPU, with a 10× decrease in cost per token. Treat vendor multipliers as sales claims until MLPerf results arrive, but the direction is real.
+
+**AMD:** MI355X (CDNA 4) ships now. The MI400 series comes in 2026. It divides into MI455X for AI and MI430X for HPC, with rack-scale Helios systems and UALink. The MI455X has 432 GB of HBM4 (verify). AMD announced MI500 for 2027.
 
 **Consumer and desk-side:** RTX 50-series stays the current GeForce generation, and there is no announced successor. The RTX PRO 6000 Blackwell (96 GB) is the top workstation card. DGX Spark is the small Arm-based desk-side box of NVIDIA. CUDA 13 unified the Arm toolkit, partly to support DGX Spark.
 

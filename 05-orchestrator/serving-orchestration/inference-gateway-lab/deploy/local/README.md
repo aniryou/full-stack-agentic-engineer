@@ -33,6 +33,11 @@ open http://localhost:9090 # Prometheus: try  sum by (endpoint) (igw_request_tot
 ./down.sh                  # remove containers, network and the locally built igwlab:local image
 ```
 
+**Checked on 2026-12-27:** this stack does not use the llm-d Router image. The lab router in it follows the behavior of
+llm-d Router v1.1.0 (v0.10.0 before that date). The offline checks of the lab pass. Nobody ran the containers on that
+date. The simulator pin stays at v0.11.2. The manifests and the CI of Router v1.1.0 use the simulator image
+v1.2.0 (verify).
+
 The router listens on `http://localhost:9000` (`/v1/chat/completions`, `/metrics`, `/debug/state`).
 It uses the `default-weighted` preset and two InferenceObjectives (`premium=100`, `batch=-10`). A request selects
 its objective with the header `x-llm-d-inference-objective`. If the router runs, notebook 04 benchmarks it.

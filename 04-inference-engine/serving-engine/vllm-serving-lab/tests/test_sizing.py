@@ -39,6 +39,7 @@ def test_quantization_shrinks_linear_layers_only():
     p = param_count(m)
     assert sizing.weight_bytes(m) == p.total * 2
     assert sizing.weight_bytes(m, quantization="fp8") == p.linear * 1 + (p.total - p.linear) * 2
+    assert sizing.weight_bytes(m, quantization="fp8_per_tensor") == sizing.weight_bytes(m, quantization="fp8")
     awq = sizing.weight_bytes(m, quantization="awq")
     assert awq == pytest.approx(p.linear * (0.5 + 2.5 / 128) + (p.total - p.linear) * 2)
     assert awq / (p.total * 2) > 0.45   # embeddings (28% of this small model) stay 16-bit: ~2x, not 4x
@@ -123,6 +124,18 @@ def test_calibrate_uses_the_utilization_the_server_ran_with():
     assert wrong["implied_overhead_gib"] - right["implied_overhead_gib"] == pytest.approx(0.07 * 15.0, abs=1e-6)
     stated = sizing.calibrate(pred, {**log, "gpu_memory_utilization": 0.85})  # the log's own statement wins
     assert stated["implied_overhead_gib"] == pytest.approx(right["implied_overhead_gib"])
+    # vLLM v0.34.0+ on CUDA: no "current --gpu-memory-utilization" line. The KV cache is sized after the warm-up from
+    # a budget of the whole GPU. Illustrative values in the wording of v0.36.0's extensible_kv_cache.py, not a run.
+    new = sizing.parse_startup_log(
+        "Model loading took 0.93 GiB memory and 4.512345 seconds\n"
+        "Available KV cache memory: 13.1 GiB\n"
+        "Memory after warmup: 13.4 GiB free, 0.2 GiB committed to the KV cache, 0.4 GiB kept for transient activations "
+        "(0.4 GiB allocated at peak, 0.1 GiB of torch reservation growth); 16725 KV cache blocks (12.25 GiB) fit "
+        "within the requested 15.0 GiB. Torch may reserve up to 1.9 GiB.\n")
+    assert new["available_kv_gib"] == 12.25 and new["requested_gib"] == 15.0      # the measured line wins
+    cal = sizing.calibrate(pred, new)                                    # not the 0.92 of the v0.30.0 prediction
+    assert cal["gpu_memory_utilization"] == 1.0
+    assert cal["implied_overhead_gib"] == pytest.approx(15.0 - 0.93 - 12.25)
 
 
 def test_serve_scheduler_defaults_follow_vllm_by_gpu():

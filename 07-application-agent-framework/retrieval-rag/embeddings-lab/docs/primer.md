@@ -1,6 +1,6 @@
 # Embeddings: A Comprehensive Primer
 
-*This primer goes from distributional semantics to the frontier of representation learning, retrieval systems and interpretability. This text is from August 2026.*
+*This primer goes from distributional semantics to the frontier of representation learning, retrieval systems and interpretability. This text is from August 2026, with a second check of the model snapshot and the embedding price on 2026-12-27.*
 
 ---
 
@@ -212,7 +212,7 @@ $$
 
 ColBERT keeps the match at the token level. This helps with rare terms and entities, and it gives out-of-domain robustness. Also, you can still calculate the document vectors in advance. The cost is storage: tokens × 128 dims per document. The residual compression of ColBERTv2 decreases this to ~20–36 bytes per token. PLAID makes the search fast with centroid pruning.
 
-**ColPali (2024)** applied late interaction to *document page images*, with a vision-language model. Each patch becomes a vector. ColPali beat OCR-then-embed pipelines on visually rich documents: tables, figures, slides and scanned forms (the ViDoRe benchmark). **MUVERA (Google, 2024)** maps multi-vector sets to fixed-dimensional encodings, so that standard MIPS indexes can serve them. The jina-embeddings-v4 model and several 2025–26 models give single- and multi-vector outputs from one backbone.
+**ColPali (2024)** applied late interaction to *document page images*, with a vision-language model. Each patch becomes a vector. ColPali beat OCR-then-embed pipelines on visually rich documents: tables, figures, slides and scanned forms (the ViDoRe benchmark). **MUVERA (Google, 2024)** maps multi-vector sets to fixed-dimensional encodings, so that standard MIPS indexes can serve them. The jina-embeddings-v4 model and several 2025–26 models give single- and multi-vector outputs from one backbone. The sentence-transformers library has a `MultiVectorEncoder` class for ColBERT and ColPali models from version 6 (6.3.0 on 2026-11-11, verify).
 
 **Why multi-vector matters in theory.** Weller et al. (2025), *On the Theoretical Limitations of Embedding-Based Retrieval*, show a bound for single-vector embeddings of dimension $d$. For these embeddings, the number of distinct top-k document subsets that any query can retrieve has a limit. The bound comes from the sign-rank of the query–document relevance matrix.
 
@@ -342,8 +342,11 @@ The consequences: image–image and text–text similarities are on different sc
 - Voyage multimodal-3.
 - jina-embeddings-v4 (text + images, single- and multi-vector).
 - **Gemini Embedding 2** (Google, March 2026). One model maps text, images, video, audio and PDFs into one 3072-d Matryoshka space (truncatable to 1536/768). This includes *interleaved* combinations. It has an 8k-token text window and task instructions. It embeds audio natively, and it does not transcribe the audio first.
+- **EmbeddingGemma 2** (Google, 2026, open weights under Apache 2.0). It embeds text, images, video and audio into 768 dimensions, with Matryoshka truncation to 512, 256 or 128. It has 740M parameters in all, 270M of them for text, and an 8k-token window. These numbers come from a search extract of the [model card](https://ai.google.dev/gemma/docs/embeddinggemma/model_card_2) (verify).
 
 The single space of Gemini Embedding 2 collapses the old CLIP-for-images + BERT-for-text + ASR-for-audio pipelines into a single index. The fine print is still important. It includes per-request limits on video length and PDF pages, and the per-call cost. It also includes the incompatibility with any text-only index that you already have.
+
+> **New on Google Cloud (Preview on the price page, checked 2026-12-27).** Gemini Embedding 2 is a managed call on the Gemini platform (the former Vertex AI). On 2026-12-27, one million input tokens cost \$0.20 for text (\$0.10 in a batch), \$0.45 for images, \$6.50 for audio and \$12.00 for video. The [price page](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing) says Preview. Search extracts of Google's launch post and model page say GA from 2026-04-22. (verify)
 
 **Audio and speech.** The options are wav2vec 2.0 and HuBERT (self-supervised speech representations), CLAP (audio–text contrastive) and Whisper encoder states as general audio features. Speaker embeddings (x-vectors, ECAPA-TDNN) are for verification. **Video:** the options are CLIP per frame plus temporal pooling, VideoCLIP, InternVideo, and now unified models.
 
@@ -413,12 +416,12 @@ binary                                 = 6.4 GB
 MRL → 256 dims + int8                  = 12.8 GB
 HNSW graph overhead (M = 16, ~8M B/vec) ≈ 6.4 GB
 Embedding cost: 50M chunks × ~300 tokens = 15B tokens
-  hosted API at ~$0.02–0.13 / M tokens  → ~$300–$2,000 per full re-embed
+  hosted API at ~$0.02–0.20 / M tokens  → ~$300–$3,000 per full re-embed
   self-hosted 100M-param model: ~1–5k chunks/s per GPU → hours
   self-hosted 7B model: days, or a cluster
 ```
 
-The cost of a re-embed is the main reason why model upgrades are rare and painful. Plan for it from day one.
+The cost of a re-embed is the main reason why model upgrades are rare and painful. Plan for it from day one. The top of the price range is Gemini Embedding 2 on 2026-12-27 (section 11). The top was \$0.13 in August 2026, which gave ~\$2,000 (verify).
 
 ## 14. Where the vectors live — and the embedding model as schema
 
@@ -554,9 +557,11 @@ flowchart LR
 ## 17. Model landscape snapshot (mid-2026) — verify before choosing
 
 - **Hosted:** OpenAI text-embedding-3 small/large supports MRL, and it is low-cost and text only. Google Gemini Embedding 2 is multimodal, with 3072-d MRL, an 8k-token window and task instructions. The text-only gemini-embedding-001 is still available. Cohere embed-v4 has text + image, 128k context and int8/binary output. Voyage has voyage-3.5 / 3-large with 32k context, voyage-code-3 and voyage-multimodal-3. Jina has v4 (multimodal and multi-vector) and v5-text-small under Apache-2.0.
-- **Open weights:** Qwen3-Embedding 0.6B/4B/8B is strong on multilingual and code, under Apache-2.0. Tencent KaLM-Embedding-Gemma3-12B led the MMTEB multilingual board as of July 2026. Microsoft Harrier-OSS-v1 (27B, MIT) has the top MTEB v2 English scores. BGE-M3 (dense + sparse + multi-vector, 8k, 100+ languages) is still the usual multilingual choice. The bge-large-en-v1.5, E5 and GTE families are small and fast, and their behavior is well known. Other models are Nomic Embed v2-MoE, Snowflake Arctic-Embed 2.0 and Stella/Jasper. ColBERTv2 and ColPali are for late interaction, and SPLADE-v3 is for learned sparse.
+- **Open weights:** Qwen3-Embedding 0.6B/4B/8B is strong on multilingual and code, under Apache-2.0. Tencent KaLM-Embedding-Gemma3-12B led the MMTEB multilingual board as of July 2026. Microsoft Harrier-OSS-v1 (27B, MIT) had the top MTEB v2 English scores in August 2026. BGE-M3 (dense + sparse + multi-vector, 8k, 100+ languages) is still the usual multilingual choice. The bge-large-en-v1.5, E5 and GTE families are small and fast, and their behavior is well known. Other models are Nomic Embed v2-MoE, Snowflake Arctic-Embed 2.0 and Stella/Jasper. ColBERTv2 and ColPali are for late interaction, and SPLADE-v3 is for learned sparse. EmbeddingGemma 2 (section 11) is newer than this list.
 - **Rerankers:** the options are bge-reranker-v2 (m3, gemma), Qwen3-Reranker, jina-reranker, Cohere Rerank 3.5 and mxbai-rerank. LLM listwise rerankers are for the final top-20.
 - **General rules.** For English enterprise RAG, a 100–600M open model + hybrid retrieval + a reranker is usually at most a few points from the best 8–27B model. This holds *on your data*, at a fraction of the cost. Select multilingual models by the languages that you serve in practice. Select a multimodal model only when you need cross-modal search. The price is higher, and the space is incompatible with your text index. Open versus hosted is now mostly a decision about data residency, deprecation risk and operations, not about quality. Always run the top three candidates on your own eval set.
+
+The snapshot is from August 2026. On 2026-12-27, Gemini Embedding 2 was still the hosted embedder of Google, and the earlier Gemini Embedding model was still on the price page. The leaderboards moved. We read third-party copies of the boards from December 2026. Harrier-OSS-v1 led the open models on the multilingual board, and a closed model led the English board. We did not open the official board, so examine it before you use a rank (verify).
 
 ## 18. Decision guide and pitfalls
 

@@ -5,6 +5,10 @@ are Kubernetes (kube-scheduler, kubelet, API validation), Kueue v0.19 (`kueue.x-
 LeaderWorkerSet, the NVIDIA device plugin and DRA driver, and cluster-autoscaler. For some GKE specifics, a check
 against Google's documentation was not possible. These specifics have the (verify) tag.*
 
+*A second check on 2026-12-27 compared the versions with Kubernetes v1.38.0, Kueue v0.21.2, JobSet v0.13.1 and
+LeaderWorkerSet v1.1.0. It also added the Google Cloud section before the design review. The lab keeps its September
+versions.*
+
 *The core simulator, [`k8s-gpu-core`](k8s-gpu-core) (package `gpusched`), calculates every worked number. The name
 of the function is next to the number. Durations, prices and failure rates are inputs, and their outputs have the
 label simulated.*
@@ -142,13 +146,13 @@ The resource name tells nothing about the model of the GPU. Placement by GPU typ
 | GKE | `cloud.google.com/gke-accelerator=nvidia-l4`, `cloud.google.com/gke-nodepool`, Spot and MIG labels (verify names in GKE docs). Cluster-autoscaler also uses the `cloud.google.com/gke-accelerator` label as the key for GPU nodes. |
 | NVIDIA GPU Feature Discovery (in the GPU Operator) | `nvidia.com/gpu.product=NVIDIA-H100-80GB-HBM3`, `nvidia.com/gpu.memory` (MiB), `nvidia.com/gpu.count`, `nvidia.com/gpu.family`, `nvidia.com/cuda.driver-version.full`, `nvidia.com/mig.strategy`, `nvidia.com/gpu.replicas`, `nvidia.com/gpu.clique` (multi-node NVLink domain) |
 | Node Feature Discovery | PCI vendor labels, for example `feature.node.kubernetes.io/pci-10de.present=true`. 10de is the PCI vendor ID of NVIDIA. The exact form depends on the NFD config (verify). |
-| GCE topology | `cloud.google.com/gce-topology-block`, `-subblock`, `-host` (verify). See section 5. |
+| GCE topology | `cloud.google.com/gce-topology-block`, `-subblock`, `-host`. See section 5. |
 
 A pod selects a type with a `nodeSelector` (or node affinity). Section 3 shows the view of the scheduler.
 
 ### 1.4 Taints: keeping the wrong pods off
 
-GPU nodes have a **taint**. GKE uses `nvidia.com/gpu=present:NoSchedule` (verify). Thus ordinary pods do not go
+GPU nodes have a **taint**. GKE uses `nvidia.com/gpu=present:NoSchedule`. Thus ordinary pods do not go
 onto the nodes with the highest cost in the cluster. The toleration for this taint comes from the
 **ExtendedResourceToleration** admission plugin. The plugin adds
 `{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}` to every pod that *requests* `nvidia.com/gpu`
@@ -158,6 +162,9 @@ The plugin is **off by default** in kube-apiserver. GKE turns it on (verify). ku
 self-managed clusters need `--enable-admission-plugins=...,ExtendedResourceToleration`. Without the plugin, every
 GPU pod must carry the toleration itself. If a pod does not carry it, the pod stays Pending on
 `untolerated taint(s)`.
+
+That text is the form of Kubernetes 1.35 and later, and it does not name the taint. Read the taint from the node.
+Kubernetes 1.34 names it in the message: `node(s) had untolerated taint {nvidia.com/gpu: present}`.
 
 The upstream rule for a match is short, and you can learn it exactly (`Toleration.tolerates()`):
 
@@ -215,10 +222,24 @@ the scheduler allocates specific devices in the scheduling cycle (§3.1).*
 The NVIDIA DRA driver (`kubernetes-sigs/dra-driver-nvidia-gpu`) officially supports **ComputeDomains**. A
 ComputeDomain is a multi-node NVLink (IMEX) domain for GB200/GB300-class racks. But in September 2026, the
 driver's GPU-allocation plugin was still not officially supported and was off by default (verify before you rely on
-it).
+it). The same is true for v0.5.1 (2026-10-12). Its chart is
+`oci://registry.k8s.io/dra-driver-nvidia/charts/dra-driver-nvidia-gpu`. The chart turns on GPU allocation only with
+`gpuResourcesEnabledOverride=true` (verify).
 
-Device plugins and DRA exist together. Most GPU fleets still schedule `nvidia.com/gpu` counts today. The DRA
-support of Kueue is near beta.
+Device plugins and DRA exist together. Most GPU fleets still schedule `nvidia.com/gpu` counts today. Kueue counts DRA
+claims against quota. This support is beta, and it is on by default from Kueue v0.18 (verify).
+
+The Kubernetes side of DRA is now ahead of the GPU driver. These parts became GA after 1.34 (verify):
+
+- **1.36**: `firstAvailable` alternatives and admin access.
+- **1.37**: device taints. Also, a DeviceClass can serve an extended resource such as `nvidia.com/gpu`, so a pod that
+  requests a count can get a DRA device.
+- **1.38**: partitionable devices, consumable capacity and binding conditions. The first two are the parts that shared
+  GPUs need (section 9).
+
+> **New on Google Cloud (GA, April 2026).** GKE **managed DRANET** is a DRA driver that Google runs for the network
+> cards. A pod claims RDMA NICs beside its GPUs, from the DeviceClass `mrdma.google.com` (A3 Ultra, A4, A4X, A5X) or
+> `netdev.google.com`. The node label `cloud.google.com/gke-networking-dra-driver: "true"` turns it on. (verify)
 
 ---
 
@@ -247,6 +268,9 @@ allocatable, because the driver and plugin start after the kubelet. Thus the clu
 without allocatable GPUs as `resourceUnready`, not as usable (section 7). For the same reason, a node that stays in that state
 usually means a failure of the driver install.
 
+Version v26.7 of the GPU Operator also has an experimental `GPUCluster` resource. It installs a DRA-based stack in place
+of `ClusterPolicy`, and it is off by default (v26.7.3, 2026-11-17, verify).
+
 ---
 
 ## 3. The scheduling cycle
@@ -267,12 +291,14 @@ usually means a failure of the driver install.
 
 kube-scheduler takes the pending pod with the highest priority (then the oldest). It runs the **filter** plugins
 against every node. It **scores** the nodes that pass, and it binds the pod to the best node. Then it does the
-same for the next pod. It never examines two pods together, never looks ahead, and never moves a pod that runs.
-These three facts explain fragmentation (3.4), the limits of preemption (3.5) and gang deadlock (4.1).
+same for the next pod. By default, it never examines two pods together, never looks ahead, and never moves a pod that
+runs. These three facts explain fragmentation (3.4), the limits of preemption (3.5) and gang deadlock (4.1).
+
+One gate that is off by default changes the first fact: it places a pod group in one cycle (section 4.2).
 
 The table gives the default plugin set and score weights (upstream `getDefaultPlugins`, release-1.34). The
 scheduler adds DynamicResources when the DynamicResourceAllocation feature is on. The feature is on by default from 1.34, when DRA
-became GA. DynamicResources has no weight, because it implements no Score:
+became GA. In 1.34, DynamicResources has no weight, because it implements no Score:
 
 | Plugin | Filter | Score weight | Relevance to GPUs |
 |---|---|---|---|
@@ -284,6 +310,10 @@ became GA. DynamicResources has no weight, because it implements no Score:
 | DynamicResources | DRA claims allocatable (also PostFilter, Reserve, PreBind) | – (no Score) | section 1.5 |
 | NodeResourcesBalancedAllocation, ImageLocality | – | 1, 1 | pull toward a spread layout and toward cached images |
 | DefaultPreemption | PostFilter | – | section 3.5 |
+
+From release 1.35, `DynamicResources` has a Score with the default weight 2. It favours the node where a claim gets an
+earlier alternative of its `firstAvailable` list. The other weights in the table are the same in 1.38. The default list
+of 1.38 also has `NodeDeclaredFeatures` and `DeferredPodScheduling` (verify).
 
 ### 3.2 Filter
 
@@ -470,14 +500,21 @@ nothing (`gang.admit_gangs()`). Then 4 GPUs are idle instead of 12, and B starts
 
 | Mechanism | How | Notes |
 |---|---|---|
-| **Kueue** (job level) | The webhook of Kueue suspends queued Jobs at creation (`spec.suspend: true`). Plain pods get the scheduling gate `kueue.x-k8s.io/admission`. Kueue admits the whole Workload against quota. Then it unsuspends the Job and injects the node selectors of the flavor. | Quota is *logical*. It is possible that the pods of an admitted job still do not all fit on real nodes. Fragmentation and pods that Kueue does not manage can cause this problem. `waitForPodsReady` evicts and requeues a job whose pods are not all Ready, with backoff. The setting is on by default from the v1beta2 Configuration: timeout 30 min, `recoveryTimeout` the same, `blockAdmission: false`. Only the alpha `DisableWaitForPodsReady` feature gate turns it off. `blockAdmission: true` admits one workload at a time. TAS (section 5) and ProvisioningRequest (section 7) do a check of physical capacity. |
+| **Kueue** (job level) | The webhook of Kueue suspends queued Jobs at creation (`spec.suspend: true`). Plain pods get the scheduling gate `kueue.x-k8s.io/admission`. Kueue admits the whole Workload against quota. Then it unsuspends the Job and injects the node selectors of the flavor. | Quota is *logical*. It is possible that the pods of an admitted job still do not all fit on real nodes. Fragmentation and pods that Kueue does not manage can cause this problem. `waitForPodsReady` evicts and requeues a job whose pods are not all Ready, with backoff. The setting is on by default from the v1beta2 Configuration: timeout 30 min, `recoveryTimeout` the same, `blockAdmission: false`. Only the alpha `DisableWaitForPodsReady` feature gate turns it off. Kueue v0.21 deprecates this gate, and v0.23 is the target for its removal (verify). `blockAdmission: true` admits one workload at a time. TAS (section 5) and ProvisioningRequest (section 7) do a check of physical capacity. |
 | **Coscheduling** plugin (kubernetes-sigs/scheduler-plugins) | A `PodGroup` with `minMember`. The **Permit** stage holds reserved pods until the number of reserved pods is `minMember`. If that does not occur, the Permit stage rejects them after a timeout. | It runs inside a second scheduler profile. The PodGroup API is `scheduling.x-k8s.io/v1alpha1` (verify). |
 | **Volcano** | its own batch scheduler with `PodGroup.minAvailable`, queues and fair share | a replacement scheduler, common in HPC-style clusters |
-| **Kubernetes native** (KEP-4671) | `Workload` and `PodGroup` APIs in `scheduling.k8s.io`. The scheduler places a pod group together. | It is alpha in 1.35 behind the `GenericWorkload` feature gate, beta in 1.37, and 1.38 is the target for stable. These releases come from the KEP metadata (verify the release you run). Kueue plans to integrate the native gang scheduling. |
+| **Kubernetes native** (KEP-4671) | `Workload` and `PodGroup` APIs in `scheduling.k8s.io`. The scheduler places a pod group together. | It is alpha in 1.35 behind the `GenericWorkload` feature gate. It is beta in 1.37 but **off by default**, and the same in 1.38. The KEP now targets 1.39 for stable (verify the release you run). Kueue plans to integrate the native gang scheduling. |
 
 The pattern that works today, on GKE and elsewhere, is Kueue in front of the default scheduler. Jobs wait in the
 queue as whole units. TAS or a ProvisioningRequest makes sure that the nodes exist and fit. `waitForPodsReady`
 catches the rest.
+
+To use the native form in 1.37 or 1.38, an administrator turns on two things: the `GenericWorkload` gate and the API
+version `scheduling.k8s.io/v1beta1`. A pod joins its group through `spec.schedulingGroup`. Then the scheduler places the
+whole group in one cycle, and preemption evicts for the group (verify).
+
+In 1.38, a Job can also ask for a gang and one topology key by itself, in `spec.scheduling` (beta, off by default). Kueue
+does not read this field. If you use both, write the same topology key in the two places (verify).
 
 ```mermaid
 stateDiagram-v2
@@ -513,6 +550,10 @@ A gang also needs a workload API that treats its pods as one thing:
   ([`05-orchestrator/serving-orchestration/PRIMER.md`](../../05-orchestrator/serving-orchestration/PRIMER.md)
   §4 *Autoscaling*). A related API, **DisaggregatedSet**, coordinates prefill and decode LWSs (same primer, §5).
 
+LWS is at v1.1.0 (2026-12-03) with the same API version. Its `spec.placementPolicy` field replaces the
+exclusive-topology annotation, and the annotation still works. An alpha gate, `AutoComputeDomain`, lets LWS make one
+NVIDIA ComputeDomain per replica on GB200/GB300 racks and add the claims to the pods (verify).
+
 ---
 
 ## 5. Topology-aware placement
@@ -545,7 +586,14 @@ Kueue TAS (beta, on by default from v0.14) models the tree with node labels. An 
 (`kueue.x-k8s.io/v1beta2`) that lists the levels, the largest first. On GCE, the levels are the
 `cloud.google.com/gce-topology-block`, `-subblock` and `-host` labels, then `kubernetes.io/hostname`. A3/A4/A4X
 nodes carry these GCE labels, and G2/L4 nodes do not (verify, §10.3). The admin then points a ResourceFlavor at the
-Topology with `spec.topologyName`. Workloads ask for a placement with pod-template annotations:
+Topology with `spec.topologyName`.
+
+On A3 Ultra, A4, A4X and A4X Max, the labels are automatic, because compact placement (§5.3) is on by default there. On
+A3 High, A3 Mega and Spot nodes, set compact placement first. For A4X, Google's Cluster Toolkit adds a
+`cloud.google.com/gke-nodepool` level between sub-block and host, because one sub-block is one NVL72 domain. The A5X
+example of the toolkit uses block, sub-block and host (all verify).
+
+Workloads ask for a placement with pod-template annotations:
 
 | Annotation | Meaning |
 |---|---|
@@ -599,6 +647,10 @@ Select the constraint for each workload:
 When it can, TAS also replaces a failed node inside the assigned domain (hot swap). When it cannot, TAS evicts the
 workload.
 
+Be careful with a ClusterQueue that has TAS flavors and other flavors. In Kueue v0.21, a workload without an annotation
+uses TAS only if every flavor of the queue has a `topologyName` (verify). The Kueue documentation now recommends TAS as
+a default.
+
 ### 5.3 Compact placement and exclusive topology
 
 Two related tools work at other layers. **Compact placement** asks the cloud to create the VMs of a node pool
@@ -635,6 +687,10 @@ Workload ─► LocalQueue team-a/gpus ─► ClusterQueue team-a-cq ─► quot
                                          maybe preempting)                                        Job unsuspended; pods
                                                                                                   get flavor nodeSelector
 ```
+
+On 2026-12-27, the current release is v0.21.2 (2026-12-17), and the API is still `v1beta2`. Kueue v0.20 does
+not serve `v1beta1`, and v0.21 removes it from the CRDs. If a cluster has stored `v1beta1` objects, run
+`hack/migrate-to-v1beta2.sh` before the upgrade (verify).
 
 ### 6.2 Quota arithmetic: nominal, borrowing, lending
 
@@ -765,6 +821,10 @@ and ends at 3,900 s, and the autoscaler removes its node at 4,500 s. The only sc
 unneeded time sets the limit. The result is **1.25 node-hours billed for 1 hour of work**, before any image or
 weights.
 
+> **New on Google Cloud (GKE 1.37, gcloud flag of 2026-11-17).** With `--enable-cluster-scale-to-zero`, the autoscaler takes
+> a full Standard cluster to zero nodes, not only one pool. It does this after a delay with no user workloads (three hours
+> by default). Also, an HPA with an external metric can go to `minReplicas: 0` on GKE 1.37 without KEDA. (verify)
+
 ### 7.2 Obtainability
 
 GPUs are the resource that a cloud sometimes does not have. The table gives the capacity types, and how each type
@@ -773,10 +833,18 @@ fails:
 | Type | You get | How it fails | Fits |
 |---|---|---|---|
 | On-demand | a VM now, if the zone has it | stockout: the scale-up gives an error and retries. Large parts are hard to get. | stateless serving, dev |
-| Spot | a cost that is 60–91% lower (GCP, verify) | the cloud can reclaim it at any time, with a short warning | interruptible, retryable batch, and extra serving replicas |
+| Spot | a cost that is 60–91% lower (GCP, September 2026, verify) | the cloud can reclaim it at any time, with a short warning | interruptible, retryable batch, and extra serving replicas |
 | Reservation | capacity that the cloud holds for you, billed if you use it or not | you pay for idle capacity | steady baseline load |
 | DWS flex-start (GCP) | a queued request that the cloud provisions **all at once**, for up to 7 days | waits until capacity exists | gangs with a flexible start: training, fine-tuning, large evals |
-| DWS calendar mode (GCP) | a future block with a specified duration (verify) | you must plan ahead | planned runs |
+| DWS calendar mode (GCP) | a future block with a specified duration, up to 90 days (verify) | you must plan ahead, and you pay for the full block | planned runs |
+
+The prices move. In us-central1 on 2026-12-27, Spot was approximately 40% lower than on-demand for most GPU machines
+(verify). `a3-highgpu-8g` cost \$88.49 per hour on demand, \$52.70 on Spot and \$38.32 on flex-start. For
+`g2-standard-4` (one L4), Spot cost \$0.42 against \$0.71, and flex-start gave no discount. Thus, for a gang of H100
+nodes, flex-start had a lower price than Spot, without the reclaims.
+
+Before you create a VM,
+`gcloud compute advice capacity` reports how easy it is to get the shape (GA, 2026-10-13, verify).
 
 On GCP, two account facts are gates for all of this. GPUs are not usable on a Free Trial billing account. GPU
 quota often starts at zero. Layer 01 §10.1 and [`COMPUTE.md`](../../COMPUTE.md) give the machine families and
@@ -829,6 +897,11 @@ The ordinary pool paid **31.3 node-hours (251 GPU-hours)** for nodes that waited
 paid **1.3**, and in every run it paid only for the boot. Also, over 200 seeds the ordinary pool averages **22.4 node-hours** and a
 1.95 h start. Queued provisioning does not create capacity. With it, you do not pay for the partial set.
 
+> **New on Google Cloud (Terraform provider 8.7.0, 2026-10-13).** **Best-effort node pool creation**
+> (`best_effort_provisioning`) is the opposite policy. The pool is ready when a minimum number of nodes runs, and GKE
+> adds the rest as capacity arrives. Thus it does not protect a gang. You cannot use it for TPU pools or for pools with a
+> placement policy. (verify)
+
 ![Nodes billed against time while a 16-node gang waits for its last node, in one simulated run: the ordinary pool creates each node at its grant, and the queued pool creates all 16 nodes together.](figures/queued-provisioning-billed-nodes.svg)
 
 *The chart shows the nodes that each pool pays for while the gang waits, in the simulated run with seed 0. The
@@ -853,7 +926,7 @@ capacity is `Provisioned`. The cloud creates the whole gang at once. Thus the qu
 (simulated), as the chart above shows.*
 
 A **custom ComputeClass** (`cloud.google.com/v1`, verify) gives one class of workload an ordered fallback list.
-An example is reservation, then Spot, then on-demand, then flex-start. GKE's node auto-provisioning creates node
+An example is reservation, then Spot, then on-demand, then flex-start. GKE's node pool auto-creation (the former node auto-provisioning, verify) creates node
 pools that match, on demand. Pods select the class with a node selector (verify the field names against the CRD).
 The lab's `deploy/gke/` has an example.
 
@@ -896,7 +969,8 @@ weights from a fast cache (4 GB/s). It takes **70 s**, most of it warm-up. These
   Give the balloon pods `terminationGracePeriodSeconds: 0`. Real pods preempt them at once (section 3.5). Then the Pending balloon makes the autoscaler add a node for it.
 * **Image**: GKE **image streaming** (`gcfs_config` in Terraform) starts containers before the full image pull is
   complete. **Secondary boot disks** (`secondary_boot_disks`) supply a disk with images or data preloaded (verify
-  supported sources and registries).
+  supported sources and registries). In Kubernetes 1.36, `ImageVolume` is GA: a pod mounts an OCI artifact, such as
+  weights, as a volume (verify).
 * **Weights**: mount a bucket with the **Cloud Storage FUSE CSI driver**
   (`addons_config.gcs_fuse_csi_driver_config`) and its caching options. Or mount a read-only-many **Hyperdisk ML**
   volume. Or use a model streamer for streaming the weights into GPU memory (verify current options per engine). Layer 01
@@ -906,9 +980,18 @@ weights from a fast cache (4 GB/s). It takes **70 s**, most of it warm-up. These
   [`04-inference-engine/serving-engine/PRIMER.md`](../../04-inference-engine/serving-engine/PRIMER.md) §1 tells
   what the engine does at start-up.
 
+> **New on Google Cloud (GA, 2026-11-11).** A **capacity buffer** (`CapacityBuffer`, from GKE 1.37)
+> declares spare nodes for a pod template, in place of balloon pods. An active buffer is ready to use, and a standby
+> buffer costs less and refills it. Google's pages disagree about GPU nodes, so do a test before you remove the balloon
+> pods. (verify)
+
 A cold start takes minutes. Thus the autoscaling of LLM replicas needs headroom and scale-ahead signals
 ([`05-orchestrator/serving-orchestration/PRIMER.md`](../../05-orchestrator/serving-orchestration/PRIMER.md) §4.3 *Cold start
 anatomy*). For the same reason, "scale to zero" is a cost decision with a latency price.
+
+> **New on Google Cloud (gcloud flags GA, 2026-04-28).** **Pod snapshots** save the CPU and GPU memory of a warm pod and
+> restore it in place of a cold start. Google reports 37 s for a 70B model and 15 s for an 8B model. The limits are the
+> gVisor runtime, one GPU per pod (more only on L4) and no MIG. (verify)
 
 ![The two cases of autoscaler.startup_latency() on one time scale: on a new node, the replica takes 380 s for node, driver, image, weights and warm-up, and on a warm node with image streaming and a weights cache, it takes 70 s, most of it warm-up.](figures/startup-latency-timeline.svg)
 
@@ -941,8 +1024,8 @@ allocation policy of the plugin.
 Its `--shared-devices-allocation-policy` flag (v0.20.0 and later, verify) also offers `packed`, which fills the
 busiest GPU first. With `packed`, the plugin touches fewer GPUs, and a multi-replica request goes onto one GPU
 whenever that GPU has room. The main branch adds `spread`, which gives a request different physical GPUs while
-there are sufficient GPUs (`DevicePlugin(allocation_policy=...)`). `spread` is not in a release as of 2026-09-26
-(verify).
+there are sufficient GPUs (`DevicePlugin(allocation_policy=...)`). `spread` is not in a release as of 2026-12-27:
+v0.20.2 (2026-11-13) accepts only `distributed` and `packed` (verify).
 
 None of the three gives isolation. Instead, `failRequestsGreaterThanOne` fails such a container at admission
 (`DevicePlugin(fail_requests_greater_than_one=True)`). On GKE time-sharing nodes, a container can request at most
@@ -1017,6 +1100,47 @@ GPUs.
 Colab and Kaggle give you notebooks, not clusters. They run the core (T0) but not kind, because kind needs a Docker
 daemon. [`COMPUTE.md`](../../COMPUTE.md) gives the prices, the free tiers and how easy it is to get each GPU.
 [`CURRICULUM.md`](../../CURRICULUM.md) gives the order in which to work through the whole curriculum.
+
+---
+
+## On Google Cloud
+
+GKE runs the control plane, the GPU driver and the device plugin of this layer. You own the node pools, the queues and
+the capacity type. The check found no managed Kueue, so you install the open-source release (verify).
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Device plugin and drivers ([§1.2](#12-the-device-plugin-api), [§2](#2-gpu-operator-vs-managed-drivers)) | Google's GPU device plugin and automatic driver installation | GA | [`deploy/gcp`](k8s-gpu-lab/deploy/gcp/README.md), driver `LATEST` |
+| DRA ([§1.5](#15-dynamic-resource-allocation-dra)) | managed DRANET for the NICs. For GPUs, you install NVIDIA's DRA driver, on Standard clusters only (verify) | DRANET GA from 1.35.2-gke.1842000 (verify) | not in a lab |
+| Gangs, queues, quota ([§4](#4-gangs), [§6](#6-queues-quotas-and-multi-tenancy-with-kueue)) | open-source Kueue, JobSet and LWS on a GKE cluster | upstream releases | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `10-kueue-gke.yaml` |
+| Topology ([§5.2](#52-kueue-topology-aware-scheduling)) | compact placement, the `gce-topology-*` node labels and Kueue TAS. For TPUs, dynamic slicing builds a slice at run time | labels documented. TPU slicing GA, 2026-11 | [`deploy/kind`](k8s-gpu-lab/deploy/kind/README.md) with fake labels |
+| Multi-node NVLink racks ([§1.5](#15-dynamic-resource-allocation-dra), [§5](#5-topology-aware-placement)) | A4X and A5X, with NVIDIA ComputeDomains and managed DRANET | A5X GA, 2026-11-06. On GKE, from 1.37.3-gke.1247000, with a Cluster Toolkit blueprint (verify) | not in a lab |
+| Node autoscaling ([§7.1](#71-the-cluster-autoscaler-for-gpu-pools)) | cluster autoscaler, node pool auto-creation, cluster scale to zero | GA. Cluster scale to zero from GKE 1.37.1-gke.3020000 (verify) | [`deploy/gcp`](k8s-gpu-lab/deploy/gcp/README.md), Spot L4 pool from zero |
+| Capacity for a gang ([§7.2](#72-obtainability), [§7.3](#73-queued-provisioning-computeclass-autopilot)) | DWS flex-start with queued provisioning, and calendar mode | queued GA. Calendar mode GA, 2026-03-20 (verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `20-dws-sample-job.yaml` |
+| Fallback list ([§7.3](#73-queued-provisioning-computeclass-autopilot)) | custom ComputeClass. A `CapacityQuota` limits the nodes or GPUs of a class (from 1.36.2-gke.2064000, verify) | GA. `CapacityQuota` is in Preview (Google blog, 2026-12-21, verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `30-computeclass-l4.yaml` |
+| Warm nodes ([§8](#8-startup-latency)) | capacity buffers | GA, 2026-11-11, from GKE 1.37.1-gke.3020000 (verify) | not in a lab |
+| Fast start ([§8](#8-startup-latency)) | image streaming, secondary boot disks, Cloud Storage FUSE, Hyperdisk ML, Managed Lustre, Pod snapshots | GA | image streaming and FUSE in [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md) |
+| Shared GPUs ([§9](#9-sharing-gpus-at-the-cluster-level)) | time-sharing, MPS and MIG per node pool, and G4 machine types with a part of one GPU | GA. Fractional G4 not confirmed (verify) | [`deploy/gke`](k8s-gpu-lab/deploy/gke/README.md), `50-time-sharing-l4.yaml` |
+
+**Select the capacity first.** Use these cases:
+
+- A gang with a flexible start: flex-start with queued provisioning, behind Kueue. One request holds one pod set, a run
+  lasts at most 7 days, and GKE does not repair its nodes (verify).
+- A gang with a known date: calendar mode, up to 90 days, only for machines with 8 GPUs. You pay for the full block
+  (verify).
+- A service: a ComputeClass with a reservation or on-demand first, and warm nodes for the startup latency.
+- Batch with checkpoints: a Spot pool from zero.
+
+**Know the version of your channel.** On 2026-12-27, the default version of a new cluster is GKE 1.37 on Rapid, 1.36 on
+Regular and 1.35 on Stable. The release notes also list 1.37 as available on Regular (search extract, verify). Thus the
+taint message without a name and the `DynamicResources` score (§3.1) apply on each channel. Native gangs (§4.2) are off
+by default in each of these versions. The check did not find a way to turn them on in GKE (verify).
+
+**Give few people the right to edit a ComputeClass.** The security bulletin GCP-2026-097 (2026-12-11) says that
+such a person can attach a node service account with more permissions. The solution is a permission check. You must turn
+it on, and the control plane must have a version with the fix (verify).
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -1129,6 +1253,14 @@ and weights come from a cache."
   * `k8s-device-plugin` README, GPU Feature Discovery labels, `internal/rm/allocate.go` (replicas),
   * `gpu-operator` README and ClusterPolicy types,
   * `kubernetes-sigs/dra-driver-nvidia-gpu` README, quickstart specs.
+* Read again on 2026-12-27: Kubernetes v1.38.0 (`kube_features.go`, `default_plugins.go`, `taint_toleration.go`), the
+  KEP-4671 metadata, Kueue v0.21.2, JobSet v0.13.1, LWS v1.1.0, `k8s-device-plugin` v0.20.2, `gpu-operator` v26.7.3 and
+  `dra-driver-nvidia-gpu` v0.5.1.
+* Google, read on 2026-12-27:
+  * the gcloud release notes (594.0.0) and the changelog of the Terraform google provider (8.12.0),
+  * `GoogleCloudPlatform/cluster-toolkit` v1.111.0,
+  * the accelerator price page, and the blog posts on scale to zero and on Pod snapshots,
+  * search extracts of the GKE documentation, not the pages. Thus these facts keep (verify).
 * Google:
   * `GoogleCloudPlatform/container-engine-accelerators` (GKE GPU device plugin: the rules to share GPUs, MIG
     partition sizes),
@@ -1141,22 +1273,27 @@ and weights come from a cache."
 
 ## Verify list
 
-Dated 26 September 2026. Examine these facts again before you rely on any of them.
+Dated 26 September 2026. Examine these facts again before you rely on any of them. A second check on 2026-12-27 compared
+them with the releases in the rows below and with Google's pages. The September facts are true for the versions that the
+lab pins. The changes are the target of KEP-4671, the taint message, the `DynamicResources` score, the Spot discount and
+the Kueue `v1beta1` API.
 
 | Fact | Status here |
 |---|---|
-| Kueue latest release v0.19.6, API `kueue.x-k8s.io/v1beta2`, TAS beta and on by default | from upstream README / docs |
-| JobSet `jobset.x-k8s.io/v1alpha2` (release v0.12.0 in its README). LWS `leaderworkerset.x-k8s.io/v1`, with upstream tests on K8s 1.34–1.37. | from upstream READMEs |
-| DRA `resource.k8s.io/v1` GA in 1.34. NVIDIA DRA GPU plugin "not yet officially supported", ComputeDomains supported. | upstream. This support status changes fast. |
-| Native gang scheduling (KEP-4671): alpha 1.35, beta 1.37, stable targeted 1.38 | KEP metadata (verify the release you run) |
-| Kueue `waitForPodsReady` on by default (v1beta2 Configuration, timeout 30 min), and the `DisableWaitForPodsReady` alpha gate | Kueue v0.19.6 `apis/config/v1beta2/defaults.go` |
-| GKE GPU taint `nvidia.com/gpu=present:NoSchedule` and ExtendedResourceToleration on. `cloud.google.com/gce-topology-{block,subblock,host}` labels. | verify (the plugin is default-off upstream) |
+| Kueue latest release v0.19.6, API `kueue.x-k8s.io/v1beta2`, TAS beta and on by default | from upstream README / docs. On 2026-12-27: v0.21.2, the same API, without `v1beta1`. Upstream tests it on Kubernetes 1.35 or later. |
+| JobSet `jobset.x-k8s.io/v1alpha2` (release v0.12.0 in its README). LWS `leaderworkerset.x-k8s.io/v1`, with upstream tests on K8s 1.34–1.37. | from upstream READMEs. On 2026-12-27: JobSet v0.13.1 and LWS v1.1.0, with the same API versions. |
+| DRA `resource.k8s.io/v1` GA in 1.34. NVIDIA DRA GPU plugin "not yet officially supported", ComputeDomains supported. | upstream. This support status changes fast. The same at driver v0.5.1 on 2026-12-27. DRA parts that became GA in 1.36 to 1.38: §1.5. |
+| Native gang scheduling (KEP-4671): alpha 1.35, beta 1.37 but off by default, the same in 1.38, stable targeted 1.39 | `kube_features.go` of v1.38.0 and KEP metadata, 2026-12-27 (verify the release you run) |
+| `DynamicResources` Score with weight 2 from 1.35, and the taint message without the taint from 1.35 | Kubernetes v1.38.0 source, 2026-12-27 |
+| Kueue `waitForPodsReady` on by default (v1beta2 Configuration, timeout 30 min), and the `DisableWaitForPodsReady` alpha gate | Kueue v0.19.6 `apis/config/v1beta2/defaults.go`. v0.21 deprecates the gate, and the timeout is the same. |
+| GKE GPU taint `nvidia.com/gpu=present:NoSchedule` and ExtendedResourceToleration on. `cloud.google.com/gce-topology-{block,subblock,host}` labels. | Cluster Toolkit v1.111.0 confirms the taint and the labels. That GKE turns the plugin on: (verify). The plugin is default-off upstream, also in 1.38. |
 | GKE driver auto-install from 1.32.2-gke.1297000. `gpu_driver_version` DEFAULT / LATEST / INSTALLATION_DISABLED. | from session research |
 | GKE `optimize-utilization` profile makes the scheduler bin-pack | verify |
-| ProvisioningRequest class for GKE queued provisioning `queued-provisioning.gke.io`, DWS flex-start up to 7 days, calendar mode | verify |
+| ProvisioningRequest class for GKE queued provisioning `queued-provisioning.gke.io`, DWS flex-start up to 7 days, calendar mode up to 90 days | verify |
 | ComputeClass `cloud.google.com/v1` field names (`priorities`, `spot`, `flexStart`, reservations, `nodePoolAutoCreation`) | verify against the CRD |
 | Autopilot GPU selectors and limits, image streaming and secondary boot disk sources, GCS FUSE CSI caching options, Hyperdisk ML, model streamers per engine | verify |
-| Spot discount 60–91% (GCP), Spot reclaim rates | The discount is from session research. The $\lambda$ that §7.2 uses is illustrative, not a measured rate. |
+| Spot discount 60–91% (GCP), Spot reclaim rates | The discount is from session research in September 2026. The price page of 2026-12-27 shows approximately 40% for most GPU machines in us-central1. The $\lambda$ that §7.2 uses is illustrative, not a measured rate. |
 | cluster-autoscaler defaults: least-waste expander, 10 min unneeded and delay-after-add, 0.5 thresholds, 15 min provision time | from the FAQ on master |
 | MIG profile counts per GPU (A100 40 GB 1g.5gb ×7, 2g.10gb ×3, 3g.20gb ×2, and H100 80 GB 1g.10gb ×7) | from GKE's device plugin source (verify for your driver) |
 | NFD PCI label form `feature.node.kubernetes.io/pci-10de.present` | depends on NFD configuration |
+| GKE managed DRANET, cluster scale to zero, HPA to zero, best-effort node pools, capacity buffers (GPU support), Pod snapshots (limits), GKE versions per channel | 2026-12-27: gcloud and Terraform release notes and Google's blog. The minimum versions and the limits come from search extracts of the documentation (verify). |

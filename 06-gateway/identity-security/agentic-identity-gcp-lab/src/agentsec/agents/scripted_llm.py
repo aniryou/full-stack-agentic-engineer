@@ -6,7 +6,7 @@ scripted model emits a pre-defined sequence of steps — either a function call 
 per model turn, so notebooks and tests can exercise the runner, plugin callbacks, confirmation
 round-trips and MCP tool calls without an API key.
 
-Swap it for ``"gemini-2.5-flash"`` (or any model string) in the ``gcp`` profile; nothing else
+Swap it for ``"gemini-3.8-flash"`` (or any model string) in the ``gcp`` profile; nothing else
 changes.
 """
 

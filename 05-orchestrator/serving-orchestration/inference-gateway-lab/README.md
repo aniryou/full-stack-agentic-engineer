@@ -11,7 +11,7 @@ The package is `igwlab`.
 
 ## Start here
 
-1. Run `python3 -m pip install -r requirements.txt && python3 -m pip install -e . && python3 -m pytest -q`. The 84
+1. Run `python3 -m pip install -r requirements.txt && python3 -m pip install -e . && python3 -m pytest -q`. The 90
    tests take about 30 s, offline.
 2. Run the [comparison under "Run it"](#run-it). It puts three emulated backends behind the router. It compares
    round-robin with the llm-d chart default. In about 4 s, it prints TTFT percentiles, hit rate and the per-replica
@@ -57,7 +57,7 @@ imports the core.
 ```bash
 cd inference-gateway-lab
 python3 -m pip install -r requirements.txt && python3 -m pip install -e .
-python3 -m pytest -q                     # 84 tests, ~30 s, offline
+python3 -m pytest -q                     # 90 tests (1 skipped), ~30 s, offline
 python3 -m jupyterlab notebooks          # exercises; worked answers in solutions/
 ```
 
@@ -93,49 +93,57 @@ curl -s localhost:9000/v1/chat/completions -H 'Content-Type: application/json' \
 |---|---|---|---|---|
 | `deploy/local` | T0 + Docker (CPU) | 3 × `llm-d-inference-sim` (or the fake) + the lab router + Prometheus | free | [`deploy/local/README.md`](deploy/local/README.md) |
 | `deploy/kind` | T0 + Docker (CPU, kind) | 3 simulator pods + **llm-d Router** standalone (EPP + Envoy) through Helm | free | [`deploy/kind/README.md`](deploy/kind/README.md) |
-| `deploy/any-gpu` | T1/T2 (real GPU, no cloud account) | 2+ real vLLM replicas (`Qwen2.5-0.5B-Instruct`) from pip or Docker. The lab router is in front. The T1 cells of notebook 04 measure them. | Colab/Kaggle T4 free, rented 24 GB GPU ~$0.3–0.7/h (verify) | [`deploy/any-gpu/README.md`](deploy/any-gpu/README.md) |
-| `deploy/gcp/terraform` | T3 | zonal GKE, Gateway API, proxy-only subnet, L4 Spot pool from 0 to 2, Managed Prometheus | ~$0.16/h with the GPU pool at 0, ~$0.44/h with one L4 Spot node (assumed prices, verify) | [`deploy/gcp/terraform/README.md`](deploy/gcp/terraform/README.md) |
-| `deploy/gke` | T3 | vLLM on L4, EPP + InferencePool + objectives (Helm), Gateway + HTTPRoute, an HPA on the waiting **and** running requests of vLLM | ~$0.44/h while installed, also when idle (`minReplicas: 1` keeps one L4 node) | [`deploy/gke/README.md`](deploy/gke/README.md) |
+| `deploy/any-gpu` | T1/T2 (real GPU, no cloud account) | 2+ real vLLM replicas (`Qwen2.5-0.5B-Instruct`) from pip or Docker. The lab router is in front. The T1 cells of notebook 04 measure them. | Colab/Kaggle T4 free, rented 24 GB GPU ~$0.35–0.9/h (verify) | [`deploy/any-gpu/README.md`](deploy/any-gpu/README.md) |
+| `deploy/gcp/terraform` | T3 | zonal GKE, Gateway API, proxy-only subnet, L4 Spot pool from 0 to 2, Managed Prometheus | ~$0.16/h with the GPU pool at 0, ~$0.58/h with one L4 Spot node (2026-12-27, verify) | [`deploy/gcp/terraform/README.md`](deploy/gcp/terraform/README.md) |
+| `deploy/gke` | T3 | vLLM on L4, EPP + InferencePool + objectives (Helm), Gateway + HTTPRoute, an HPA on the waiting **and** running requests of vLLM | ~$0.58/h while installed, also when idle (`minReplicas: 1` keeps one L4 node) | [`deploy/gke/README.md`](deploy/gke/README.md) |
 
 Prices and GPU availability for GCP and non-GCP options: [`COMPUTE.md`](../../../COMPUTE.md).
 
-## How the router maps to llm-d (llm-d-router v0.10.0, the pinned release)
+## How the router maps to llm-d (llm-d-router v1.1.0, the pinned release)
 
 | Upstream | Here | Notes |
 |---|---|---|
 | Envoy (standalone) or cloud L7 LB (Gateway mode) + ext-proc | `router/server.py` | One process is the proxy *and* the picker. The response header is `x-gateway-destination-endpoint`. |
 | `token-producer` (`estimate`) | `router/tokens.py` | It packs tools + role + content in 4-byte units, the same as upstream. |
-| `approx-prefix-cache-producer` | `ApproxPrefixCacheProducer` | Chained 64-bit hashes with model + cache salt as the seed, block size ≥ 64 tokens, LRU 31,250/endpoint, greedy match. The lab inserts tail-first (see "Tail-first prefix insertion" after this table). |
+| `approx-prefix-cache-producer` | `ApproxPrefixCacheProducer` | Chained 64-bit hashes with model + cache salt as the seed, block size ≥ 64 tokens, LRU 31,250/endpoint, greedy match. Tail-first insertion (see "Tail-first prefix insertion" after this table). |
 | `metrics-data-source` + `core-metrics-extractor` | `router/datalayer.py` | `vllm:num_requests_waiting/running`, `kv_cache_usage_perc`, `lora_requests_info`, `cache_config_info`. The default scrape interval is 50 ms. |
-| `prefix-cache-scorer`, `queue-scorer`, `kv-cache-utilization-scorer`, `running-requests-size-scorer`, `active-request-scorer`, `token-load-scorer`, `lora-affinity-scorer` | `router/plugins.py` | `tests/test_plugins.py` pins the formulas. As in upstream, an endpoint that the router never scraped has zero metrics, and thus looks idle. `token-load-scorer` adds the uncached tokens of the request itself to each endpoint. |
+| `prefix-cache-scorer`, `queue-scorer`, `kv-cache-utilization-scorer`, `running-requests-size-scorer`, `active-request-scorer`, `token-load-scorer`, `lora-affinity-scorer` | `router/plugins.py` | `tests/test_plugins.py` pins the formulas. As in upstream, an endpoint that the router never scraped gets no queue, KV or running score. Before Router 1.0, it had zero metrics, and thus looked idle. `token-load-scorer` adds the uncached tokens of the request itself to each endpoint. |
 | `inflight-load-producer` | `InFlightLoadProducer` | Uncached tokens = (total − matched blocks) × block size + tail, as upstream. |
 | `utilization-filter`, `prefix-cache-affinity-filter` | `router/plugins.py` | The affinity filter supports only `ttftSource: prefillThroughput`. |
 | `max-score-picker`, `random-picker`, `weighted-random-picker` | `router/plugins.py` | See "Ties rotate" after this table. |
-| legacy admission + `utilization-detector` | `Router.pool_saturation` | When saturation ≥ 1.0, a request with priority < 0 gets 429. The lab also sets `x-llm-d-request-dropped-reason: rejected-saturated`, the reason string that flow control uses. |
+| legacy admission + `utilization-detector` | `Router.pool_saturation` | When saturation ≥ 1.0, a request with priority < 0 gets 429. As in upstream v1.1.0, the response has the header `x-llm-d-request-dropped-reason: rejected-saturated`. |
 | `InferenceObjective` priority | `RouterSettings.objectives` | The header `x-llm-d-inference-objective` selects the objective. |
 
-The lab has deliberate differences from upstream. The module that implements each difference also states it:
+The lab has deliberate differences from upstream. The module that implements each difference also states it.
+Before 2026-12-27, the lab pinned v0.10.0. Router v1.1.0 (2026-12-04) closed some of the differences of that time.
+The list keeps them, because they show what each rule is for:
 
 - **One scheduling profile** only. There is no P/D disaggregation.
 - **No flow control.** The lab accepts `featureGates: [flowControl]` with a warning. The loader, the
   CLI and `Router` all print the warning, and `describe()` shows it. There are no router-side queues,
   priority bands or TTLs. Thus, the legacy shedding applies. With the gate on, the real EPP puts requests in
   queues by priority.
-- **Ties rotate.** `max-score-picker` rotates each tie with a per-request counter, over a list sorted
-  by name. Thus *no scorers* = exact round-robin. Before a stable sort, v0.10.0 puts the candidates in
-  a random order, so its ties are uniformly random. On main, after v0.10.0, the picker rotates over a
-  map-ordered list.
-- **Tail-first prefix insertion.** The lab inserts the block hashes of a prompt tail-first. Thus the
-  index evicts the head of a prompt last, and the greedy match never counts too few blocks. Tail-first insertion is
-  the behavior of llm-d-router *main* after v0.10.0. v0.10.0 inserts head-first. Under LRU pressure,
-  it evicts heads first, and its greedy scan can report 0 for an endpoint that holds most of the
-  prompt. `PrefixIndex(head_first=True)` reproduces the head-first behavior of v0.10.0, and `tests/test_prefix_and_tokens.py` pins both.
-- **The lab sums data-parallel ranks.** It adds queue/running over the `engine` label of a pod, and
-  takes the maximum KV usage. The EPP reads one series per metric: the first, because vLLM sets no
-  timestamps. `extract_vllm(fam, aggregate="first")` reproduces the EPP.
+- **No saturation filter.** The EPP also uses its saturation detector as a filter in each profile. The
+  filter removes an endpoint that has metrics older than 200 ms. It also removes one that has a queue of 5 or
+  more, or a KV usage of 0.8 or more. If no endpoint stays, the filter keeps all of them. The lab uses the detector
+  only for admission, so that notebooks 01 and 02 show what the scorers do alone. The filter came in v0.11.0.
+- **Ties rotate** (the same as v1.1.0). `max-score-picker` rotates each tie with a per-request counter, over a
+  list sorted by name. There is one counter for each set of candidates. Thus *no scorers* = exact
+  round-robin. In v0.10.0, the ties were uniformly random. The rotation came in v0.11.0.
+- **Tail-first prefix insertion** (the same as v1.1.0). The lab inserts the block hashes of a prompt tail-first.
+  Thus the index evicts the head of a prompt last, and the greedy match never counts too few blocks. v0.10.0
+  inserted head-first. Under LRU pressure, it evicted heads first. Then its greedy scan sometimes reported 0
+  for an endpoint that held most of the prompt. `PrefixIndex(head_first=True)` reproduces the head-first behavior of v0.10.0, and `tests/test_prefix_and_tokens.py` pins both.
+- **The lab sums data-parallel ranks** (the same as v1.1.0). It adds queue/running over the `engine` label of a
+  pod, and takes the maximum KV usage. Before Router 1.0, the EPP read one series per metric: the first,
+  because vLLM sets no timestamps. `extract_vllm(fam, aggregate="first")` reproduces that EPP.
 - **Lab-only parameters:** the prefix index can take `ttlSeconds`, and `PickerConfig.to_upstream()`
-  removes it. The lab changes an auto-tuned LRU capacity into units of index blocks. Upstream uses the
-  block count of the engine directly.
+  removes it.
+- **Parameters of v1.1.0 that the lab does not have.** The affinity filter of the lab has no `ttftEstimate`,
+  `maxNumSeqs` or `queueWaitKVCacheThreshold`. Its `weighted-random-picker` has no `temperature` or
+  `explorationBudget`. Its prefix producer has no CPU offload tier, and
+  it always uses the KV block size of the engine, not a separate prefix-match unit. The upstream prefix producer
+  also removes the entries of a request that failed.
 
 The presets are in `igwlab/configs/`, and you can load each one by name:
 
@@ -164,8 +172,21 @@ The router metrics (`GET /metrics`) have an `igw_` prefix. These metrics are equ
   `kubernetes-validate --strict -k 1.34.0` for core kinds, and CRD-schema checks for the rest
   (`tests/test_manifests.py`). The T1 cells of notebook 04 use the same router and bench code that the T0 tests use.
   In those cells, the code sends its requests to the servers in `IGW_BACKENDS`.
-- **Versions move.** Everything in "Reference" is pinned as of September 2026 and has the mark (verify). The GKE costs
-  use assumed us-central1 prices.
+- **Versions move.** Everything in "Reference" is pinned as of September 2026 and has the mark (verify). The llm-d
+  Router pin is the exception: it moved on 2026-12-27. The GKE costs use the us-central1 Spot price of
+  2026-12-27 for the L4 node (\$0.42/h) and assumed prices for the rest. Notebook 05 keeps the assumed price of
+  September 2026, and thus it calculates \$0.44/h, not \$0.58/h (verify).
+- **The llm-d Router pin moved from v0.10.0 to v1.1.0 on 2026-12-27.** The configuration of the lab has
+  `apiVersion: llm-d.ai/v1`, and the EPP reads this version only from Router 1.0. The offline checks of the lab
+  (CRD schemas, rendered manifests, the test suite) pass on 2026-12-27. Nobody ran the kind path or the GKE path on a
+  cluster on that date.
+- **Two versions of `InferenceObjective`.** The objects that `igwlab/k8s.py` makes are `llm-d.ai/v1` with
+  `spec.poolRefs`. The Helm charts of v1.1.0 still render `llm-d.ai/v1alpha2` with `spec.poolRef` for their own
+  objects. That version is deprecated, and the v1.0.0 release notes plan its removal in Router 1.2 (verify).
+- **Pins that stay behind upstream on 2026-12-27 (verify).** vLLM is at v0.36.0. From v0.34.0, its default KV block
+  is 64 tokens, not 16. The simulator pin is v0.11.2. The manifests and the CI of llm-d Router v1.1.0 use
+  the simulator image v1.2.0. Simulator v1.1.0 still has each flag that the lab uses, but we found no upstream test
+  of simulator v0.11.2 with Router v1.1.0.
 
 ## Reference
 
@@ -176,14 +197,14 @@ The router metrics (`GET /metrics`) have an `igw_` prefix. These metrics are equ
 | `router/tokens.py` | ~60 | A router "tokenizes": it packs request bytes into 4-byte pseudo-tokens (the `estimate` backend of the EPP). |
 | `router/prefix.py` | ~220 | Chained block hashes + a per-endpoint LRU index. The match is the count of the consecutive blocks, from the start of the prompt, that the endpoint holds. |
 | `router/datalayer.py` | ~170 | Scraped vLLM metrics (lagged) against router-local in-flight counters (instant, partial). |
-| `router/plugins.py` | ~500 | Producers, filters, scorers and pickers, with upstream types, parameters and formulas. |
+| `router/plugins.py` | ~520 | Producers, filters, scorers and pickers, with upstream types, parameters and formulas. |
 | `router/config.py` | ~270 | `EndpointPickerConfig`: parse, validate, inject upstream defaults, export for the real EPP. |
 | `router/scheduler.py` | ~110 | One scheduling cycle, and a per-scorer decision table that explains the decision. |
 | `router/server.py` | ~280 | The proxy: admission (at saturation, shed the requests with priority < 0), dispatch, streaming, metrics. |
 | `fakebackend.py` | ~560 | A replica is a cache with a queue: TTFT = queue time + prefill of *uncached* tokens. |
 | `autoscale.py` | ~470 | The HPA, exactly, as a proportional controller with guard rails. A queue target from Little's law. |
 | `bench.py` | ~340 | Agent traffic is prefix-heavy. Measure TTFT, hit rate and the per-replica split. The hit rate is `n/a` when the engine does not report it. |
-| `k8s.py` | ~210 | The Gateway-mode object graph, validated offline against upstream CRD schemas. |
+| `k8s.py` | ~220 | The Gateway-mode object graph, validated offline against upstream CRD schemas. |
 | `stack.py` | ~140 | Backends + router in one process on free ports. Or the router alone, in front of servers that you already run (T1: real vLLM). |
 | `promtext.py` | ~310 | Prometheus text, counters against gauges, `histogram_quantile`. |
 
@@ -191,14 +212,14 @@ The router metrics (`GET /metrics`) have an `igw_` prefix. These metrics are equ
 
 | Component | Pin | Where |
 |---|---|---|
-| llm-d-router (EPP image, charts, InferenceObjective CRD) | v0.10.0 (charts `--version v0.10.0`). The guides use the floating `v0`. | kind/gke values and scripts |
+| llm-d-router (EPP image, charts, InferenceObjective CRD) | v1.1.0 (charts `--version v1.1.0`), 2026-12-04. The llm-d v1.1.0 guides pin the same release. | kind/gke values and scripts |
 | Gateway API Inference Extension (InferencePool v1 CRD) | v1.6.2 | kind/gke scripts. GKE ≥ 1.34.0-gke.1626000 manages it. |
 | Gateway API (Gateway, HTTPRoute schemas) | v1.6.2 standard | `igwlab/crds/` |
 | llm-d-inference-sim | v0.11.2 | compose, kind |
 | vLLM | `vllm/vllm-openai:v0.30.0` (PyPI 0.30.0, 2026-09-22), models `Qwen/Qwen2.5-1.5B-Instruct` (GKE) and `Qwen/Qwen2.5-0.5B-Instruct` (any-gpu) | gke/vllm.yaml, any-gpu |
 | Prometheus | v3.15.0 | compose |
 | kind node image | `kindest/node:v1.34.0` | kind-config.yaml |
-| Terraform / google provider | ≥ 1.9 / ≥ 8.0 (validated with 8.4.0) | gcp/terraform |
+| Terraform / google provider | ≥ 1.9 / ≥ 8.0 (validated with 8.4.0, and with 8.12.0 on 2026-12-27) | gcp/terraform |
 | GKE Gateway classes | `gke-l7-regional-external-managed` (internal: `gke-l7-rilb`) | gke/gateway.yaml |
 | HPA metric names through the Custom Metrics Stackdriver Adapter | `prometheus.googleapis.com\|vllm:num_requests_waiting\|gauge`, `…\|vllm:num_requests_running\|gauge` | gke/hpa.yaml |
 | Custom Metrics Stackdriver Adapter manifest | k8s-stackdriver commit `9500033f` (master, 2026-09-26, image v0.16.11-gke.0) | gke/install.sh, uninstall.sh |

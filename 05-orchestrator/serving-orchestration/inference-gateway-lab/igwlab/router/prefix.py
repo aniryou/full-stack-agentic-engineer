@@ -20,19 +20,20 @@ sized like the engine's KV capacity, and optionally a TTL); (3) the pseudo-token
 line up with the engine's real 16-token KV blocks. llm-d calls this the
 `approx-prefix-cache-producer`; its precise sibling subscribes to the engines' KV events.
 
-Faithful to llm-d-router v0.10.0 (the pinned release): chained 64-bit hashes seeded with the
+Faithful to llm-d-router v1.1.0 (the pinned release): chained 64-bit hashes seeded with the
 model name (and cache salt), block size clamped to >= 64 tokens, per-endpoint LRU (default
 31,250 entries), and the greedy match that stops at the first block no endpoint holds.
 
-One deliberate difference -- insertion order. The lab inserts a prompt's hashes *tail-first*,
-so the head of every prompt is its most recently used entry; llm-d-router main adopted this
-after v0.10.0 (indexer.go: "Insert hashes tail-first"). v0.10.0 itself inserts *head-first*:
-the tail becomes most recent, so under LRU pressure it evicts the *head* of a prompt first, and
+Insertion order: a prompt's hashes go in *tail-first*, so the head of every prompt is its most
+recently used entry (indexer.go, since v0.11.0: "Insert hashes tail-first"). v0.10.0 inserted *head-first*:
+the tail became most recent, so under LRU pressure it evicted the *head* of a prompt first, and
 because the greedy scan stops at the first missing block, an endpoint whose head was evicted
-matches 0 blocks even though it still holds most of the prompt (the EPP undercounts). With
+matched 0 blocks even though it still held most of the prompt (the EPP undercounted). With
 enough LRU capacity -- the usual case -- both orders give the same matches.
-Lab additions (documented, off by default): an optional TTL, and LRU capacity converted to
-index-block units when auto-tuned.
+An auto-tuned LRU capacity is in index blocks (engine blocks x engine block size / index block
+size), and a later scrape can change it: both as in v1.1.0.
+Lab addition (off by default): an optional TTL. Not modelled: upstream removes the entries of a
+request that failed, and it can count a CPU offload tier in the capacity.
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 
 MIN_BLOCK_SIZE_TOKENS = 64          # upstream floor (llm-d-router issue #1158)
-DEFAULT_BLOCK_SIZE_TOKENS = 16      # upstream default before the floor is applied (vLLM's block size)
+DEFAULT_BLOCK_SIZE_TOKENS = 64      # upstream default (v0.10.0: 16, which the floor raised to 64)
 DEFAULT_LRU_CAPACITY_PER_SERVER = 31_250
 DEFAULT_MAX_PREFIX_TOKENS = 131_072
 DEFAULT_MAX_PREFIX_BLOCKS = 2_048
@@ -115,8 +116,8 @@ class PrefixIndex:
     """hash -> endpoints, plus one LRU of hashes per endpoint (bounded memory, recency order).
 
     `ttl_s` (lab addition): entries older than this are treated as evicted — a crude model of
-    "the engine has probably dropped it by now". Because the lab inserts tail-first (as
-    llm-d-router main does; v0.10.0 inserts head-first), recency decreases along every recorded
+    "the engine has probably dropped it by now". Because entries go in tail-first (as
+    in llm-d-router v1.1.0; v0.10.0 inserted head-first), recency decreases along every recorded
     chain, so LRU and TTL both evict a prompt's *deepest* blocks first and never punch holes in
     the middle of a cached prefix.
     """
@@ -140,7 +141,9 @@ class PrefixIndex:
         lru = self._lru.get(endpoint)
         if lru is None:
             lru = self._lru[endpoint] = OrderedDict()
-            self._cap[endpoint] = capacity if capacity and capacity > 0 else self.default_capacity
+            self._cap[endpoint] = self.default_capacity
+        if capacity and capacity > 0:                # the first scrape can come after the first request
+            self._cap[endpoint] = capacity
         cap = self._cap[endpoint]
         now = self.clock()
         order = list(hashes) if self.head_first else list(reversed(list(hashes)))

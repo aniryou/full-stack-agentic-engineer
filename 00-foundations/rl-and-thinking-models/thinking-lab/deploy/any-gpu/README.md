@@ -1,6 +1,6 @@
 # deploy/any-gpu — a thinking model on whatever NVIDIA GPU you have (T1)
 
-**Tier:** T1: one small GPU (a Colab or Kaggle T4 for free, or a rented 24 GB card for ~$0.3-0.7/hr, verify).
+**Tier:** T1: one small GPU (a Colab or Kaggle T4 for free, or a rented 24 GB card for ~$0.35–0.9/hr, verify).
 T1 replaces the lab's *simulated* numbers with measured numbers. Set `THINKLAB_URL` to the address of the server.
 Then the notebooks run the same code on the real model.
 
@@ -12,6 +12,10 @@ Then the notebooks run the same code on the real model.
 Everything uses the pinned release **vLLM v0.30.0** (`vllm/vllm-openai:v0.30.0`). This is the release that the 04
 layer of the repo uses. On 2026-09-26, a comparison with the source of that release confirmed the reasoning flags in
 this file.
+
+On 2026-12-27, the current release is v0.36.0. If you change the pin, a KV block has 64 tokens by default (from
+v0.34.0). Thus the block count in the startup log is different from the prediction. TRL 1.20.0 accepts vLLM 0.23.0 to
+0.35.x (verify).
 
 ## Which model on which card
 
@@ -94,7 +98,7 @@ The `[vllm]` extra of TRL 1.14.0 pins `vllm>=0.20.0,<=0.30.0`.
 
 * **RunPod / Vast.ai** give you a container. Select the `vllm/vllm-openai:v0.30.0` image. Put
   `Qwen/Qwen3-4B --reasoning-parser qwen3 --max-model-len 16384` in the container arguments. Expose port 8000. Set
-  `--api-key`, because the endpoint is public. A 24 GB RTX 4090 costs approximately $0.3-0.4/hr (verify in
+  `--api-key`, because the endpoint is public. A 24 GB RTX 4090 costs approximately $0.35–0.9/hr (verify in
   [`COMPUTE.md`](../../../../../COMPUTE.md)). With per-second billing, a session of one hour costs cents.
 * **Lambda** (and GCP Compute Engine) give you a VM. Install Docker and the NVIDIA Container Toolkit (layer 02), or
   run `pip install vllm`. Then run `./serve.sh`.

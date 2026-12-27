@@ -99,13 +99,13 @@ resource "google_service_account_iam_member" "act_as_tasks_sa" {
 
 # ----------------------------------------------------------------- firestore
 resource "google_firestore_database" "runs" {
-  name                        = var.firestore_database
-  location_id                 = var.firestore_location
-  type                        = "FIRESTORE_NATIVE"
-  delete_protection_state     = "DELETE_PROTECTION_ENABLED"
-  deletion_policy             = "ABANDON"
+  name                              = var.firestore_database
+  location_id                       = var.firestore_location
+  type                              = "FIRESTORE_NATIVE"
+  delete_protection_state           = "DELETE_PROTECTION_ENABLED"
+  deletion_policy                   = "ABANDON"
   point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"
-  depends_on                  = [google_project_service.apis]
+  depends_on                        = [google_project_service.apis]
 }
 
 # The reaper queries by status; add a composite index if you also filter by lease expiry.
@@ -128,8 +128,8 @@ resource "google_cloud_tasks_queue" "steps" {
   location = var.region
 
   rate_limits {
-    max_dispatches_per_second = 50   # global step throughput cap
-    max_concurrent_dispatches = 200  # in-flight steps across all workers
+    max_dispatches_per_second = 50  # global step throughput cap
+    max_concurrent_dispatches = 200 # in-flight steps across all workers
   }
 
   # Only `lease-held` (503) and infrastructure failures reach this policy;
@@ -150,7 +150,7 @@ resource "google_cloud_tasks_queue" "steps" {
 
 # -------------------------------------------------------------------- pub/sub
 resource "google_pubsub_topic" "events" {
-  name = "agent-events"
+  name                       = "agent-events"
   message_retention_duration = "604800s" # 7 days: replayable for backfills
 }
 
@@ -165,8 +165,8 @@ resource "google_pubsub_topic" "events_dlq" {
 # Push subscription to the worker with a dead-letter policy (poison messages
 # stop retrying after 5 attempts and land in the DLQ for inspection).
 resource "google_pubsub_subscription" "events_push" {
-  name  = "agent-events-worker"
-  topic = google_pubsub_topic.events.name
+  name                       = "agent-events-worker"
+  topic                      = google_pubsub_topic.events.name
   ack_deadline_seconds       = 30
   enable_message_ordering    = true
   message_retention_duration = "604800s"
@@ -229,11 +229,11 @@ resource "google_cloud_run_v2_service" "worker" {
   ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY" # Cloud Tasks / Scheduler / Pub/Sub are internal callers
 
   template {
-    service_account = google_service_account.worker.email
-    timeout         = "1800s" # == Cloud Tasks dispatch deadline ceiling
+    service_account                  = google_service_account.worker.email
+    timeout                          = "1800s" # == Cloud Tasks dispatch deadline ceiling
     max_instance_request_concurrency = 8
     scaling {
-      min_instance_count = 0   # sleep is free
+      min_instance_count = 0 # sleep is free
       max_instance_count = 50
     }
     containers {
@@ -250,7 +250,7 @@ resource "google_cloud_run_v2_service" "worker" {
         }
       }
       resources {
-        limits = { cpu = "1", memory = "1Gi" }
+        limits   = { cpu = "1", memory = "1Gi" }
         cpu_idle = true
       }
     }

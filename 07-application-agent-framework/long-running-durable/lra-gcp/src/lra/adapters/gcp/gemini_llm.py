@@ -21,9 +21,11 @@ from ...core.models import LLMResponse, LLMUsage
 
 log = logging.getLogger("lra.gcp.gemini")
 
-# ILLUSTRATIVE prices in USD per 1M tokens (input, output). Pull real numbers
-# from cloud.google.com/vertex-ai/generative-ai/pricing for the model you pin.
-DEFAULT_PRICING_PER_1M: tuple[float, float] = (0.10, 0.40)
+# ILLUSTRATIVE prices in USD per 1M tokens (input, output). Pull real numbers from
+# cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing for the model you pin.
+# These are the list prices of the default model, gemini-3.8-flash, from 2027-01-01
+# (0.75 / 3.75 through 2026-12-31; read 2026-12-27, verify).
+DEFAULT_PRICING_PER_1M: tuple[float, float] = (1.50, 7.50)
 
 
 class GeminiLLM:
@@ -34,7 +36,7 @@ class GeminiLLM:
         *,
         project: str,
         location: str = "global",
-        model: str = "gemini-3.1-flash-lite",
+        model: str = "gemini-3.8-flash",
         pricing_per_1m: tuple[float, float] = DEFAULT_PRICING_PER_1M,
         max_retries: int = 3,
         client: Any | None = None,
@@ -81,7 +83,8 @@ class GeminiLLM:
 
         meta = getattr(resp, "usage_metadata", None)
         in_tok = int(getattr(meta, "prompt_token_count", 0) or 0)
-        out_tok = int(getattr(meta, "candidates_token_count", 0) or 0)
+        # A thinking model reports its reasoning tokens apart from the answer, at the output price.
+        out_tok = int(getattr(meta, "candidates_token_count", 0) or 0) + int(getattr(meta, "thoughts_token_count", 0) or 0)
         cost = in_tok / 1e6 * self.pricing[0] + out_tok / 1e6 * self.pricing[1]
         return LLMResponse(
             text=resp.text or "",

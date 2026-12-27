@@ -50,9 +50,11 @@ has no reasoning-specific metric. The per-request reasoning counts are in the
 
 Cloud Run bills per second while an instance exists. With `min_instances = 0`, an idle service costs nothing. But
 the next request then has a cold start (the image pull plus 8 GB of weights).
-`terraform destroy -var-file=thinking.tfvars` removes the deployment. On GKE, a Spot `g2-standard-8` (one L4) costs a fraction of the
-on-demand price: 60-91% less (verify in [`COMPUTE.md`](../../../../../COMPUTE.md)). You also pay for the
-cluster:
+`terraform destroy -var-file=thinking.tfvars` removes the deployment.
+
+On GKE, a Spot VM with one L4 costs approximately 40% less than on demand in us-central1. On 2026-12-27, the
+`g2-standard-4` prices are \$0.42 and \$0.71 per hour (verify in [`COMPUTE.md`](../../../../../COMPUTE.md)). You also
+pay for the cluster:
 
 ```bash
 kubectl delete -f gke/vllm-thinking.yaml -f gke/podmonitoring-thinking.yaml
@@ -61,3 +63,10 @@ kubectl delete -f gke/vllm-thinking.yaml -f gke/podmonitoring-thinking.yaml
 
 The L4 pool scales back to zero about ten minutes after the Deployment is gone. The cluster continues to bill until
 you delete it.
+
+## Checked on 2026-12-27
+
+- The Terraform of the 04 lab's Cloud Run service passed `terraform validate` with Terraform 1.17.3 and google provider
+  8.12.0. Nobody ran `terraform apply` or the GKE manifests.
+- The two files keep vLLM v0.30.0. The current release is v0.36.0 (verify). These files set the memory utilisation to
+  0.92, so it does not change with the version. But from v0.34.0, a KV block has 64 tokens by default, not 16.

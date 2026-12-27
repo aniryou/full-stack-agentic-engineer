@@ -14,7 +14,7 @@ After this topic, you can do these things:
    tell what is different when agents scale. They also give the dimensions of scale and a worked example of the arithmetic.
 2. Run `cd agentic-scaling-lab && python3 -m pip install -e ".[dev]" && python3 -m scalelab.capacity`. In less
    than a second, it shows the capacity plan for 100,000 conversations a day. Then run `python3 -m pytest -q`
-   (37 tests, ~3 s).
+   (42 tests, ~3 s).
 3. Open [`01_scaling_math`](agentic-scaling-lab/notebooks/01_scaling_math.ipynb). Do notebooks 01–04 in sequence.
    Then do `05_hosted_or_own_gpus` with §3.5–3.6 of the [Mistral primer](agentic-scaling-lab/docs/mistral/01-scaling-primer.md).
    The notebook and these sections are for the decision between a hosted API and your own GPUs.
@@ -36,7 +36,7 @@ them, the backend is the hosted Gemini pool.
 ## Run it
 
 ```bash
-cd agentic-scaling-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 37 tests, ~3 s
+cd agentic-scaling-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 42 tests, ~3 s
 python3 -m scalelab.capacity                                                                # the capacity plan (Gemini)
 python3 -m scalelab.mistral                                                                 # Mistral's API or a fleet, and the break-even
 python3 -m scalelab.serving                                                                 # one vLLM replica per model and GPU
@@ -64,7 +64,9 @@ this topic is step 24, after the orchestrator.
 
 - The latencies, 429s and costs come from simulations. The simulations run on a virtual clock, 50× faster than real
   time. Only the arithmetic is exact. The prices, quotas, rate limits and model ids are snapshots from 5 and 19
-  September 2026. They are in the verify list of each primer (verify).
+  September 2026. They are in the verify list of each primer (verify). A second check of the Gemini facts and
+  the Mistral list prices was on 2026-12-27. The primers give its results at the place of each fact.
+  The GPU prices keep the date 19 September 2026.
 - The notebooks use their own check helper. A check prints `PASS`, `FAIL` or `---- not attempted yet`, not ✅.
   Thus a practice notebook that you did not change prints "not attempted" at every check. The helper does this by design.
 - The replica model in `scalelab/serving.py` is simplified. A decode step is bytes ÷ (bandwidth × 0.6) + 2 ms, with

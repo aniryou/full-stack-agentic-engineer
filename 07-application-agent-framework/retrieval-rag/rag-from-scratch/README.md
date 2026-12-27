@@ -14,7 +14,7 @@ teaches is ~40 lines, and you can read it in one session.
 
 ```bash
 pip install -r requirements.txt        # T0: numpy + pytest, no torch (seconds, a few MB)
-python -m pytest -q                    # 12 tests: reference primitives + the embedder fallback
+python -m pytest -q                    # 14 tests: reference primitives, the embedder fallback, the optional Claude call
 pip install -r requirements-full.txt   # optional: the real models (sentence-transformers, so torch: a multi-GB install)
 ```
 
@@ -26,9 +26,24 @@ pip install -r requirements-full.txt   # optional: the real models (sentence-tra
 If the environment has `sentence-transformers`, `ragkit.embed.get_embedder()` and `get_cross_encoder()` select the real
 model. If not, they print the fallback that they use. `RAGKIT_EMBEDDER=hashing` forces the fallback.
 
+> **Versions (checked 2026-12-27, verify).** `requirements-full.txt` has only a lower bound, `sentence-transformers>=2.6`. Thus a new
+> install gets version 6 (6.3.0 on 2026-11-11). Version 6 needs `transformers` 5, `torch` 2.2 or later and Python 3.10 or later. If
+> your environment must keep `transformers` 4, install `sentence-transformers<6`.
+>
+> The classes that the lab uses (`SentenceTransformer`, `CrossEncoder`) are still in version 6. `ragkit/embed.py` calls
+> `get_sentence_embedding_dimension()`. This old name still works, but it can print a deprecation warning. We did not run the lab on
+> version 6. The T0 path does not use this library.
+
 **Generation is optional:** with no API key, a deterministic *extractive* fallback gives the answer directly from
 the retrieved text. Thus each notebook runs from start to end offline. To use a real model instead, set
 `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The code finds the key automatically, and you do not change the code.
+
+To use a different model, pass `model=` to `llm.complete()`, because no environment variable sets it. The defaults are
+`claude-haiku-5-5` and `gpt-4o-mini`.
+
+> **Models (checked 2026-12-27, verify).** The earlier Claude default, Claude Haiku 3.5, retired on 2026-02-19. A search extract of
+> OpenAI's deprecations page gives 2027-01-14 as the shutdown date of `gpt-4o-mini`. After that date, pass a current model. We did not
+> call the two APIs. The Claude call needs `anthropic` 1.0 or later, and it ignores `temperature`.
 
 Open the notebooks with Jupyter (`pip install jupyterlab && jupyter lab`), or open them in VS Code / Cursor.
 

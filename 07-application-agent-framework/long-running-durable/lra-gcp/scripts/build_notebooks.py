@@ -824,7 +824,7 @@ nb4.md(
     "| Local | Cloud | Change |\n|---|---|---|\n"
     "| `InMemorySessionService` | Cloud SQL (Postgres) through `DatabaseSessionService(\"postgresql+asyncpg://...?host=/cloudsql/...\")`, or Agent Runtime Sessions | a connection string |\n"
     "| `adk web` | one Cloud Run service (`examples/adk_ticket_queue/main.py`) | a Dockerfile and an entry point |\n"
-    "| you call `run_until_interrupt` | Cloud Scheduler, then Pub/Sub, then a push to `POST /wake` | `trigger_sources=[\"pubsub\"]` and the custom `/wake` |\n"
+    "| you call `run_until_interrupt` | Cloud Scheduler, then Pub/Sub, then a push to `POST /wake` | `trigger_sources=[\"pubsub\"]` with `trigger_oidc_audience=...` (necessary from ADK 2.12, verify), and the custom `/wake` |\n"
     "| `Venue` | the real API with an `Idempotency-Key` header | none |\n\n"
     "The built-in Pub/Sub trigger route of ADK **creates a new session for each message**. A long-running run needs a wake "
     "endpoint that resumes a session that *already exists*, and `main.py` adds this endpoint. The design questions for this "

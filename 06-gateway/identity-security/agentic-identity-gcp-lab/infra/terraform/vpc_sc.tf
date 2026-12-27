@@ -6,7 +6,8 @@
 # mcp.method, mcp.tool.isReadOnly) you get "agents in this project may only call read-only
 # tools on that MCP server" as a perimeter rule; see infra/scripts/vpc_sc_mcp_rule.yaml for the
 # attribute-conditioned variant, which is kept in gcloud YAML because the condition syntax
-# should be checked against current docs before use.
+# should be checked against current docs before use (a search extract of the docs page of
+# 2026-12-27 spells the attributes in snake case, the announcement in camel case; verify).
 #
 # Requirements: an organisation-level access policy (var.access_policy_id) and
 # roles/accesscontextmanager.policyAdmin. Adding aiplatform.googleapis.com as a restricted

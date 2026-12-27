@@ -25,7 +25,7 @@ On GCP, this pattern is Firestore, Cloud Tasks and Cloud Run. The pattern also u
 - Pub/Sub for fan-out notifications.
 - Cloud Scheduler for repair.
 - Cloud Workflows when the control flow does not change.
-- Agent Engine (ADK) when you want a managed runtime.
+- Agent Runtime (the former Vertex AI Agent Engine) with ADK when you want a managed runtime.
 
 ---
 
@@ -159,7 +159,7 @@ The engine makes the retries *explicit* (a new attempt, a delayed task). Thus th
 
 **GCP.** Cloud Tasks `schedule_time` gives the backoff that the engine manages. Cloud Tasks `RetryConfig` is only for the 503 "lease held" case. Pub/Sub dead-letter topics are for the consumers. The model adapter itself handles short 429/5xx failures. Thus a 2-second outage does not cause a retry at the step level.
 
-**Trade-offs.** Engine-managed retries cost one Firestore write for each attempt, but they give observability and control. Queue-managed retries are free. But you cannot see into them, and they cannot tell the failure classes apart.
+**Trade-offs.** Engine-managed retries cost one Firestore write for each attempt, but they give observability and control. Queue-managed retries are free. But you cannot see into them, and they cannot tell the failure classes apart. From 2026-11-17, a Cloud Tasks task can carry its own retry settings (GA in gcloud, verify). This does not change the trade-off.
 
 **Repo.** The error branches of `_run_step` are in `core/engine.py`. The retry loop is in `GeminiLLM.generate`. `StepFailed` is in `core/workflow.py`.
 
@@ -190,7 +190,7 @@ stateDiagram-v2
 **GCP.** Three equivalent mechanisms are available. Select one by its layer:
 - Engine: `POST /runs/{id}/events` (this repo).
 - Cloud Workflows: `events.create_callback_endpoint` and `events.await_callback`. The execution can wait up to a year. The callback URL *is* the capability.
-- ADK 2 / Agent Engine: a node yields an event with `long_running_tool_ids`. The app resumes the invocation with a `FunctionResponse` for that id (`ResumabilityConfig(is_resumable=True)`).
+- ADK 2 / Agent Runtime: a node yields an event with `long_running_tool_ids`. The app resumes the invocation with a `FunctionResponse` for that id (`ResumabilityConfig(is_resumable=True)`).
 
 **Trade-offs.** A timeout must have a policy. There are two options:
 
@@ -310,7 +310,7 @@ Cancellation is a flag, and the engine examines it at each step boundary (cooper
 
 When the state contains the information from a tool output, make a summary of the output or remove it.
 
-**GCP.** The state is in Firestore. The artifacts are in GCS. Long-term memory is in Agent Engine Memory Bank or in Vertex AI Vector Search. If you are on the managed path, use ADK sessions. They save `ToolContext.state` at each tool call: the same idea as the checkpoint.
+**GCP.** The state is in Firestore. The artifacts are in GCS. Long-term memory is in Memory Bank (a part of Agent Runtime) or in Agent Retrieval (the former Vector Search 2.0). If you are on the managed path, use ADK sessions. They save `ToolContext.state` at each tool call: the same idea as the checkpoint.
 
 **Repo.** See the division between `Run.state` and `Run.history`. `plan_and_fan_out` keeps the plan, not the prompt.
 
@@ -402,16 +402,16 @@ Calculate the important metrics from the event stream: **runs that wait past the
 | Step dispatch | Cloud Tasks | Pub/Sub has no dedup by name, and it cannot schedule tasks. Workflows cannot run dynamic graphs. |
 | Notifications | Pub/Sub | Cloud Tasks is point-to-point. |
 | Compute | Cloud Run services | Use GKE if you already operate it. Use Functions for small tools. |
-| Long steps (> 30 min) | Cloud Run Jobs / Batch. A step that `Wait`s starts them. | The dispatch deadline of Cloud Tasks. |
+| Long steps (> 30 min) | Cloud Run Jobs / Batch. A step that `Wait`s starts them. On Agent Runtime, a query job of up to 7 days is another option (verify). | The dispatch deadline of Cloud Tasks. |
 | Control flow that does not change | Cloud Workflows | It is less flexible. But it has zero worker code and managed callbacks. |
-| Managed agent runtime | Agent Engine and ADK | You lose some control, but you get sessions, Memory Bank, tracing and scale-to-zero. |
+| Managed agent runtime | Agent Runtime and ADK | You lose some control, but you get sessions, Memory Bank, tracing and scale-to-zero. |
 | Repair cron | Cloud Scheduler | All other options must keep a process alive. |
 
 ---
 
 ## 5. Three ways to run it
 
-| | Code engine (this repo) | Cloud Workflows | ADK 2 `Workflow` on Agent Engine |
+| | Code engine (this repo) | Cloud Workflows | ADK 2 `Workflow` on Agent Runtime |
 |---|---|---|---|
 | Control flow | It is dynamic. The model can select `Next(step)`. | A YAML DAG that does not change, with branches and loops. | A graph with routes that the nodes set (model or code). |
 | Durability unit | Each step is a task. The state is in Firestore. | The service logs each step. An execution can wait ≤ 1 year. | The session keeps the node outputs. A resume replays them. |
@@ -513,4 +513,4 @@ sequenceDiagram
 - Cloud Tasks docs (named tasks, schedule time, OIDC targets, dispatch deadline).
 - Cloud Workflows docs (`events.create_callback_endpoint`, `parallel`, `retry`).
 - Firestore docs (transactions, document limits, TTL policies).
-- ADK docs (adk.dev): `Workflow`, `node`, `RetryConfig`, `ResumabilityConfig`, and also Agent Engine sessions and Memory Bank.
+- ADK docs (adk.dev): `Workflow`, `node`, `RetryConfig`, `ResumabilityConfig`, and also Sessions and Memory Bank of Agent Runtime. `ResumabilityConfig` is stable from ADK 2.14 of 2026-11-04 (checked 2026-12-27, verify).

@@ -15,7 +15,7 @@ in process on a virtual clock. It is sufficiently small that you can read all of
 ## Start here
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1 (one front door, one API). It takes 20 minutes.
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 109 tests and 1 skip in
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 116 tests and 1 skip in
    approximately 16 s. The tests include "the ledger prices a call exactly as `scalelab.capacity.cost_per_call` does,
    on every price row".
 3. Open [`notebooks/01_one_front_door.ipynb`](notebooks/01_one_front_door.ipynb). Send a request through the front
@@ -46,7 +46,7 @@ curriculum of the repository). The notebooks of the core take approximately 8 ho
 ```bash
 cd 06-gateway/llm-gateway/gateway-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 109 tests (+1 skipped), ~16 s
+python3 -m pytest -q                           # 116 tests (+1 skipped), ~16 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -91,7 +91,7 @@ the documented format (illustrative). The second is the labelled cache sample: 1
 
 ## What the tests prove
 
-`tests/` has one focused test for each concept. There are 102 of them, plus 8 checks on the notebook tools. One of these
+`tests/` has one focused test for each concept. There are 109 of them, plus 8 checks on the notebook tools. One of these
 checks skips for percent-source labs. The tests run offline in ~16 s. The tests that carry the claims are these:
 
 - **Numbers from other labs of the repo, reproduced** (`test_repo_numbers.py`). The test loads the other labs by path, and skips when
@@ -159,6 +159,13 @@ The code simplifies these parts:
   real keys.
 - The regex screener is a stand-in for a classifier.
 - Prices and context windows have a date and the `(verify)` tag.
+
+A second check on 2026-12-27 changed one price row and no code path. These are the two facts to know (verify):
+
+- `semantic-conventions-genai` has its first release, v0.1.0 (2026-11-21). `gwcore/otel.py` keeps the v1.41.0 names, as
+  the 07.2 lab does. Its map `RENAMED_ON_MAIN` gives the released new names.
+- The `gemini-3.8-flash` row in `gwcore/providers.py` is the list price from 2027-01-01, \$1.50 input and \$7.50 output.
+  The introductory price through 2026-12-31 is \$0.75 and \$3.75.
 
 ## Regenerating notebooks
 

@@ -40,7 +40,7 @@ of Qwen1.5-MoE-A2.7B in `moelab.configs` by the served model id.
 
 **What to look for.** `./run.sh logs` shows the memory that each GPU loaded and the KV cache that each GPU
 got. It also shows the warning *"Using default MoE config. Performance might be sub-optimal!"* This message tells
-you that vLLM has no tuned fused-MoE config for the L4 (notebook 05).
+you that vLLM has no tuned fused-MoE config for this model on the L4 (notebook 05).
 
 Between layouts, compare two values. The first value is the mean ITL at concurrency 1, because EP does
 not divide the experts of a token equally between the GPUs. The second value is the output tokens per
@@ -53,11 +53,19 @@ The pools of layer 02 install the `DEFAULT` driver of GKE. If the pod fails with
 mismatch, set `gpu_driver_version = "LATEST"` in the `terraform.tfvars` of that lab. Then run
 `terraform apply` again. New nodes get the newer driver.
 
+**Checked 2026-12-27 (verify).** The image stays at vLLM v0.30.0. The current release is v0.36.0. From v0.35.0, the
+default all-to-all backend, `auto`, is `allgather_reducescatter` on the L4. Thus the three layouts stay the same. The Terraform of
+layer 02 is valid with the google provider 8.12.0, with one deprecation warning (`remove_default_node_pool`).
+
+Nobody ran this path on a cluster on that date.
+
 ## Cost and cleanup
 
-The 2 × L4 node exists only while the vLLM pod exists. A `g2-standard-24` on Spot costs a fraction of
-its on-demand price. Spot is 60–91% off (see [`COMPUTE.md`](../../../../../COMPUTE.md) for dated
-prices, verify). To this cost, add the system node and the management fee of the cluster. An hour of
+The 2 × L4 node exists only while the vLLM pod exists. On 2026-12-27 in us-central1, a
+`g2-standard-24` costs \$1.20 per hour on Spot and \$2.00 on demand (verify). The Spot price depends on
+the region and can change each day. [`COMPUTE.md`](../../../../../COMPUTE.md) has the dated prices.
+
+To this cost, add the system node and the management fee of the cluster. An hour of
 experiments costs a few dollars. The benchmark Job uses the system pool.
 
 ```bash

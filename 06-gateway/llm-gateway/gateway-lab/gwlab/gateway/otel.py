@@ -6,12 +6,14 @@ latency, with names that are still moving. Per request the gateway writes one SE
 target is a different operation (retries against one target stay inside its span, semconv-genai #216).
 
 Names are pinned to the set common to semantic-conventions **v1.41.0** (the last release that defines GenAI)
-and semantic-conventions-genai main (e57c543, 2026-09-24), the same names the 07.2 lab's
-`agentlab/observability/tracing.py` uses; where the two differ this module uses the released name and
-`MAIN_NAMES` maps it (verify when you move the pin):
+and semantic-conventions-genai **v0.1.0** (2026-11-21, its first release, still "development"), the same names the
+07.2 lab's `agentlab/observability/tracing.py` uses; where the two differ this module uses the v1.41.0 name and
+`MAIN_NAMES` maps it to the v0.1.0 one (verify when you move the pin):
 
-    gen_ai.usage.cache_creation.input_tokens (v1.41.0)  ->  gen_ai.usage.cache_write.input_tokens (main)
-    gen_ai.client.token.usage + gen_ai.token.type        ->  gen_ai.client.inference.usage.* counters (main)
+    gen_ai.usage.cache_creation.input_tokens       ->  gen_ai.usage.cache_write.input_tokens
+    gen_ai.client.token.usage + gen_ai.token.type  ->  gen_ai.client.inference.operation.{input,output}_tokens
+                                                       (two histograms; counters are gen_ai.client.inference.usage.*)
+    gen_ai.client.operation.duration (inference)   ->  gen_ai.client.inference.duration
 
 `gen_ai.provider.name` is required and has no value for a self-hosted OpenAI-compatible server; this lab uses
 the dialect's well-known value (`openai`, `anthropic`) or the provider's `otel_name` (e.g. `vllm`) — a choice,
@@ -39,7 +41,7 @@ TIME_TO_FIRST_CHUNK = "gen_ai.response.time_to_first_chunk"
 INPUT_TOKENS = "gen_ai.usage.input_tokens"                       # includes cached tokens
 OUTPUT_TOKENS = "gen_ai.usage.output_tokens"                     # includes reasoning tokens
 CACHE_READ = "gen_ai.usage.cache_read.input_tokens"
-CACHE_WRITE = "gen_ai.usage.cache_creation.input_tokens"         # v1.41.0; main: ...cache_write.input_tokens
+CACHE_WRITE = "gen_ai.usage.cache_creation.input_tokens"         # v1.41.0; v0.1.0: ...cache_write.input_tokens
 REASONING = "gen_ai.usage.reasoning.output_tokens"
 CONVERSATION = "gen_ai.conversation.id"
 SERVER_ADDRESS = "server.address"
@@ -50,7 +52,8 @@ TOOL_CALL_ID = "gen_ai.tool.call.id"
 TOKEN_USAGE_METRIC = "gen_ai.client.token.usage"                 # v1.41.0 histogram, attr gen_ai.token.type
 OPERATION_DURATION_METRIC = "gen_ai.client.operation.duration"
 MAIN_NAMES = {CACHE_WRITE: "gen_ai.usage.cache_write.input_tokens",
-              TOKEN_USAGE_METRIC: "gen_ai.client.inference.usage.{input,output,...}_tokens"}
+              TOKEN_USAGE_METRIC: "gen_ai.client.inference.operation.{input,output}_tokens",
+              OPERATION_DURATION_METRIC: "gen_ai.client.inference.duration"}
 # The lab's own attributes (outside the gen_ai namespace)
 GW_TENANT, GW_ALIAS, GW_TARGET, GW_ATTEMPT = "gwlab.tenant", "gwlab.alias", "gwlab.target", "gwlab.attempt"
 GW_CACHE, GW_COST = "gwlab.cache", "gwlab.cost_usd"

@@ -13,7 +13,8 @@ from typing import Any, AsyncIterator, Protocol, runtime_checkable
 
 # A message is a plain dict so it serialises trivially into traces and sessions.
 #   {"role": "system"|"user"|"assistant"|"tool", "content": str,
-#    "tool_calls": [...]?, "tool_call_id": str?, "name": str?}
+#    "tool_calls": [...]?, "tool_call_id": str?, "name": str?,
+#    "provider_parts": [...]?}   # opaque, see ModelResponse.provider_parts
 Message = dict[str, Any]
 
 
@@ -77,6 +78,9 @@ class ModelResponse:
     finish_reason: str = "stop"          # "stop" | "tool_calls" | "length" | "safety"
     latency_ms: float = 0.0
     model: str = "fake"
+    # Opaque, JSON-safe copy of the model turn for the adapter that made it (None if it needs none).
+    # The loop and the session carry it, and nothing else reads it.
+    provider_parts: list[dict[str, Any]] | None = None
 
     @property
     def has_tool_calls(self) -> bool:
@@ -88,6 +92,8 @@ class ModelResponse:
             m["tool_calls"] = [
                 {"id": tc.id, "name": tc.name, "args": tc.args} for tc in self.tool_calls
             ]
+        if self.provider_parts:
+            m["provider_parts"] = self.provider_parts
         return m
 
 
@@ -99,6 +105,7 @@ class StreamChunk:
     done: bool = False
     usage: Usage | None = None
     t_ms: float = field(default_factory=lambda: time.perf_counter() * 1000)
+    provider_parts: list[dict[str, Any]] | None = None   # on the last chunk; see ModelResponse
 
 
 @runtime_checkable

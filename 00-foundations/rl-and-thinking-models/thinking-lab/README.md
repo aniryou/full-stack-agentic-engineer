@@ -53,7 +53,7 @@ The answers are in [`solutions/`](solutions/). The concepts are in the topic's [
 cd thinking-lab
 python3 -m pip install -e ".[dev]"             # aiohttp; dev: pytest, jupyter, pyyaml, matplotlib
 python3 -m pip install torch --index-url https://download.pytorch.org/whl/cpu   # optional: notebooks 01/05 train for real
-python3 -m pytest -q                           # 99 tests, offline, no GPU: ~80 s with torch (one full GRPO run; -m 'not slow' skips it), ~40 s without
+python3 -m pytest -q                           # 99 tests, offline, no GPU: ~80 s with torch (one full GRPO run; -m 'not slow' skips it), ~40 s without (91 passed, 3 skipped)
 python3 -m thinklab tinyrl                     # SFT + GRPO on the tiny transformer (~1 min on a CPU)
 python3 -m thinklab fake --port 8000 &         # a fake vLLM serving a simulated Qwen3-0.6B on a T4
 THINKLAB_URL=http://127.0.0.1:8000 python3 -m thinklab ask "What is 47 * 23 - 318?"
@@ -130,6 +130,9 @@ make check                                              # all of the above + tes
 - **Checked by construction.** The T1 paths (vLLM serving, the GRPO step) and the GCP deploys use the interfaces of
   vLLM v0.30.0, TRL 1.14.0 and the 04 lab's Terraform. The checks on them are `bash -n`, `DRY_RUN=1`, schema
   validation and tests. The T1 paths and the GCP deploys did not run on a GPU here.
+- **The pins are behind upstream.** On 2026-12-27, the current releases are vLLM 0.36.0 and TRL 1.20.0 (verify). TRL
+  1.20.0 accepts vLLM only up to 0.35.x, so change the two versions together. From vLLM 0.34.0, a KV block has 64
+  tokens by default. `--block-size 16` gives the unit that the predictions and notebook 04 use.
 
 ## Verify list (facts dated 2026-09-26 that move)
 

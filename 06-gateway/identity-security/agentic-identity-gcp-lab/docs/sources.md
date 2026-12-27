@@ -18,7 +18,7 @@
     - An example principal: `principal://agents.global.org-123456789012.system.id.goog/resources/aiplatform/projects/9876543210/locations/us-central1/reasoningEngines/my-test-agent`
     - The principalSet forms are `principalSet://TRUST_DOMAIN/attribute.platformContainer/aiplatform/projects/PROJECT_NUMBER` (all agents in a project)
       and `principalSet://TRUST_DOMAIN/attribute.platform/aiplatform` (all agents on the platform in the org).
-    - The supported runtimes are Agent Runtime, Gemini Enterprise and Cloud Run. The policy types are allow, deny, Principal Access Boundary and VPC-SC ingress/egress rules.
+    - The supported runtimes are Agent Runtime, Gemini Enterprise and Cloud Run. By 27 Dec 2026, Compute Engine and GKE are on the list (see the second check). The policy types are allow, deny, Principal Access Boundary and VPC-SC ingress/egress rules.
     - VPC-SC: add `agentidentity.googleapis.com` and `agentidentitycredentials.googleapis.com` to the perimeters. Use the restricted VIP.
     - A limitation: you cannot grant legacy bucket roles to an agent identity. The recommended default roles are `roles/aiplatform.expressUser`, `roles/serviceusage.serviceUsageConsumer` and `roles/browser`.
     - Sources: https://docs.cloud.google.com/iam/docs/agent-identity-overview, https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/runtime/agent-identity,
@@ -44,6 +44,7 @@
     - Cloud Run registers the agents and MCP servers automatically in Agent Registry, under `/agents` and `/mcpServers`.
     - Source: https://docs.cloud.google.com/run/docs/ai/agent-platform-features
 - **Auth Manager** (Agent Identity auth manager) is a centralized credential vault and broker for outbound tool auth. It supports 3LO (user-delegated), 2LO and API key.
+    - From gcloud 593.0.0 (2026-11-10), it also has Cross-App Access and Connector Reference providers. Their launch stage is unknown (verify).
     - The resource is `projects/PROJECT_ID/locations/LOCATION/authProviders/NAME`. The callback is `https://agentidentitycredentials.googleapis.com/v1/projects/.../authProviders/NAME/oauthcallback`.
     - gcloud: `gcloud agent-identity auth-providers create NAME --project --location --three-legged-oauth-client-id ... --three-legged-oauth-client-secret ... --three-legged-oauth-authorization-url ... --three-legged-oauth-token-url ...`
     - IAM: the agent principal gets `roles/agentidentity.user` on the auth provider. The admin roles are `roles/agentidentity.admin|editor`.
@@ -75,11 +76,16 @@
     - It supports all HTTP traffic, MCP and A2A included. It parses MCP attributes.
     - You must register the resources in Agent Registry (≤5,000 per gateway).
     - The commands are `gcloud network-services agent-gateways`. The API resource is Network Services v1 `agentGateways`.
-    - The limitations: the gateway itself has no VPC-SC support. It needs publicly trusted CA certs. For Gemini Enterprise, the gateway supports egress only.
+    - The limitations in Sep 2026: the gateway itself has no VPC-SC support. It needs publicly trusted CA certs. For Gemini Enterprise, the gateway supports egress only.
+    - By 27 Dec 2026, an agent connectivity template changes the first two (verify):
+        - Its `tls_config` takes a trust config with a private CA (Terraform provider 8.5.0).
+        - A search extract says that VPC-SC covers a gateway created after 2026-09-08 that uses such a template with VPC egress. This is not confirmed.
     - Source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern/gateways/agent-gateway-overview
 - **VPC Service Controls** (27 Jun 2026 blog):
     - Ingress and egress rules can contain agent identities (a single principal or a principalSet).
     - Conditions can use MCP attributes: `mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`.
+    - The documentation page spells them in snake case (`mcp.is_mcp`, `mcp.tool.is_read_only`, `request.auth.oauth.client_id`). This is from a search extract of 27 Dec 2026 (verify).
+      Source: https://docs.cloud.google.com/mcp/control-mcp-use-vpc-sc-perimeter
     - When Agent Platform is a protected service, it blocks public internet access automatically.
     - Source: https://cloud.google.com/blog/products/identity-security/securing-agentic-ai-whats-new-in-vpc-service-controls
 - **Model Armor** with Vertex AI:
@@ -95,7 +101,7 @@
 
 ## Standards
 - **MCP authorization** (spec rev 2025-11-25). These notes also record the changes of the 2026-07-28 revision:
-    - It uses OAuth 2.1 (draft-ietf-oauth-v2-1-13). The MCP server is the resource server.
+    - It uses OAuth 2.1 (draft-ietf-oauth-v2-1-13). The newest draft is -18 (Dec 2026), and it is not an RFC. The MCP server is the resource server.
     - The server MUST implement Protected Resource Metadata (RFC 9728). The server MUST advertise the metadata through `WWW-Authenticate: Bearer resource_metadata="..."` on 401 and/or `/.well-known/oauth-protected-resource[/path]`.
     - Clients MUST use PRM for AS discovery. AS metadata discovery uses RFC 8414 or OIDC discovery.
     - Clients MUST implement PKCE S256. They MUST refuse if `code_challenge_methods_supported` is absent.
@@ -103,7 +109,7 @@
     - Servers MUST NOT accept or transit other tokens (the specification forbids token passthrough).
     - Confused deputy: proxies with static client IDs MUST get user consent for each dynamically registered client.
     - Client registration: Client ID Metadata Documents (SHOULD, `client_id_metadata_document_supported`), pre-registration, and DCR (MAY).
-      The 2026-07-28 revision deprecates DCR in favor of CIMD.
+      The 2026-07-28 revision deprecates DCR in favor of CIMD. It links draft -00 of CIMD. The draft of the next revision makes -03 mandatory.
     - If the token does not have the necessary scope, the server returns 403 `insufficient_scope`, and a step-up flow follows. Tokens MUST NOT go in query strings.
     - Redirect URIs are localhost or HTTPS. Tokens are short-lived. Public clients use refresh rotation.
     - The 2026-07-28 changes:
@@ -163,7 +169,46 @@
 
 ## Versions available (PyPI, 5 Sep 2026)
 - google-adk 2.8.0 (extras: agent-identity, mcp).
-- mcp 1.27.0: compatible with ADK 2.8. The mcp 2.x versions conflict with ADK 2.8.
+- mcp 1.27.0: compatible with ADK 2.8. The mcp 2.x versions conflict with ADK 2.8. ADK 2.9.0 (2026-09-10) removes the conflict.
 - a2a-sdk 1.1.2.
 - google-cloud-aiplatform 2.1.0.
 - The Terraform 1.13.3 binary works in the sandbox.
+
+## Second check (27 Dec 2026)
+- The method: gcloud 594.0.0 (release notes and command definitions), tagged source repositories, PyPI and pages on cloud.google.com.
+    - The host docs.cloud.google.com was not reachable. A fact with "search extract" comes from the search summary of a page there. Its confidence is low.
+    - Nobody deployed the lab or called the Gemini API.
+- Versions on that date:
+    - google-adk 2.17.1 (2026-12-17). The lab now needs 2.12.0 or later. The 41 tests pass on 2.12.0 and on 2.17.1.
+    - mcp 2.4.1 (2026-12-23). The lab uses 1.x.
+    - a2a-sdk 1.4.1 (2026-12-08), and the A2A specification v1.0.1 (2026-05-26).
+    - The Terraform provider 8.12.0 with Terraform 1.17.3: `terraform validate` passes.
+- ADK changes that touch this lab (source: the CHANGELOG of `google/adk-python` v2.17.1):
+    - 2.12.0 (2026-10-13): OAuth 2.0 secrets do not leak through the `/run` endpoints. The user ID comes only from the authenticated principal.
+    - 2.15.0 (2026-11-19): `/agent-identity/finalize` uses the v1 client.
+    - 2.17.0 (2026-12-15): ADK validates the OAuth `state` on resume. A custom client that returns an access token or a bare authorization code must also send `oauth2.state`.
+    - Nobody did the consent round trip with Auth Manager on 2.17. The tests do it with the local broker.
+- Agent Identity on more runtimes:
+    - Compute Engine: `--identity-type=AGENT_IDENTITY` is GA in gcloud 591.0.0 (2026-10-27). A search extract of the IAM overview says Preview.
+    - GKE: a search extract of the release notes says GA on 2026-12-16, for new clusters on 1.37. A search extract of the documentation page says Preview.
+    - Source for GKE: https://cloud.google.com/blog/products/networking/govern-ai-agents-for-gke-with-agent-gateway, https://docs.cloud.google.com/kubernetes-engine/security/about-agent-identity
+- Auth Manager:
+    - gcloud 577.0.0 (2026-07-21) made `auth-providers` and `access-summaries` GA.
+    - The user ID in an access summary is "Not verified by Google" (the API client of `agentidentity` v1).
+- Terraform (source: the CHANGELOG of `hashicorp/terraform-provider-google`):
+    - 8.4.0 (2026-09-22): `workload_identity_config` on a Cloud Run service, and `google_network_services_agent_connectivity_template`.
+    - 8.9.0 (2026-10-27): `google_agent_identity_auth_provider_iam_member`, `_iam_binding` and `_iam_policy`.
+- Actor tokens in Workload Identity Federation: gcloud 591.0.0 has `--actor-providers`, and gcloud 593.0.0 has `--actor-token-field-name`.
+    - A search extract says Preview, with support only in the Google Auth Library for Java.
+      Source: https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-providers
+- Unified Access Policies: Preview, 2026-11-21.
+  Source: https://cloud.google.com/blog/products/identity-security/how-to-simplify-cloud-access-with-unified-access-policies
+- Workspace MCP servers and Workspace CLI: GA, 2026-11-24. Technical enforcement starts on 2027-02-01. Billing for usage quotas starts on 2027-04-01.
+  Source: https://cloud.google.com/blog/products/identity-security/deploying-agents-safely-in-your-enterprise
+- Semantic Governance Policy and Agent Anomaly Detection: GA in December 2026.
+  Source: https://cloud.google.com/blog/products/ai-machine-learning/sharing-the-latest-updates-in-gemini-this-month
+- Agent Platform Threat Detection: Preview, from a search extract of the release notes of Security Command Center.
+- MCP extensions (source: the `ext-auth` repository of `modelcontextprotocol`):
+    - Stable, revision 2026-07-28: OAuth Client Credentials and Enterprise-Managed Authorization.
+    - Experimental: the DPoP Profile for MCP (2026-12-01) and Workload Identity Federation (2026-12-04).
+- IETF and OpenID (search extracts, low confidence): transaction tokens draft -11, `draft-ietf-wimse-aims` -01, AuthZEN Authorization API 1.0 final in Jan 2026.

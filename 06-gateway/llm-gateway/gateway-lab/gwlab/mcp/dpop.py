@@ -6,7 +6,8 @@ chose (RFC 9449 §8 for the authorization server: 400 `use_dpop_nonce`; §9 for 
 `WWW-Authenticate: DPoP error="use_dpop_nonce"`; the new value arrives in a `DPoP-Nonce` header). The client keeps
 one nonce per server and uses the latest. The identity lab's `agentsec.identity.tokens.DPoP.verify()` checks
 `jti`, `ath` and `cnf.jkt` but never issues or checks a nonce: that gap is what this module closes. DPoP is not
-part of the MCP authorization spec; it is RFC 9449 layered on top.
+part of the MCP authorization spec (revision 2026-07-28); it is RFC 9449 layered on top. An experimental DPoP profile
+for MCP was merged on 2026-12-01 (verify): it has the same ±5 minute window as `verify_proof` and leaves `jti` optional.
 
 Signers: `ES256Signer` with `cryptography` (a real asymmetric key, as RFC 9449 §4.2 requires) when it is
 installed; otherwise `HmacStandInSigner`, a **labelled stand-in** that uses HMAC so the flow runs with the

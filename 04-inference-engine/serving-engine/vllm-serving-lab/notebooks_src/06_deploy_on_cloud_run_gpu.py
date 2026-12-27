@@ -172,8 +172,9 @@ print(f"✅ set concurrency = {chosen} (Terraform var.concurrency / gcloud --con
 #
 # The cost per token is the price of the instance divided by the tokens that it makes. Write
 # `cost_per_million(price_per_hour, tokens_per_s)`. The price is an **assumption** for an L4 instance with
-# 8 vCPU and 32 GiB on Cloud Run. Look at the pricing page (verify). The throughput is the measured
-# throughput (here: simulated) at the concurrency that you selected.
+# 8 vCPU and 32 GiB on Cloud Run. On 2026-12-27, the rates on the price page of Cloud Run give approximately
+# \$1.42 per hour for this instance in us-central1 (verify). Set the price to the current rate for a real
+# estimate. The throughput is the measured throughput (here: simulated) at the concurrency that you selected.
 
 # %%
 PRICE_PER_HOUR = 1.00      # USD per L4 instance-hour on Cloud Run, incl. vCPU and memory (assumption; verify)

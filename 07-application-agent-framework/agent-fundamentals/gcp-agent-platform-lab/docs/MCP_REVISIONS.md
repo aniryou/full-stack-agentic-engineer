@@ -7,7 +7,9 @@ where the subset that the lab teaches is different from the spec.
 
 The last check of this page was on 2026-09-26. It compared the page with the changelog of each
 revision and with the 2026-07-28 schema in the `modelcontextprotocol/modelcontextprotocol`
-repository (verify: the spec changes). Before you rely on a row, read the changelog of the
+repository (verify: the spec changes). A second check on 2026-12-27 found that 2026-07-28 is still
+the newest dated revision (verify). It also read the Tasks extension in
+`modelcontextprotocol/ext-tasks`, and it corrected the shape of the lab's task result. Before you rely on a row, read the changelog of the
 revision that you target again.
 
 ## What changed, revision by revision
@@ -37,9 +39,23 @@ change is what lets the server stay stateless.
 The lab keeps what a design discussion needs. This list gives the known gaps, so that no
 reader thinks that the lab is a conformant implementation:
 
-- **The task handle** comes back as `resultType: "task"` with a `task` object. `ResultType` is
-  an open string in the schema, so an extension can add values. Before you rely on this shape,
-  examine the exact shape on the Tasks extension's own page (verify).
+- **The task handle** comes back as `resultType: "task"`. The task fields are at the top level of
+  the result, beside `resultType`. They are `taskId`, `status`, `statusMessage`, `createdAt`, `lastUpdatedAt`,
+  `ttlMs` and `pollIntervalMs`. The server returns only after it has stored the task. The lab
+  has this shape. The experimental tasks of 2025-11-25 put the fields in a `task` object. The
+  extension is at the Beta stage (verify).
+- **The other task methods.** In the extension, `tasks/update` and `tasks/cancel` return an empty
+  acknowledgement, and the client then reads the state with `tasks/get`. The lab's server returns
+  the task. In the extension, the client also puts the task id in the `Mcp-Name` header of the three
+  `tasks/*` methods. The lab's client does not send this header. The extension also tells a server to ignore
+  an answer that the task does not wait for. The lab's server returns an error (verify).
+- **The capability error of the task methods.** In the extension, a client declares that it supports tasks.
+  If a client did not declare it, the server MUST answer the three `tasks/*` methods with the error -32021.
+  The lab's server never sends this error (verify).
+- **Field names.** The lab uses the names of the 2026-07-28 schema. The `server/discover` result lists the versions
+  in `supportedVersions`. The data of the `UnsupportedProtocolVersion` error has `supported` and `requested`. A tool in
+  `tools/list` has no `execution.taskSupport` field. That field is from the experimental tasks of 2025-11-25. In the
+  extension, the server decides for each request if it answers with a task (verify).
 - **Authorization error codes.** `Unauthorized` (-32001) and `Forbidden` (-32003) are lab codes
   in the legacy -32000..-32019 range. The revision says that new implementations SHOULD NOT use
   that range. The HTTP status (401 / 403) and the `WWW-Authenticate` challenge are the
@@ -47,8 +63,23 @@ reader thinks that the lab is a conformant implementation:
 - **Out of scope:** stdio, notifications, the request-scoped SSE stream for progress,
   `subscriptions/listen`, `ttlMs` / `cacheScope` on list results, `clientInfo` / `serverInfo`
   in `_meta`, resources and prompts. The lab defines `MissingRequiredClientCapability` (-32021)
-  but never raises it. A client without elicitation gets a tool error. The error tells the
+  but never raises it. The lab also does not use `requestState` in MRTR. A client without elicitation gets a tool error. The error tells the
   model to ask the user.
+
+## What comes next
+
+These facts are from the specification repository on 2026-12-27 (verify):
+
+- **Release cycle.** A revision comes every six months, in March and September. Thus the next one is expected in
+  March 2027. An extension goes from Experimental to Beta to Stable.
+- **Events.** The extension `io.modelcontextprotocol/events` is in Beta. A client subscribes to the events
+  of a server. The client gets each event through a poll, a push or a webhook. A paused agent can
+  use an event as its wake-up.
+- **Authorization.** Two authorization extensions are Stable: OAuth Client Credentials and
+  Enterprise-Managed Authorization. An experimental extension from December 2026 adds DPoP
+  (RFC 9449) to MCP. The core revision does not have DPoP.
+- **Removals.** Roots, Sampling, Logging and Dynamic Client Registration are deprecated. The first
+  revision on or after 2027-07-28 is the earliest one that can remove them.
 
 ## Talking to a 2025 server
 

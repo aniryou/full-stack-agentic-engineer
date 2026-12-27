@@ -7,9 +7,9 @@ Maintainer tool (needs the upstream CRD YAML files locally, e.g. from a git chec
 
 The snapshots let tests and notebook 05 validate this lab's manifests offline against the
 real openAPIV3Schema (types, required fields, enums, patterns, bounds, unknown fields).
-Snapshots in this repo (Sep 2026):
+Snapshots in this repo (Sep 2026; InferenceObjective Dec 2026):
   InferencePool v1        kubernetes-sigs/gateway-api-inference-extension v1.6.2
-  InferenceObjective v1alpha2  llm-d/llm-d-router v0.10.0
+  InferenceObjective v1, v1alpha2  llm-d/llm-d-router v1.1.0 (v1alpha2: what its Helm charts render)
   Gateway, HTTPRoute v1   kubernetes-sigs/gateway-api v1.6.2 (standard channel)
   PodMonitoring v1        GoogleCloudPlatform/prometheus-engine main@6585722 (2026-09-25)
 """

@@ -1,4 +1,4 @@
-# The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v0.10):
+# The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v1.1):
 # prefix affinity weighted 3 against two load signals weighted 2 each.
 apiVersion: llm-d.ai/v1
 kind: EndpointPickerConfig

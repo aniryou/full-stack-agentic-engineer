@@ -12,13 +12,15 @@
 #
 # ## The one-minute version
 #
-# On GKE, the top of the isolation ladder is a *node-pool setting*, not code (PRIMER §5, §9). A node pool
+# On GKE, the rungs of the isolation ladder above a container are a *node-pool setting*, not code (PRIMER §5, §9). A node pool
 # with `sandbox_config { type = "GVISOR" }` runs every pod that names `runtimeClassName: gvisor`. These pods
 # run under the user-space kernel of gVisor, on nodes that no other workload goes to. The design decisions
 # are:
 #
 # * **A second, dedicated pool**: GKE Sandbox needs it, because GKE Sandbox cannot use the first pool. GKE itself
 #   puts the taints and labels on the sandbox nodes, and it creates the `gvisor` RuntimeClass.
+# * **The sandbox type is a choice**: from provider 8.8.0 (2026-10-21), the field also accepts `MICROVM`, a VM with its
+#   own guest kernel for each pod. The check of 2026-12-27 did not confirm its GA stage (verify). This lab uses `GVISOR`.
 # * **No route to the internet**: private nodes and no Cloud NAT. The only destinations are Google APIs over
 #   Private Google Access. Thus images come from Artifact Registry.
 # * **The credential defence is not NetworkPolicy**: a NetworkPolicy cannot block the node-local metadata
@@ -96,7 +98,10 @@ for n in sorted(ok):
 # - the Terraform field `node_config.sandbox_config.type`.
 #
 # The google provider (8.4.0) examines that field with
-# `validation.StringInSlice([]string{"GVISOR"}, false)`. The `false` is `ignoreCase`. **Predict** for each
+# `validation.StringInSlice([]string{"GVISOR"}, false)`. The `false` is `ignoreCase`. From 8.8.0, the provider also accepts
+# `MICROVM` (verify). That value is not one of the candidates here.
+#
+# **Predict** for each
 # candidate value if `terraform validate` accepts it. Then write `sandbox_types_in(tf_text)`. It returns
 # every value that a `sandbox_config { … }` block sets for `type`. Thus a review can examine the real file,
 # and not trust a comment.
@@ -214,7 +219,7 @@ print("   and one snapshot must never be restored into two tenants (PRIMER §2, 
 # %% [markdown]
 # ## In a design review
 #
-# **Two minutes.** "On GKE, the strongest isolation is a node-pool setting: a second pool with
+# **Two minutes.** "On GKE, the kernel isolation is a node-pool setting: a second pool with
 # `sandbox_config { type = \"GVISOR\" }`. Every pod with `runtimeClassName: gvisor` runs on that pool under
 # a user-space kernel, on nodes that nothing else touches. GKE puts the taints and labels on those nodes and
 # creates the RuntimeClass. Thus a pod needs only the class name.
@@ -232,9 +237,9 @@ print("   and one snapshot must never be restored into two tenants (PRIMER §2, 
 # has a 40-to-50-second cold start. That is why interactive traffic gets a warm pool. The
 # manifests are the ones that I validated on kind, with one field changed."
 #
-# **Drill 1.** *`terraform validate` fails on the sandbox pool. The value looks correct.* The provider
-# validates `sandbox_config.type` against exactly `"GVISOR"`. `"gvisor"` fails, but it is the value that
-# `gcloud` accepts. This lowercase value is the most frequent typo in a GKE Sandbox module.
+# **Drill 1.** *`terraform validate` fails on the sandbox pool. The value looks correct.* Provider
+# 8.4.0 validates `sandbox_config.type` against exactly `"GVISOR"`. From 8.8.0, `"MICROVM"` is a second valid value
+# (verify). `"gvisor"` fails in 8.4.0, but it is the value that `gcloud` accepts. This lowercase value is the most frequent typo in a GKE Sandbox module.
 #
 # **Drill 2.** *We added a NetworkPolicy to block 169.254.169.254, and the pod still reached it.*
 # NetworkPolicy never blocks traffic to the node of the pod itself, and the metadata server is node-local.

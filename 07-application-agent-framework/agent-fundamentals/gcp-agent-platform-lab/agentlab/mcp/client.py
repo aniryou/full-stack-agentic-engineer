@@ -131,7 +131,7 @@ class McpClient:
                 answers.update(await self._answer(result["inputRequests"], on_input_required))
                 continue                                  # MRTR: same call again, now with the answers
             if kind == "task":
-                return await self._await_task(result["task"], on_input_required)
+                return await self._await_task(result, on_input_required)   # the result is the task: its fields are at the top level
             return result
 
     async def get_task(self, task_id: str) -> dict[str, Any]:

@@ -36,8 +36,9 @@ resource "google_agent_identity_auth_provider" "crm" {
 }
 
 # IAM on the provider: the agent principal needs roles/agentidentity.user to call
-# retrieveCredentials for this provider. The google provider (8.1.0) has no
-# google_agent_identity_auth_provider_iam_* resource, so the binding is applied with gcloud:
+# retrieveCredentials for this provider. Since google 8.9.0 the resource
+# google_agent_identity_auth_provider_iam_member can manage that binding. This lab still applies
+# it with gcloud, because nobody applied that resource on 2026-12-27 (verify):
 #
 #   gcloud agent-identity auth-providers add-iam-policy-binding <ID> \
 #     --project=<PROJECT> --location=<LOCATION> \

@@ -38,6 +38,10 @@ A 24B model needs 48 GB (bf16), 24 (fp8) or 12 (int4). Add ~10% for the CUDA con
 and the activations. On an 80 GB H100, the **spare after weights** decides how many
 users you serve. The 80 does not decide it.
 
+Many large open models of late 2026 ship in 4-bit formats (NVFP4, MXFP4). Such a checkpoint is more than 0.5
+bytes/param, because it also has scales and some layers in a higher precision. For example, Mistral Large 4 has 1T
+parameters and ~610 GB in NVFP4, thus ~0.6 bytes/param (checked 2026-12-27, verify).
+
 **2. KV cache: how many concurrent users fit?** *Most people do not include this number.*
 
 $$
@@ -53,6 +57,19 @@ Each token of each live conversation keeps this quantity in HBM. For Mistral Sma
   The use of 8 heads in place of 32 is a built-in 4× decrease. Mistral 7B made GQA popular.
 - **Quantization is a concurrency lever before it is a speed lever**: fp8 divides the
   weights by two (more spare) *and* divides the KV by two. The result is ~4× the sessions.
+
+**When this formula needs a change.** It is for full attention in every layer, with one KV entry per layer. Some models
+of late 2026 are different (from the vLLM v0.36.0 recipes, checked 2026-12-27, verify):
+
+- A linear-attention layer keeps a state of constant size. A sliding-window layer keeps only the tokens of its window.
+  Count these layers apart.
+- A sparse-attention layer usually keeps the KV of all the tokens, but each step reads only a part of it. Thus it
+  decreases the read of step 3, not the memory of this step.
+- A looped model visits a layer more than one time, and each visit has its own KV. Inkling 2 Mini has 24 layers but
+  48 KV caches.
+
+Two more inputs changed, but the formulas stay the same. The KV cache can be in NVFP4, ~3.6× smaller than bf16 on
+Qwen4-35B-A3B. That model also has a 20.5 GB n-gram table. The table goes in host RAM, so do not count it in step 1.
 
 **3. Decode: bandwidth-bound.** For each token, the GPU reads all the weights (plus the
 KV of the batch) from HBM.
@@ -112,6 +129,10 @@ $$
 Then calculate the GPUs that *each* constraint needs, one constraint at a time. Take the
 maximum. The constraints are memory (sessions ÷ per-GPU), decode throughput and prefill
 throughput. Last, apply utilisation headroom (~60–70%) and add **N+1** spares.
+
+> **New on Google Cloud (GA, November 2026).** The Deferred tier runs agent work that can wait at half the Standard
+> price of a Gemini model. It does not use your real-time capacity or rate limits, so you can remove this work from the
+> peak before you size. On Gemini 4, the price page gives it for Carbon and Argon, but not for Hydrogen. (verify)
 
 ```mermaid
 flowchart LR
@@ -244,3 +265,50 @@ the bytes that a step reads. `moecore` reproduces the 17.6 ms floor of this sect
 - When data must stay in one country, the binding constraint is usually **in-country
   GPU availability**. The question then becomes: "which model gives the quality you need
   on the hardware you can actually get there?"
+
+> **New on Google Cloud (GA, 2026-10-13).** `gcloud compute advice capacity` tells you how easily you can get a VM
+> shape before you create it. Thus you can compare shapes before you put one of them in the plan. (verify)
+
+## On Google Cloud
+
+On Google Cloud, you can buy the capacity of this primer in two units. For your own replicas, you buy GPU-hours, and
+the formulas apply as they are. For a managed model on the Gemini platform (the former Vertex AI), you buy tokens per
+second, and Google operates the GPUs or TPUs.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| HBM and bandwidth of a GPU (the formulas, steps 1 to 4) | the machine family sets them: G2 (L4), A3 High (H100), A3 Ultra (H200), A4 (B200) | GA | [roofline primer §10.1](../../01-hardware-gpu-fabric/roofline-and-fabric/PRIMER.md#101-on-google-cloud) |
+| Sessions and tokens/s per replica, TTFT and TPOT targets (steps 2 to 4) | GKE Inference Quickstart: measured profiles of model, engine and accelerator, with a manifest for a latency target (`gcloud container ai profiles`) | GA | not in a lab. `capacity.py` calculates the estimate. |
+| Number of replicas and headroom (step 5) | HPA on GKE, behind GKE Inference Gateway | GA | [serving-orchestration primer](../../05-orchestrator/serving-orchestration/PRIMER.md) and its lab |
+| Tokens/s that you buy (step 5) | Provisioned Throughput, in GSUs per model | available | [scaling primer §3.5](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md) |
+| Peak against work that can wait (step 5) | service tiers: Priority at 1.8× the Standard price, Batch and Deferred at 0.5× | available. Deferred: GA, November 2026 | Priority in the same scaling primer |
+| Prefix caching (step 4) | cached input at 5% of the input price on Gemini 4, and at 10% on Gemini 3.x | available | the same scaling primer, for Gemini 3.x |
+| GPU-hour price (the cost check) | on demand, Spot, DWS flex-start, calendar mode | GA | [roofline primer](../../01-hardware-gpu-fabric/roofline-and-fabric/PRIMER.md) |
+| Capacity that you can get (the last decision above) | reservations, calendar mode for 8-GPU shapes, capacity advice | GA | [gpu-scheduling primer](../../03-kubernetes-gpu/gpu-scheduling/PRIMER.md) |
+
+**The same arithmetic in GSUs.** A GSU is a rate of tokens per second for one model. Output and audio tokens count as
+more than one token each. The example on Google's price page uses the older `gemini-2.0-flash`:
+
+- The load is 10 requests/s. Each request has 1,000 text tokens in, 500 audio tokens in and 300 tokens out.
+- An audio token counts as 7 and an output token as 4: 10 × (1,000 + 500×7 + 300×4) = 57,000 tokens/s.
+- One GSU gives 3,360 tokens/s for this model. 57,000 ÷ 3,360 = 16.96, thus **17 GSUs**.
+
+On the global endpoint, one GSU costs \$7.14 per hour for a term of 1 week and \$3.70 for 1 month. It costs \$3.29 for
+3 months and \$2.74 for 1 year. The rate per GSU and the weight of an output token are different for each model. This check did not
+read the page that gives them for Gemini 4.
+
+**The cost check, with the prices of 2026-12-27.** An H100 in `a3-highgpu-8g` in us-central1 costs \$11.06 per hour on
+demand, \$6.59 on Spot and \$4.79 with DWS flex-start. Calendar mode costs \$5.20 per GPU-hour, and you pay for the full
+reservation. At the 5.4M tokens per hour of the bank example, one H100 costs \$2.05, \$1.22, \$0.89 and \$0.96 per 1M
+tokens. The spare GPU doubles each value. The 5.4M is an illustration: a GPU that makes fewer tokens costs more for
+each token.
+
+The prices are from the Compute Engine price page. Google's DWS price page gives higher values for the same shape:
+\$5.73 for flex-start and \$6.23 for calendar mode. Read the two pages before you use a DWS price.
+
+**Which one to select.** Buy GSUs when a managed model passes your evaluation and the base load is constant. Pay per
+token for the part above the base load. Operate your own replicas when you need an open model or your own weights. Then use
+reserved capacity for the replicas that must always run. Use Spot only for replicas that you can lose, because Google
+can stop a Spot VM at any time.
+
+Checked 2026-12-27 (verify).

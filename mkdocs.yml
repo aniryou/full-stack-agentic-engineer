@@ -1,5 +1,5 @@
 # Guide site for this repo, published to GitHub Pages by .github/workflows/pages.yml.
-# The pages under site/layers/ and site/guide/{curriculum,compute,colab}.md are generated from the repo by
+# The pages under site/layers/ and site/guide/{curriculum,compute,google-cloud,colab}.md are generated from the repo by
 # tools/site/build_site_content.py (run it before `mkdocs build` / `mkdocs serve`); see tools/site/README.md.
 site_name: Full-stack agentic engineer
 site_description: The LLM inference and serving stack, layer by layer — from GPUs and fabric to agents and applications.
@@ -110,6 +110,7 @@ nav:
       - How to use this site: guide/how-to-use.md
       - Curriculum: guide/curriculum.md
       - Compute: guide/compute.md
+      - The stack on Google Cloud: guide/google-cloud.md
       - Running in Colab: guide/colab.md
       - About: guide/about.md
   # nav-layers:start

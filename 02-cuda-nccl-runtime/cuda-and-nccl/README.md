@@ -10,7 +10,7 @@ After this topic, you can explain these things:
 ## Start here
 
 1. Read [PRIMER.md](PRIMER.md). Read *The one-minute version* first. Then read §2–§3 (the execution model, memory access patterns).
-2. Run `cd cuda-nccl-core && python3 -m pytest -q`. The 141 tests run in about 30 s and use only numpy. Then open
+2. Run `cd cuda-nccl-core && python3 -m pytest -q`. The 154 tests run in about 30 s and use only numpy. Then open
    [`notebooks/01_simt_warps_and_memory.ipynb`](cuda-nccl-core/notebooks/01_simt_warps_and_memory.ipynb).
 3. Run `cd ../cuda-nccl-lab && python3 -m gpurt.dist.bench --backend pipes --nranks 2 -e 4M`. This is a real ring
    all-reduce between two processes. It prints its result like nccl-tests, in about a second. Then open
@@ -61,13 +61,13 @@ the modules 02.1–02.5 of the course plan ([`CURRICULUM.md`](../../CURRICULUM.m
 # T0 — the core: numpy only
 cd 02-cuda-nccl-runtime/cuda-and-nccl/cuda-nccl-core
 python3 -m pip install -r requirements.txt
-python3 -m pytest -q                            # 141 tests, ~30 s
+python3 -m pytest -q                            # 154 tests, ~30 s
 python3 -m jupyterlab notebooks                 # do the exercises
 
 # T0 — the lab: numpy, numba (its CUDA simulator runs on any CPU), pyyaml
 cd ../cuda-nccl-lab
 python3 -m pip install -r requirements.txt
-python3 -m pytest -q                            # 130 pass, 3 skip (2 without torch / numba-cuda); ~50 s
+python3 -m pytest -q                            # 132 pass, 3 skip (2 without torch / numba-cuda); ~50 s
 python3 -m jupyterlab notebooks
 ```
 
@@ -98,8 +98,9 @@ On Colab, the first cell of each notebook clones the repo and installs its lab. 
   real timings of a CPU backend, not of a GPU fabric. Its bundled nccl-tests, probe and DCGM outputs are illustrative
   samples in the documented formats of the tools.
 - **Real hardware.** T1 is free on Colab or Kaggle. Kaggle's 2 × T4 is a free T2 box, but it has PCIe only. Thus, it
-  gives no NVLink numbers. A rented 24 GB GPU costs approximately $0.3–0.7/hr, and an hour on a multi-GPU NVLink box
-  costs $2–25 (verify). [`COMPUTE.md`](../../COMPUTE.md) gives the prices and tells how easy it is to get the hardware.
+  gives no NVLink numbers. A rented 24 GB GPU costs approximately \$0.35–0.9/hr. An hour on an NVLink box costs
+  \$2–10 for two GPUs, or \$35–37 for eight H100 GPUs (verify). [`COMPUTE.md`](../../COMPUTE.md) gives the prices and
+  tells how easy it is to get the hardware.
 - **Google Cloud (T3).** When the GKE cluster of the lab is idle, it costs the management fee and one e2-standard-4
   system node. GKE's free-tier credit covers the management fee of one zonal cluster (verify). The system node costs
   a few dollars a day (verify). The GPU pools cost nothing until a pod asks for a GPU. The MIG pool (A100) is off by
@@ -107,3 +108,7 @@ On Colab, the first cell of each notebook clones the repo and installs its lab. 
   ([`deploy/gcp`](cuda-nccl-lab/deploy/gcp/README.md)).
 - **Dated facts.** The driver tables, MIG profiles, DCGM field lists, NCCL versions, image tags and prices have the
   date 2026-09-26 and the (verify) tag. The [Verify list](PRIMER.md#verify-list) of the primer collects them.
+- **Second check, 2026-12-27.** The pins and the code tables stay. The current releases are CUDA 13.5, NCCL 2.32.7,
+  nccl-tests v2.22.0 and dcgm-exporter 4.10.0 (verify). If you move the exporter to 4.9.0 or later, its default metric
+  names and some units change ([primer §8.2](PRIMER.md#82-dcgm-and-why-gpu-util-misleads)). Nobody ran the GPU or GKE
+  paths on that date.

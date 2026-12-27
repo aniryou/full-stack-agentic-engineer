@@ -8,8 +8,12 @@
 #   * can hand request/response bodies to Model Armor ("semantic governance");
 #   * parses MCP so policies can match tools/call and tool names.
 # Limitations to remember: destinations must be registered in Agent Registry (<= 5,000 per
-# gateway), the gateway itself is not covered by VPC Service Controls, destinations need
-# publicly trusted CA certificates, and Gemini Enterprise supports egress mode only.
+# gateway), destinations need publicly trusted CA certificates by default, and Gemini Enterprise
+# supports egress mode only. An agent connectivity template with a trust config lets the gateway
+# accept a private CA (google_network_services_agent_connectivity_template, tls_config since
+# google 8.5.0; not used here). VPC Service Controls did not cover the gateway in Sep 2026; a
+# docs extract of Dec 2026 says they cover a gateway created after 2026-09-08 with such a
+# template and VPC egress (unconfirmed, verify).
 
 locals {
   gateway_count = var.enable_agent_gateway ? 1 : 0

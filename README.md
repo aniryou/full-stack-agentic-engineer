@@ -35,6 +35,11 @@ hours, tiers, shorter routes and cross-layer design drills.
 **Compute and cost:** [`COMPUTE.md`](COMPUTE.md) says where each tier runs — laptop, free Colab or Kaggle GPUs,
 rented GPUs, Google Cloud — what it costs, and which lab needs which tier.
 
+**On Google Cloud:** [`GOOGLE-CLOUD.md`](GOOGLE-CLOUD.md) maps every layer's concepts to the Google Cloud products
+that implement them, with each product's stage and date, lists what Google Cloud added in 2026 at the place where
+the repository teaches the concept, and gives a route through the curriculum that ends each step with an optional run
+on Google Cloud. Each primer carries the same map for its own layer in an "On Google Cloud" section.
+
 **Read offline:** `python3 tools/book/build_book.py` builds the 32 primers as one e-book, *The LLM Serving Stack, from
 GPUs to Agents*, in an Apple Books edition (EPUB 3) and a Kindle edition (EPUB for Send to Kindle, AZW3 with Calibre);
 see [`tools/book/README.md`](tools/book/README.md). The notebooks and labs stay here.
@@ -98,8 +103,10 @@ One entry per layer: what you will be able to do, then its topic folders.
   [`sandboxed-execution/`](07-application-agent-framework/sandboxed-execution/README.md),
   [`agent-memory/`](07-application-agent-framework/agent-memory/README.md).
 
-Several topics are worked on more than one provider (Google Cloud, Mistral) so the same concept can be compared
-across stacks. Each layer `README.md` has its topics with time and tier, where to start, how it fits with the layers around it and
+Google Cloud is the worked provider: every primer says which Google Cloud product is its mechanism in managed
+form, and the labs' `deploy/gcp` folders are the T3 targets. Nothing depends on it — every concept is taught and
+tested at T0 — and several topics are also worked on Mistral, so the same concept can be compared across stacks.
+Each layer `README.md` has its topics with time and tier, where to start, how it fits with the layers around it and
 the Colab links.
 
 ## How the labs work
@@ -155,6 +162,7 @@ python3 -m pytest -q      # most labs ship tests
 ├── 00-foundations/ … 07-application-agent-framework/   one folder per layer; labs in topic sub-folders
 ├── CURRICULUM.md          the learning path: modules, order, hours, tiers, design drills
 ├── COMPUTE.md             where to run each tier, what it costs, which lab needs which tier
+├── GOOGLE-CLOUD.md        the stack on Google Cloud: products per concept, what is new, a route, the Terraform roots
 ├── COLAB.md               running notebooks in Colab
 ├── LICENSE                MIT, for everything not otherwise licensed (see Licence)
 ├── site/, mkdocs.yml      the guide site: hand-written pages and theme; the site configuration

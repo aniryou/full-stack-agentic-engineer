@@ -427,14 +427,21 @@ except ImportError:
     print("(pip install kubernetes-validate to check the manifest offline)")
 
 # %% [markdown]
-# **Scale to zero.** `minReplicas: 0` needs the `HPAScaleToZero` feature gate. That gate is still
-# alpha and off in Kubernetes 1.34. Also, with 0 pods there is no per-pod metric to scale *up* from,
+# **Scale to zero.** `minReplicas: 0` needs the `HPAScaleToZero` feature gate. That gate is
+# alpha and off in Kubernetes 1.34, the version of this port. It is beta and on by default from
+# Kubernetes 1.37 (verify).
+#
+# Also, with 0 pods there is no per-pod metric to scale *up* from,
 # in any case. With `minReplicas` ≥ 1, the controller reports `ScalingDisabled` when the target is at
 # 0 replicas. With the gate and `minReplicas: 0`, it calculates from Object/External metrics.
 #
 # Scale-from-zero needs two things. The first is a signal that exists without pods: a router-side
-# queue (for example the EPP's flow-control queue) exported as an `External` metric. The second is a
-# controller that owns the step between 0 and 1 replicas, in both directions, such as KEDA. See
+# queue (for example the EPP's flow-control queue) exported as an `External` metric. That queue needs the
+# `flowControl` gate of the EPP. The in-flight gauge `llm_d_epp_inflight_requests` is no substitute,
+# because it has no series at 0 replicas.
+#
+# The second is a controller that owns the step between 0 and 1 replicas, in both directions. That is
+# KEDA, or the HPA with the `HPAScaleToZero` gate on. See
 # `usage_ratio_replicas` for the from-zero arithmetic of the controller
 # ($\lceil \text{usage} / \text{target} \rceil$).
 #
@@ -456,7 +463,7 @@ except ImportError:
 # longer backlog. It cannot make the queue from the first cold start shorter.
 #
 # "Scale-down waits 300 s and removes one pod per two minutes. The minimum is one replica. If we want
-# scale-to-zero, we must add a router-side queue metric and KEDA."
+# scale-to-zero, we must add a router-side queue metric. Before Kubernetes 1.37, we also need KEDA."
 #
 # **Drill questions**
 #

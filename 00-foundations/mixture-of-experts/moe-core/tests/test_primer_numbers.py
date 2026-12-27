@@ -239,6 +239,14 @@ def test_s7_sizing_and_cost():
     present(f"at 4K context {out[0][0]} sequences fit and batch 16 runs at {out[0][2]:,.0f} tokens/s",
             f"at 32K only {out[1][0]} fit ({out[1][2]:.0f} tokens/s at batch {out[1][1]})",
             f"at 128K, {out[2][0]} ({out[2][2]:.0f} tokens/s)")
+    # §9, inputs read on 2026-12-27: g4-standard-48 at $4.50 (Spot $1.78) per hour, gpt-oss-120b at $0.36 per 1M output
+    need = {usd: usd / 0.36 * 1e6 / 3600 for usd in (4.50, 1.78)}
+    assert all(S.usd_per_mtok(1, usd, rate) == pytest.approx(0.36) for usd, rate in need.items())
+    present(f"{need[4.50]:,.0f} output tokens per second", f"it must make {need[1.78]:,.0f}.")
+    managed = 0.36 + 4 * 0.09           # 4 input tokens at $0.09 per 1M for each output token
+    rate = 4.50 / managed * 1e6 / 3600
+    assert S.usd_per_mtok(1, 4.50, rate) == pytest.approx(managed)
+    present(f"\\${managed:.2f} per 1M output tokens", f"{rate:,.0f} output tokens per second, but the GPU")
 
 
 def test_s8_failure_modes():

@@ -14,6 +14,9 @@ Each formula has a worked number. The package `moecore` in [`moe-core/`](moe-cor
 do not agree, `moe-core/tests/test_primer_numbers.py` fails. The lab in [`moe-lab/`](moe-lab/README.md) runs the
 same ideas on real GPUs.
 
+The product facts have the date 2026-09-26. A second check, on 2026-12-27, examined the vLLM defaults, the model
+families and Google Cloud. The list at the end collects the facts that change.
+
 This primer links to these primers, and it does not repeat them:
 
 - the transformer itself: the [transformer primer](../transformers/docs/transformer-primer.md),
@@ -223,6 +226,14 @@ OpenAI's 5.1B for gpt-oss-120b counts only the LM head. DeepSeek's 37B and layer
 `roofline.llm.active_params()` count both tables. A 201K-token vocabulary at d = 2,880 is 0.58B per table — 11% of
 the active count of gpt-oss-120b. Thus give the convention before you compare two counts.
 
+**One active count is not always sufficient.** Two models of late 2026 show this (vLLM v0.36.0 recipes, verify
+2026-12-27):
+
+- DeepSeek V4.1-Flash uses 8B active parameters for each prompt token and 16B for each output token. Size prefill with
+  the first number and decode with the second.
+- Inkling 2 Mini is a *looped* MoE: 12 of its 24 layers run three times with the same weights. Thus a token makes 48
+  layer visits, and each visit has its own KV cache. FLOPs and KV follow the visits, not the layers.
+
 ### 2.5 How the layer runs
 
 You can run every expert on every token and set the outputs of the experts that the router did not select to zero.
@@ -417,6 +428,10 @@ data-parallel gradient reductions. Training frameworks (Megatron-LM, MegaBlocks,
 compute. The cost model of the collective is in layer 02
 ([PRIMER §5](../../02-cuda-nccl-runtime/cuda-and-nccl/PRIMER.md#5-collectives)).
 
+A benchmark of Google shows the effect of scale. It trains DeepSeek-V3 671B on Ironwood TPUs, in one interconnect
+domain. The rate for each chip is 4,997 tokens/s on 2,048 chips, 4,790 on 4,096 and 3,689 on 8,192 (December 2026,
+verify).
+
 **Loss terms.** The loss is the language-model loss + $\alpha \cdot \text{aux}$ (§3.2, per micro-batch or per
 sequence) + a z-loss (§3.2). The bias update can replace $\alpha$ (§3.4). The router computations run in fp32.
 DeepSeek-V3 keeps its bias in fp32, and transformers upcasts the router logits before the softmax.
@@ -532,9 +547,12 @@ run all the experts in one launch:
 The block sizes, the warps and the stages have values adjusted for each shape. vLLM ships JSON files with the name
 `E={E},N={N},device_name={GPU},dtype=...,block_shape=[...].json`. N is the intermediate size of the expert per
 shard. Each file maps the batch size M to a kernel config. The script `benchmarks/kernels/benchmark_moe.py` generates the files.
-There are none for T4, L4 or A10 (examined at vLLM main `a4eb3f2`, verify for v0.30.0).
 
-Thus on those GPUs, expect the warning "Using default MoE config. Performance might be sub-optimal!" For
+There are none for T4, L4 or A10 in v0.30.0. From v0.35.0 (2026-12-08), there is one file for the L4, for one shape in
+FP8 (`E=128,N=384`). There are still none for T4 or A10 (verify).
+
+Thus on those GPUs, for the models of the lab, expect the warning
+"Using default MoE config. Performance might be sub-optimal!" For
 unquantized weights on CUDA, vLLM prefers the FlashInfer TRT-LLM and CUTLASS backends, then Triton. On SM90, it puts
 Triton first.
 
@@ -586,6 +604,17 @@ FP8 bytes + 7,168/128 × 4 bytes of scales) = 7,569,408 B in 77 µs is **98.3 GB
 combine, 14,680,064 B in 114 µs, is 128.8 GB/s, and DeepEP reports 127. DeepEP V2 needs SM90 (Hopper) or newer with
 NVLink and RDMA. Thus it does not run on a T4 or an L4 (verify).
 
+**Two methods decrease the cost of the exchange.** Both are in models or libraries of 2026 (verify, 2026-12-27):
+
+- **A narrower width (latent MoE).** A matrix projects the hidden state to a smaller width before the dispatch, and the
+  experts work at that width. In the next Olmo, the width goes from 1,536 to 768. This makes the dispatch 2× smaller.
+- **No launch from the host.** With the device API of NCCL, a kernel starts the network transfer itself. This helps
+  small and frequent messages ([layer 02 §5.7](../../02-cuda-nccl-runtime/cuda-and-nccl/PRIMER.md#57-nccl-in-practice)).
+
+> **New on Google Cloud (announced 2026-04-22, "Coming soon" on 2026-12-27).** The TPU 8i has a network for all-to-all
+> traffic, Boardfly. Between 1,024 chips, the longest path has 7 hops, against 16 in a 3D torus. Fewer hops decrease the
+> latency, which is most of a decode exchange. (verify)
+
 ### 6.3 The slowest rank, and rebalancing
 
 All ranks wait for each other at every exchange. Thus a layer takes the same time as the expert work of the slowest rank
@@ -625,7 +654,10 @@ If not, vLLM logs a warning and uses linear instead (`determine_expert_placement
 groups. Thus the round-robin row is a placement that vLLM does not apply to this model.
 
 **EPLB** (`--enable-eplb`, window 1,000 steps, rebalance every 3,000 by default) measures the load and puts the
-experts in new places. It replicates the hottest experts (`num_redundant_experts`). A greedy version
+experts in new places. It replicates the hottest experts (`num_redundant_experts`). If you do not set this number,
+v0.30.0 uses 0. From v0.34.0 (November 2026), vLLM calculates the smallest number that makes the total divisible by the
+EP size (verify).
+A greedy version
 (`ep.rebalance()`) on the skewed decode batch gives these results. The new placement alone takes the busiest rank
 from 1.63 to 1.08 max/mean; eight redundant copies take it to 1.01.
 
@@ -666,6 +698,11 @@ run tensor-parallel over the same TP × DP group.
 - vLLM removed `pplx` and `naive`.
 - There is no `VLLM_ALL2ALL_BACKEND` environment variable.
 
+**The default is `auto` from vLLM v0.35.0 (2026-12-08) (verify).** With EP, `auto` selects `flashinfer_nvlink_one_sided`
+in two cases: on GB200, GB300 and VR200, or on one HGX node of B200 or B300. The weights must be BF16, FP16, NVFP4 or
+block FP8, with no LoRA and no explicit `--moe-backend`. In all other cases, `auto` selects `allgather_reducescatter`. Thus on
+T4, L4, A100 and H100, the default exchange is the same as in v0.30.0.
+
 **What vLLM actually puts on the wire.** All-to-all kernels run only with EP and DP > 1, or with prefill context or
 sequence parallelism (`FusedMoEParallelConfig.use_all2all_kernels`, `fused_moe/config.py`, v0.30.0). This gives
 three cases:
@@ -673,13 +710,20 @@ three cases:
 - **TP × EP with DP = 1** (`--tensor-parallel-size 2 --enable-expert-parallel`): after attention, every GPU already
   holds every token. Thus there is no all-to-all at all. Each GPU runs its own experts on the tokens that go to
   them, and one all-reduce adds the outputs. This case has the traffic of TP (`mode="tp"`) and the memory layout of
-  EP.
+  EP. The vLLM recipe of Inkling 2 Small uses it: TP 4 means TP 4 attention with EP 4 experts (verify).
 - **DP > 1 with the default `allgather_reducescatter`**: every rank all-gathers the tokens of every rank (tokens ×
   hidden, not × k). Then it reduce-scatters the outputs back. Each way, this is (p − 1) × tokens per GPU × hidden ×
   bytes. Here, it is the same 896 KiB and 30.0 µs as TP (`mode="agrs"`).
 - **DP > 1 with an all-to-all backend** (`deepep_low_latency`, `deepep_high_throughput`, `nixl_ep`, …): this is the
   dispatch and combine of §6.2, the 224 KiB. DeepEP needs SM90 or newer with NVLink and RDMA. Thus it does not run
   on a T4 or an L4.
+
+vLLM also has MoE backends that do the dispatch, the experts and the combine in one kernel
+(`--moe-backend flashinfer_moe_ep_cutedsl`, "MegaMoE"). Version 0.30.0 names this backend
+`flashinfer_moe_ep_mega_cutedsl` and runs it only on Blackwell. The new name is from v0.32.0.
+
+With this backend, the framework runs no all-to-all of its own. It needs expert parallelism and NVSHMEM. It runs on the data-center GPUs of Hopper, Blackwell and Rubin, not on an
+RTX PRO 6000 (verify).
 
 Thus the decrease in traffic that EP gives needs data-parallel attention *and* all-to-all kernels. On two PCIe GPUs,
 `--enable-expert-parallel` changes the memory layout and the balance, not the bytes on the wire. The lab's
@@ -725,8 +769,14 @@ overlap (vLLM `--enable-dbo`, SGLang TBO).
 the warm box. Thus half of its all-to-all traffic crosses the 400 Gb/s link, and the all-to-alls take 3.8 ms against
 0.9 ms (`ep.decode_on()`, simulated).*
 
+> **New on Google Cloud (GA, 2026-11-06).** A5X is Vera Rubin NVL72: up to 72 GPUs in one NVLink domain, in machines of
+> 4 GPUs. Thus an EP 16 group stays inside NVLink, and no all-to-all crosses a NIC. A5X needs a project on the allowlist
+> and a reservation, and GKE 1.37.3-gke.1247000 or later. (verify)
+
 The wide-EP guide of llm-d runs DeepSeek-R1 on 32 H200 or B200 GPUs as 16-way DP prefill plus 16-way DP decode
-(verify). The single-node form of SGLang is
+(verify). In llm-d 1.1, the NVIDIA path of the guide uses 32 H200, and one `DisaggregatedSet` object owns the two roles.
+The guide also has a path for AMD and one for Intel (verify, 2026-12-27).
+The single-node form of SGLang is
 `--tp 8 --dp-size 8 --ep 8 --enable-dp-attention --moe-a2a-backend deepep` (verify).
 
 ### 6.6 Expert offloading for small GPUs
@@ -745,7 +795,10 @@ When the experts do not fit, keep some of them in CPU memory:
 
 The PCIe cost is high. Calculate the budget of one small GPU as vLLM does. 0.92 of the 15.0 GiB that a T4
 reports, minus ~1.5 GiB of activations and CUDA graphs (verify), is 12.3 GiB (`sizing.kv_room_gib()`). This is the
-same budget as the lab's `moelab.offload.fit`. OLMoE-1B-7B in fp16 is 13.8 GB = 12.9 GiB of weights. Thus on a 16 GB
+same budget as the lab's `moelab.offload.fit`. The 0.92 is the default of the pinned v0.30.0. From v0.34.0
+(November 2026), vLLM on CUDA measures the memory after the warm-up and sizes the KV cache from it (verify).
+
+OLMoE-1B-7B in fp16 is 13.8 GB = 12.9 GiB of weights. Thus on a 16 GB
 T4, it has no room for KV at all.
 
 The smallest offload that holds four 4K-token sequences is 3.0 GiB (`sizing.min_offload_gib()`, rounded up to 0.5
@@ -757,6 +810,13 @@ A 4-bit checkpoint is usually better: with 4-bit experts OLMoE is 4.4 GB and lea
 the same T4. Calculation of the offloaded experts on the CPU is also usually better. The lab's
 [`05_moe_on_a_small_gpu`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb) reads these numbers back from vLLM's
 start-up log and measures the step.
+
+**Parameters that no token multiplies.** Some models of late 2026 add a large embedding table with n-grams as its index
+(DeepSeek calls it Engram). The step looks up a few rows, thus the table adds bytes but almost no FLOPs. This makes it a
+better candidate for CPU memory than the experts.
+
+vLLM v0.36.0 keeps the table of Qwen4-35B-A3B in host memory: 20.5 GB in FP8, beside 39.7 GB of weights on the GPU. The
+Engram table of DeepSeek V4.1-Flash has 196B parameters, beside a backbone of 552B (verify, 2026-12-27).
 
 ### 6.7 Quantized experts
 
@@ -774,6 +834,20 @@ These are the MoE-specific numbers:
   **65.2 GB** (one 80 GB GPU) and gpt-oss-20b **13.8 GB** (`sizing.weight_bytes(expert_bits=4.25)`). vLLM's MXFP4
   path needs compute capability 8.0 and bf16 activations. An L4 and an RTX 4090 can use it. A T4 cannot.
 - **DeepSeek-V3 ships FP8** weights with 128 × 128 block scales. Its activations use quantization per 128 channels.
+- **Hopper can use 4-bit experts with FP8 math.** The `MXFP4XFP8` preset has MXFP4 weights and FP8 activations.
+  llm-compressor recommends it for the experts of an MoE on Hopper. The size of Muse Spark Open goes from ~1,644 GB to
+  ~428 GB, ~4.2 bits per weight ([quantization §5](../../04-inference-engine/quantization/PRIMER.md#5-weight-and-activation-quantization), verify, 2026-12-27).
+- **Some large MoE models ship quantized.** Mistral Large 4 (1T) has an official NVFP4 checkpoint of ~610 GB, and a
+  draft model for speculative decoding is in the same checkpoint. DeepSeek V4.1-Flash has MXFP4 experts (verify,
+  2026-12-27).
+
+**You can also remove experts.** REAP removes the experts that are least important, and llm-compressor 0.16.0 can then
+quantize the others. RedHatAI publishes Qwen3.8-2.4T-A95B in NVFP4 with 25% or 50% of the experts removed
+(verify, 2026-12-27).
+
+For the next Olmo, Google reports 145 GB of BF16 weights with all 256 experts and 22 GB with 32 of them. The smaller
+model kept 97% of its MMLU score, in the cloze form (verify, 2026-12-27). Measure this on your own evals, for each
+domain (§8).
 
 ---
 
@@ -840,11 +914,17 @@ replicated weights of each rank and 0.9 ms of all-to-alls.
 When the context is long, the KV cache sets both the memory and the step, not the experts. The advantage of MoE
 decreases with the batch that fits.
 
+> **New on Google Cloud (available, checked 2026-12-27).** Model Garden sells some open MoE models per token, and you
+> operate no GPU. Gemma 4 26B costs \$0.15 per 1M input tokens and \$0.60 per 1M output tokens. The prices are \$0.09
+> and \$0.36 for gpt-oss-120b, and \$0.30 and \$1.20 for DeepSeek V4.1-Flash. (verify)
+
 **The families, dated.** The table gives the configs as data in `sizing.MODELS`. They come from upstream code, read
 on 2026-09-26, with the tag (verify) on a derived field. The table also gives the 2026 models that the
 [open-weight primer §4](../model-landscape/open-weight-llms-primer.md#4-the-families-vendor-by-vendor) reports. For
 these, there are no configs here. This primer cites their numbers and does not recompute them, and all of them carry
-the tag (verify):
+the tag (verify).
+
+The rows and values with the date 2026-12-27 come from the recipes of vLLM v0.36.0:
 
 | Model | Routed E | k | Shared | d | Total / active | Source |
 |---|---|---|---|---|---|---|
@@ -862,7 +942,20 @@ the tag (verify):
 | Qwen3.8-2.4T-A95B | 512 | 10 | 1 | — | 2.4T / ~95B | open-weight primer (verify, 2026-09-26) |
 | Kimi K3 | 896 | 16 | yes | — | 2.8T / 104B | open-weight primer (verify, 2026-09-26) |
 | MiniMax M3, Nemotron 3 Nano / Super / Ultra | — | — | — | — | M3: 428B / ~23B. Nemotron 3: ~31.6B / 3.2B, ~120B / 12B, ~550B / ~55B | open-weight primer (verify, 2026-09-26) |
-| Gemma 4 26B MoE | — | — | — | — | 26B / ~4B | open-weight primer (verify, 2026-09-26) |
+| Gemma 4 26B MoE | 128 | 8 | — | — | 26B / ~4B | open-weight primer (verify, 2026-09-26). E and k: vLLM recipe (verify, 2026-12-27) |
+| DeepSeek V4.1-Flash | 384 | 6 | 1 | — | 552B and a 196B Engram table / 8B in prefill, 16B in decode | vLLM recipe (verify, 2026-12-27) |
+| Muse Spark Open | 256 | 8 | 0 | 8,192 (experts at 4,096) | 816B / 42B | vLLM recipe (verify, 2026-12-27) |
+| Mistral Large 4 | 128 | 4 | 1 | — | 1T / 49B | vLLM recipe (verify, 2026-12-27) |
+
+MiniMax M3 routes each token to 4 experts plus 1 shared expert. The sources disagree about its active count: ~23B here,
+26B in the vLLM recipe (verify, 2026-12-27).
+
+**A model designed together with its hardware.** Ai2 and Google showed the next Olmo in December 2026, as a research
+preview. It has 72.6B total and 4.1B active parameters (verify).
+
+Before the training, they compared 512 experts with top-16 against 256 experts of two times the width with top-8. The
+routed FLOPs are equal. They selected the second one, because each token goes to half as many experts, and each GEMM is
+wider. This is the serving price of fine granularity (§2.3), seen from the other side (verify).
 
 ---
 
@@ -920,6 +1013,40 @@ creates a Spot `l4x2` pool (`g2-standard-24`, 2 × L4, PCIe, scales from zero). 
 this pool with `--enable-expert-parallel`. There is no new Terraform. DeepEP and wide-EP need Hopper-class GPUs with
 NVLink and RDMA. That is a rented 8-GPU H100/H200 box (RunPod, Vast.ai, Lambda) or GCP A3 shapes. It is a T2/T3
 session that costs hours and dollars.
+
+### On Google Cloud
+
+On Google Cloud, you select a machine family by the *total* parameters and by the NVLink domain. As an alternative, you
+buy tokens of a managed model and operate no GPU.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Memory by total: one GPU (§1, §7) | G2 (L4, 24 GB) holds Qwen3-30B-A3B with 4-bit experts. G4 (RTX PRO 6000, 96 GB) holds the 65.2 GB of gpt-oss-120b. | GA | the lab's [`deploy/gke`](moe-lab/deploy/gke/README.md) uses G2. G4 is not in a lab. |
+| Memory by total: one node (§6.5, §7) | A3 Ultra (8 × H200) holds DeepSeek-V3 in FP8 at EP 8. A4 has 8 × B200. | GA | not in a lab. The core's [notebook 05](moe-core/notebooks/05_sizing_and_cost.ipynb) calculates the plan. |
+| TP against EP on two GPUs (§6.4) | `g2-standard-24`: 2 × L4 over PCIe, with no NVLink | GA | [`deploy/gke`](moe-lab/deploy/gke/README.md) on layer 02's `l4x2` pool. [`deploy/any-gpu`](moe-lab/deploy/any-gpu/README.md) runs the same comparison on two T4s. |
+| Dispatch and combine kernels (§6.2) | A3 Ultra and A4, with NVLink in the node and GPUDirect RDMA between nodes | GA | not in a lab. The core's [notebook 04](moe-core/notebooks/04_expert_parallelism_and_all_to_all.ipynb) simulates them. |
+| Wide-EP in one NVLink domain (§6.5) | A4X, A4X Max and A5X: racks of 72 GPUs | GA. A5X: GA, 2026-11-06 | not in a lab. The core's [notebook 04](moe-core/notebooks/04_expert_parallelism_and_all_to_all.ipynb) simulates the two-node case. |
+| All-to-all without GPUs (§6.2) | Ironwood TPUs, with a torus. TPU 8i, with Boardfly. | Ironwood: available. TPU 8i: announced, not available | not in a lab |
+| Expert offload (§6.6) | the CPU memory of a G2 machine. The T4 reaches its end of support on 2027-08-01 (search extract, verify). | GA | lab notebook [`05`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb), on any GPU |
+| Quantized experts (§6.7) | `MXFP4XFP8` on A3 (Hopper). NVFP4 on G4 and A4 (Blackwell). | GA | lab notebook [`05`](moe-lab/notebooks/05_moe_on_a_small_gpu.ipynb) has MXFP4 on an L4. The others are not in a lab. |
+| Cost of a token (§7) | managed MoE models in Model Garden, with a price per token | available | not in a lab |
+
+**Buy tokens or operate the GPU?** The batch decides, as in §8. A `g4-standard-48` on Compute Engine costs \$4.50 per hour on
+demand in us-central1, and gpt-oss-120b fits its one GPU. The managed output price is \$0.36 per 1M tokens. At that price, the GPU
+must make 3,472 output tokens per second, all the time, to cost the same. At the Spot price of \$1.78, it must make
+1,373.
+
+This calculation ignores the input tokens, which the managed service also bills. Thus the true break-even is lower.
+With 4 input tokens at \$0.09 per 1M for each output token, the managed price is \$0.72 per 1M output tokens. The on-demand
+break-even is then 1,736 output tokens per second, but the GPU must also do the prefill.
+
+Each idle hour of the GPU increases the rate that the other hours need.
+When traffic is low or comes in bursts, buy tokens.
+
+**Which machine?** Stay in one NVLink domain (§6.2). Use one GPU if the weights and the KV cache fit. Then use one
+8-GPU node. Use a rack only when the model or the batch needs EP across more than 8 GPUs.
+
+Checked 2026-12-27 (verify). Nobody ran the lab's GKE path on that date.
 
 ---
 
@@ -1031,7 +1158,8 @@ read the papers. Thus a number that comes only from a paper has the tag (verify)
 - Qwen Team, *Qwen3 Technical Report* (2025), arXiv:2505.09388. Kimi Team, *Kimi K2* technical report, <https://github.com/MoonshotAI/Kimi-K2>.
 - OpenAI, gpt-oss model card and reference code, <https://github.com/openai/gpt-oss>. Meta, Llama 4 model card and reference code, <https://github.com/meta-llama/llama-models> (`models/llama4/moe.py`).
 
-Code and docs read for this primer (September 2026):
+Code and docs read for this primer (September 2026). The second check on 2026-12-27 read vLLM v0.36.0, its recipes and
+llm-compressor 0.16.0:
 
 - Hugging Face transformers (`models/{mixtral,qwen2_moe,qwen3_moe,olmoe,granitemoe,deepseek_v3,llama4,gpt_oss}`), <https://github.com/huggingface/transformers>.
 - Megatron-LM `megatron/core/transformer/moe/moe_utils.py` (Switch loss, z-loss, `get_updated_expert_bias`), <https://github.com/NVIDIA/Megatron-LM>.
@@ -1042,6 +1170,12 @@ Code and docs read for this primer (September 2026):
 - llama.cpp `common/arg.cpp` (`--cpu-moe`, `--n-cpu-moe`, `--op-offload`), <https://github.com/ggml-org/llama.cpp>.
 - llm-compressor `examples/quantizing_moe/`, <https://github.com/vllm-project/llm-compressor>.
 - llm-d wide-EP guide (through layer 05), <https://github.com/llm-d/llm-d>.
+- Google Cloud, read on 2026-12-27:
+  - [the technical article on TPU 8t and 8i](https://cloud.google.com/blog/products/compute/tpu-8t-and-tpu-8i-technical-deep-dive),
+  - [the article on the next Olmo](https://cloud.google.com/blog/products/ai-machine-learning/co-designing-the-next-olmo-model-on-google-cloud-tpus),
+  - [the announcement of A5X](https://cloud.google.com/blog/topics/ai-infrastructure/google-cloud-infrastructure-at-nvidia-gtc-berlin-2026),
+  - [the monthly infrastructure article](https://cloud.google.com/blog/topics/ai-infrastructure/whats-new-in-ai-infrastructure-this-month), with the DeepSeek-V3 benchmark,
+  - the prices of [open models](https://cloud.google.com/model-garden/partner-models/pricing), [Gemma](https://cloud.google.com/model-garden/pricing) and [GPU machines](https://cloud.google.com/products/compute/pricing/accelerator-optimized).
 
 This primer builds on this repo material:
 
@@ -1061,7 +1195,9 @@ This primer builds on this repo material:
 
 ## Verify list
 
-Dated 2026-09-26. Examine each item again before you rely on it.
+Dated 2026-09-26. A second check on 2026-12-27 compared the vLLM items with v0.36.0 and the model families with its
+recipes. The EP flags and the EPLB window and interval are the same. The all-to-all default, the redundant experts and
+the memory default changed. The lab keeps its pin, v0.30.0. Examine each item again before you rely on it.
 
 - **vLLM v0.30.0** (the pinned version of the repo, flags examined again against the v0.30.0 tag):
   - `--enable-expert-parallel`,
@@ -1074,7 +1210,13 @@ Dated 2026-09-26. Examine each item again before you rely on it.
   - `--cpu-offload-gb`, `--cpu-offload-params`,
   - `--enable-return-routed-experts`,
   - MXFP4 minimum compute capability 8.0 with bf16 activations.
-- **fused_moe tuned configs**: there are none for T4, L4 or A10 at vLLM main `a4eb3f2`. Examine the v0.30.0 wheel.
+- **vLLM v0.36.0** (2026-12-24):
+  - `--all2all-backend` default `auto`, from v0.35.0, and the GPUs on which it selects the one-sided NVLink kernels,
+  - the number of redundant experts when you do not set it, from v0.34.0,
+  - the MoE backend `flashinfer_moe_ep_cutedsl`, from v0.32.0 (`flashinfer_moe_ep_mega_cutedsl` in v0.30.0),
+  - `gpu_memory_utilization` with no default value on CUDA, from v0.34.0.
+- **fused_moe tuned configs**: there are none for T4, L4 or A10 in v0.30.0. From v0.35.0, there is one for the
+  L4 (`E=128,N=384`, FP8) and none for T4 or A10.
 - **DeepEP**: V2 needs SM90+, CUDA ≥ 12.3, PyTorch ≥ 2.10, NVLink intranode and RDMA internode. `deepep_v2` in vLLM
   needs NCCL ≥ 2.30.4. The published V1 numbers are for H800 with ConnectX-7 400 Gb/s.
 - **SGLang** flags (`--moe-a2a-backend`, `--enable-dp-attention`, `--ep`) as of `3ed56a3`.
@@ -1091,6 +1233,8 @@ Dated 2026-09-26. Examine each item again before you rely on it.
   `Qwen/Qwen3-30B-A3B-GPTQ-Int4`, `Qwen/Qwen3-30B-A3B-FP8`, `ibm-granite/granite-3.0-{1b-a400m,3b-a800m}-instruct`.
 - **2026 model numbers** (Kimi K3, DeepSeek V4, Qwen3.8, MiniMax M3, Nemotron 3, Gemma 4, Mistral Large 3). They
   come from the open-weight primer, which gives their dates.
+- **Models added on 2026-12-27** (DeepSeek V4.1-Flash, Muse Spark Open, Mistral Large 4, Qwen4-35B-A3B, Inkling 2, the
+  next Olmo). The numbers are second-hand: they come from vLLM recipes and a Google article, not from the model cards.
 - **Values from papers not readable here**: Switch's $\alpha = 0.01$ and capacity factors 1.0–1.25, ST-MoE's z-loss
   1e-3, DeepSeek-V3's sequence-wise $\alpha = 0.0001$ and bias-rate schedule.
 - **Hardware and links**:
@@ -1110,3 +1254,8 @@ Dated 2026-09-26. Examine each item again before you rely on it.
   large batches (`--op-offload`, default on).
 - **Prices**: every $/GPU-hour here is a placeholder. [`COMPUTE.md`](../../COMPUTE.md) has the current prices.
 - **GCP**: the cuda-and-nccl lab's `l4x2` pool (`g2-standard-24`, 2 × L4) and the availability of L4 Spot on GKE.
+- **Google Cloud, 2026-12-27**:
+  - the stages in the table of §9,
+  - the prices of Model Garden and G4,
+  - the conditions of A5X and the stage of TPU 8i,
+  - the end of support of the T4 (2027-08-01, from a search extract).

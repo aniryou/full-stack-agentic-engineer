@@ -35,7 +35,7 @@ is a multi-GPU box that you rent for an hour. T3 is the Google Cloud deployment,
 
 1. Read "The one-minute version" and §1 of [`serving-orchestration/PRIMER.md`](serving-orchestration/PRIMER.md).
 2. Run `cd serving-orchestration/orchestrator-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`.
-   It runs 66 tests in about 30 s. Then open
+   It runs 80 tests in about 30 s. Then open
    [`01_why_llm_load_balancing_is_different`](serving-orchestration/orchestrator-core/notebooks/01_why_llm_load_balancing_is_different.ipynb).
 3. Do the steps in the step table of the topic [`README.md`](serving-orchestration/README.md). Each primer section
    goes with a core notebook, and with a lab notebook if one exists for that section.
@@ -80,13 +80,21 @@ decide if a request runs, before the router decides where it runs. This layer al
 [`07-application-agent-framework`](../07-application-agent-framework/README.md). Their multi-turn sessions shape
 every routing and caching decision in this layer.
 
+**On Google Cloud.** The [primer](serving-orchestration/PRIMER.md#on-google-cloud) maps this layer to Google Cloud
+products, and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#05--orchestrator) has the table. Google now describes GKE
+Inference Gateway as the llm-d router in Gateway mode (2026-10-20, verify). Thus the scorers and the picker that you
+learn here apply there too. An `AutoscalingMetric` (Preview, 2026-09-23, verify) gives a PromQL result to the HPA with
+no adapter, but keep the adapter for a metric in production. Predictive latency routing (Preview, April 2026, verify)
+uses the predicted latency instead of the weights of the scorers.
+
 ## Caveats
 
 - Every number that the simulator prints is **simulated** (an engine model from spec-sheet arithmetic). The T0
   latencies of the lab come from real HTTP requests to engines with emulated times. Both compare designs. Neither
   is a GPU measurement.
 - Product versions, GKE details and prices are as of September 2026, and they have the tag `(verify)`. The
-  [Verify list](serving-orchestration/PRIMER.md#verify-list) of the primer collects them.
+  [Verify list](serving-orchestration/PRIMER.md#verify-list) of the primer collects them. It also gives the
+  results of a second check on 2026-12-27. The lab now pins llm-d Router v1.1.0.
 - This layer does not cover these subjects yet: SLO planners (thin), fleet observability, and multi-cluster and
   multi-region serving. It also does not cover request cancellation and migration, or cost-aware routing across GPU
   types. See

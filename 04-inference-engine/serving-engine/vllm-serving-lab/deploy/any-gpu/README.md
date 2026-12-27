@@ -1,6 +1,7 @@
 # deploy/any-gpu — a real vLLM on whatever NVIDIA GPU you have (T1)
 
-**Tier:** T1: one small GPU (a Colab or Kaggle T4 for free, or a rented 24 GB card for ~$0.3-0.7/hr).
+**Tier:** T1: one small GPU (a Colab or Kaggle T4 for free, or a rented 24 GB card for
+~\$0.35-0.9/hr on 2026-12-27, verify).
 The purpose of T1 is to replace every *simulated* number from the fake server with a *measured*
 number. The notebooks find a server in `SERVELAB_URL` and run the same code against it.
 
@@ -36,6 +37,15 @@ SERVELAB_URL=http://127.0.0.1:8000 jupyter lab ../../notebooks
 
 Prefix caching and chunked prefill are on by default in v0.30.0.
 
+**If you move the pin** (checked 2026-12-27 against the source of v0.36.0, the current release, and not run, verify):
+
+* From v0.34.0, leave `--gpu-memory-utilization` unset on a GPU that only vLLM uses. vLLM measures the free memory
+  after the warm-up, and 0.92 takes blocks away. `serve.sh` always passes the flag, thus set `GPU_MEM_UTIL=1.0`.
+* From v0.34.0, the default `--block-size` is 64, not 16.
+* From v0.32.0, `--allowed-origins` is empty by default. Set it if a browser application on another origin calls the server.
+* `--api-key` protects only the paths below `/v1`, `/v2`, `/inference` and `/cohere`. The path
+  `/invocations` stays open. This is not a change: v0.30.0 does the same.
+
 ## Which GPUs work, and what runs on a T4
 
 * **Minimum compute capability 7.5.** The wheels and the image of vLLM v0.30.0 are CUDA 13 builds. The PyPI wheel
@@ -43,7 +53,7 @@ Prefix caching and chunked prefill are on by default in v0.30.0.
   newer only. A T4 (7.5) works. A V100 (7.0) and Kaggle's **P100 (6.0) do not**.
 * **Driver.** CUDA 13 needs an NVIDIA driver from the 580 series or newer (verify against NVIDIA's
   CUDA compatibility table). Examine the driver before you install vLLM. If the driver is older, use an older vLLM
-  release built for CUDA 12 instead (verify which on its release notes).
+  release built for CUDA 12 instead. The last one is v0.32.0, with CUDA 12.9 (checked 2026-12-27, verify).
 * **Attention on a T4.** vLLM v0.30.0 tries FlashAttention, then FlashInfer, then its Triton backend. It keeps the
   first backend that supports the GPU. FlashAttention needs sm_80+. In this release, vLLM holds FlashInfer at sm_80+,
   because FlashInfer is broken on sm_75. Thus a T4 gets **`TRITON_ATTN`** automatically (the startup log names it).
@@ -100,7 +110,7 @@ The bandwidth and the latency of the collectives themselves are the subject of l
 
 * **RunPod / Vast.ai** give you a *container*. Select the `vllm/vllm-openai` image as the template image. Put the
   model and the flags in the container arguments. Expose port 8000. Set `--api-key`, because the endpoint is
-  public. An RTX 4090 (24 GB) costs approximately $0.3-0.4/hr (verify in
+  public. An RTX 4090 (24 GB) costs approximately \$0.35-0.9/hr on 2026-12-27 (verify in
   [`COMPUTE.md`](../../../../../COMPUTE.md)). With per-second billing, a 30-minute session costs cents.
 * **Lambda** (and GCP Compute Engine) give you a *VM*. Install Docker and the NVIDIA Container Toolkit (layer 02), or
   run `pip install vllm`. Then run `./serve.sh`.

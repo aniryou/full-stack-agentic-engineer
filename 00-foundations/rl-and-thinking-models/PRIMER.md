@@ -1,7 +1,8 @@
 # Reinforcement learning and thinking models: how post-training teaches a model to reason, and what that does to serving
 
-*A primer for 00-foundations. Snapshot: September 2026. Each product fact has a date and the mark (verify). Each
-formula has a worked number and names the function in [`rl-core/`](rl-core/) (package `rlcore`) that calculates it.*
+*A primer for 00-foundations. Snapshot: September 2026, with a second check of the versions and the prices on
+2026-12-27. Each product fact has a date and the mark (verify). Each formula has a worked number
+and names the function in [`rl-core/`](rl-core/) (package `rlcore`) that calculates it.*
 
 *The numbers on the toy tasks are exact or come from seeded simulations. For an exact number, the core goes
 through every possible output. The serving numbers come from a model, not from measurements. That model is the formulas of the
@@ -410,6 +411,11 @@ scores +1 / −1 by answer equivalence. The rewards are sparse (one number per c
 makes the group statistics of GRPO work. On-policy distillation is the dense-reward cousin: a teacher scores every
 token that the student samples ([distillation §4](../distillation/PRIMER.md#4-on-policy-distillation)).
 
+> **New on Google Cloud (Preview, stage not confirmed, checked 2026-12-27).** The Gemini platform (the former
+> Vertex AI) tunes a Gemini model by RL. Your reward is an LLM judge, a Python function, a string or JSON match, or
+> your own Cloud Run service. The service samples `samples_per_prompt` answers for each prompt, updates an adapter,
+> and keeps the model near the original Gemini. (verify)
+
 **GRPO.** For each prompt, sample a group of $G$ completions from $\pi_{\text{old}}$ and score them. Give every token
 of completion $i$ the same advantage. This is the GRPO of DeepSeekMath, which R1 used. TRL's `GRPOTrainer` implements the same method.
 
@@ -508,6 +514,9 @@ changes and no KL term:
 | token-level loss | $1/\sum \lvert o_i \rvert$ | `loss_type="dapo"` |
 | overlong shaping | mask truncated completions, and a soft penalty near the cap | `mask_truncated_completions=True`, `grpo.soft_overlong_penalty()`, TRL `get_soft_overlong_punishment` |
 
+TRL's `AsyncGRPOTrainer` (§8) always drops the groups with all-equal rewards and refills the step from other groups
+(1.20.0, 2026-12-09, verify).
+
 The soft penalty is 0 up to $L_{\max} - L_{\text{cache}}$. It decreases linearly to −1 at $L_{\max}$, and it is −1
 after that. With $L_{\max}$ 100 and a cache of 20, lengths 80, 90, 100, 101 score 0, −0.5, −1.0, −1.
 
@@ -555,6 +564,11 @@ engine's weights and KV cache. The rollout engine is on the same GPUs (colocated
 The defaults are not the GRPO of the R1 paper and not DAPO. When you reproduce one of them, set the fields
 explicitly (notebook 03, exercise 3.6).
 
+Each default in the table is the same at TRL 1.20.0 (2026-12-09, verify). One other default of `GRPOConfig` changed:
+`pad_to_multiple_of` is now `"auto"`, not None. It pads to a multiple of 128 tokens with SDPA attention on compute
+capability 9.x and 10.x. If you change the versions, change TRL and vLLM together: TRL 1.20.0 accepts vLLM 0.23.0 to 0.35.x, not
+0.36.0 (verify).
+
 ## 5. Thinking models
 
 **Long chain-of-thought as a learned behaviour.** DeepSeek-R1-Zero applied GRPO directly to DeepSeek-V3-Base. It
@@ -601,6 +615,8 @@ from the outputs alone. The [distillation primer](../distillation/PRIMER.md) wor
 - on-policy distillation ([§4](../distillation/PRIMER.md#4-on-policy-distillation)),
 - what a distilled thinking model inherits ([§5](../distillation/PRIMER.md#5-distilling-reasoning)).
 
+That primer also explains how one student learns from more than one RL expert (multi-teacher on-policy distillation).
+
 **Hybrid thinking modes and chat-template switches.** The original release of Qwen3 is hybrid. The `enable_thinking`
 switch of the chat template (default True) makes the model think or not think. `enable_thinking=False` appends an empty
 `<think>\n\n</think>\n\n` block to the generation prompt. With the soft switches `/think` and `/no_think` in a
@@ -609,6 +625,11 @@ message, the model obeys the latest instruction.
 The 2507 releases divide the modes into separate `-Instruct-2507` and `-Thinking-2507` models. Through vLLM, the
 switch is `chat_template_kwargs: {"enable_thinking": false}` per request, or `--default-chat-template-kwargs` for
 the server (verify). The same templates drop the thinking of earlier turns from the prompt (§7).
+
+After September 2026, more open models with a vLLM reasoning parser came out, for example Mistral Large 4 (2026-10-28)
+and Qwen4-35B-A3B (2026-12-04, verify). The
+[model-landscape primer](../model-landscape/open-weight-llms-primer.md) gives their sizes and licences. This topic
+keeps Qwen3, because its small models still fit T0 and T1.
 
 **Thinking budgets and `reasoning_effort`.**
 
@@ -619,18 +640,35 @@ the server (verify). The same templates drop the thinking of earlier turns from 
 | Qwen's two-call recipe | Call 1 with `max_tokens` = budget. If the model still thinks, append a text and continue. The text is "Considering the limited time by the user, I have to give the solution based on the thinking directly now.\n</think>.\n\n" | two requests, and the second request does the prefill again |
 | `reasoning_effort` | vLLM accepts none … max. For Qwen3, any value but `"none"` only sets `enable_thinking=True` | on Qwen3 it is a switch, not a length control (verify) |
 | gpt-oss effort | low / medium / high, written into the system prompt (Harmony format, default medium) | other values give an error (verify) |
+| Gemini `thinking_level` | MINIMAL, LOW, MEDIUM, HIGH, and XHIGH from google-genai 3.3.0 (2026-11-12). The other control, `thinking_budget`, is a token count (0 = off, −1 = automatic) | for Gemini 4, a search extract gives LOW as the lowest level. Thus you can make the thinking short, but not stop it (unconfirmed, verify) |
 
 ![Where three controls cut the output of a thinking model: max_tokens cuts inside the think block and leaves no answer, a thinking budget forces the end of the think block and then the model answers, and the two-call recipe continues in a second request.](figures/thinking-budget-cuts.svg)
 
 *Where three controls cut the output of a thinking model. `max_tokens` counts reasoning and answer together, so a request that still thinks at the cap returns empty content with `finish_reason="length"`. A thinking budget or the two-call recipe forces the end of the think block and the model answers, but the recipe does a second prefill.*
 
+The vLLM rows are for the pinned v0.30.0. `thinking_token_budget` and `--reasoning-config` are the same at v0.36.0
+(2026-12-24). Releases after v0.30.0 also take the budget in two more places:
+
+- the Anthropic-compatible `/v1/messages` accepts `thinking.budget_tokens`, with a minimum of 1,024, from v0.31.0,
+- the Responses API accepts `thinking_token_budget`, from v0.34.0.
+
+From v0.33.0, `--reasoning-effort-map` changes the effort names that a client sends, for example `minimal` to `low` (verify).
+
 **The provider bills a thinking token as an output token.** `completion_tokens` counts reasoning plus answer. vLLM fills
 `usage.completion_tokens_details.reasoning_tokens` when a reasoning parser is on. `include_reasoning: false` hides
 the reasoning, but the engine still generates it (verify).
 
+Google bills Gemini in the same way: the output price covers "response and reasoning". For Gemini 4, one more rule
+applies from 2026-11-13. If a completion has more than 32K tokens, you pay for it also when the request fails because
+of a timeout. Thus a long trace that you do not get has a cost (price page, 2026-12-27, verify).
+
 The prices that follow are the example prices of the 06 scaling lab. A call with 5,000 input tokens (2,700 cached)
 and 350 output tokens costs $0.007005; the same call with 3,500 output tokens costs $0.035355, 5.05×.
 `workload.api_cost()` calculates these costs and reproduces that lab's `cost_per_call`.
+
+These prices are the list prices of Gemini 3.5 Flash, and they were the same on 2026-12-27 (verify). On that date,
+Gemini 4 Hydrogen had the same input price, \$0.075 for cached input and \$7.50 for output. With these prices, the two
+calls cost \$0.0062775 and \$0.0299025, without the charge for a cache write (verify).
 
 The recommended sampling is also different:
 
@@ -883,6 +921,12 @@ The table uses `workload.turn_prefills()` with a 1,000-token system prompt, and 
 | thinking dropped: prompt / prefilled | 1,104 / 1,104 | 1,408 / 304 | 1,712 / 304 | 2,016 / 304 |
 | thinking kept (one tool loop): prompt / prefilled | 1,104 / 1,104 | 2,208 / 112 | 3,312 / 112 | 4,416 / 112 |
 
+The table uses the 16-token blocks of the pinned v0.30.0. From v0.34.0 (November 2026), the default block has 64 tokens,
+and a hit contains only full blocks (verify).
+
+At that size, `workload.turn_prefills()` gives 320, 304 and 352 prefilled tokens for turns 2 to 4 of the first row.
+It gives 160, 112 and 128 for the second row.
+
 When the template drops thinking, the prompts stay short. But the engine computes and holds the KV of the 800
 thinking tokens of each turn, and never uses it again. Thus multi-turn hit rates are lower than for the same
 conversation without thinking. In one multi-step tool loop, the template keeps the thinking, and the whole previous
@@ -892,6 +936,10 @@ sequence is a hit.
 divides the output into `message.reasoning` and `message.content` (streamed as `delta.reasoning` and
 `delta.content`). vLLM 0.30 names the field `reasoning`. SGLang, the DeepSeek API and Qwen's docs use
 `reasoning_content` (verify). Thus a portable client reads both.
+
+At vLLM v0.36.0 (2026-12-24), the response field is the same. That version has 46 reasoning parsers (34 at v0.30.0),
+and `qwen4` is one of them. In the two versions, a request can also use `reasoning_content`. With
+`include_reasoning: false`, they also hide the log-probs and the token ids of the reasoning (verify).
 
 Parser names use underscores in vLLM (`qwen3`, `deepseek_r1`, `openai_gptoss`) and hyphens in SGLang
 (`deepseek-r1`). `--enable-reasoning` no longer exists. Structured output applies after the end of thinking, unless
@@ -957,12 +1005,15 @@ compute. You must measure the acceptance on reasoning text, and not assume it (v
 |---|---|---|
 | TRL `GRPOTrainer` | `use_vllm=True`: `vllm_mode="colocate"` or `"server"`. The colocate mode puts vLLM in the trainer process, on the same GPU (`vllm_gpu_memory_utilization` 0.3), and sleep mode frees it during the optimizer step. The server mode puts `vllm serve` on other GPUs and sends the weights over NCCL | A sequence-level importance weight corrects the train–inference log-prob mismatch. By default, TRL masks the weight outside $[C_{\min}, 3.0]$ (`vllm_importance_sampling_mode="sequence_mask"`, and the `*_truncate` modes truncate instead) (verify) |
 | verl | `rollout.name`: `hf`, `vllm` or `sglang`. `rollout.n` samples per prompt. HybridFlow's `ActorRolloutRefWorker` puts actor, rollout and reference on the same GPUs | `algorithm.adv_estimator=grpo`, `kl_loss_type=low_var_kl` (k3), `loss_agg_mode` (verify) |
-| OpenRLHF | Ray + vLLM, with PPO, GRPO, REINFORCE++ | this primer only names it (unverified) |
+| OpenRLHF | Ray + vLLM, with PPO, GRPO, REINFORCE++ | DeepSpeed for training. It also has RLOO (0.12.0, 2026-11-27, verify) |
 
 **Weight sync.** After each optimizer step, the rollout engine needs the new weights. In a colocated setup, it gets
 them through shared memory. In a disaggregated setup, it gets them through an NCCL broadcast. The report of verl
 says that over 99% of BF16 weight bytes do not change from step to step. The report says that delta sync is thus
 1.3–21× faster (verify).
+
+The gain is larger for a larger model. verl's documents give approximately 1.3× for Qwen2.5-7B and approximately 21×
+for Qwen3-235B-A22B (read 2026-12-27, verify).
 
 With LoRA, the engine loads adapters instead of full weights. Then vLLM's `--max-loras` must cover every adapter
 version in flight. TRL's async guidance is at least `max_staleness` + 2. The
@@ -972,10 +1023,24 @@ explains why a low `--max-loras` starves requests.
 **Async and off-policy RL.** A synchronous step keeps the trainer idle while rollouts run. It also keeps most of the
 rollout batch idle while the long tail completes (25% occupancy in the model of §1).
 
-verl's one-step-off-policy trainer generates step k + 1 while it trains on step k. Its fully asynchronous trainer
-runs rollouts and training on separate GPUs and reports 2.35–2.67× on Qwen2.5-7B with 128 GPUs. TRL's experimental
-`AsyncGRPOTrainer` streams completions from a vLLM server. It drops samples more than `max_staleness` (default 4)
-weight versions old (verify).
+An asynchronous schedule removes these waits, because rollouts and updates do not wait for each other. A
+**one-step-off-policy** trainer generates step k + 1 while it trains on step k. A **fully asynchronous** trainer runs
+rollouts and training on separate GPUs. The two trainers were in verl up to 0.9.1. The second one reported 2.35–2.67×
+on Qwen2.5-7B with 128 GPUs (verify).
+
+From verl 0.10.0 (2026-12-03), those two trainers are in a different repository, `verl-recipe`, for verl 0.9.1 only.
+The main repository has one trainer, V1, and `trainer.v1.trainer_mode` selects its schedule (verify):
+
+- `sync`: the synchronous step,
+- `colocate_async`: rollouts and training share one pool of GPUs. A rollout that is not complete when the phase
+  changes continues later, so the step does not wait for the long tail,
+- `separate_async`: rollouts run continuously on their own GPUs.
+
+V1 has a limit on the age of a sample, with a default of 8 weight versions (`max_off_policy_threshold`). At the limit,
+V1 drops the samples of that prompt by default, or it waits for them (`max_off_policy_strategy`) (verify).
+
+TRL's `AsyncGRPOTrainer` is stable API in 1.20.0 (2026-12-09), and it was experimental at 1.14.0. It streams completions
+from a separate vLLM server. It drops samples more than `max_staleness` (default 4) weight versions old (verify).
 
 ![Three ways to schedule rollouts and training: a synchronous step where each side waits for the other, one-step-off-policy where generation of the next step overlaps training, and fully asynchronous rollouts on separate GPUs with stale samples.](figures/rl-step-timeline.svg)
 
@@ -983,6 +1048,27 @@ weight versions old (verify).
 
 The price is staleness. Samples come from an older policy, so the ratio $\rho = \pi/\pi_{\text{old}}$ is no
 longer 1. Then the clip (§4) and the corrections by importance sampling do real work.
+
+> **New on Google Cloud (open source in the llm-d incubation project, 2026-07-24).** Co-operative time-slicing fills the
+> idle time of a synchronous step without stale samples: two RL jobs take turns on the same GPUs. At the end of a
+> phase, a job calls `yield()`, an agent writes its device state to host DRAM, and the other job continues. In Google's
+> first benchmarks, the GPUs are busy for up to 70% of the time, against approximately 40% before. (verify)
+
+**Score centring.** Under the policy that made the samples, the expected score $\nabla \log \pi$ is zero (§2). When the
+samples come from an older policy, it is not zero. Thus the gradient gets a term that does not depend on the reward,
+and this term pulls the new policy to the old one.
+
+Score centring subtracts an estimate of that term at each position, from the top log-probs of the sampler. It is the
+default objective of `AsyncGRPOTrainer` in TRL 1.20.0, in place of the clipped surrogate. That trainer asks vLLM for 8
+log-probs per token, and it drops each token with a ratio outside [0.5, 5.0] (arXiv:2609.20807 and TRL's documents,
+verify).
+
+**A drop rule is a selection.** Late samples are usually the long ones, and these are frequently the hard problems.
+The authors of the tinker-cookbook found that their staleness limit "biased training toward fast (often easy)
+problems". They stopped the discard (changelog, October and November 2026, verify). If you drop samples, log their length and their reward.
+
+As an alternative, keep the tokens of a partial rollout and complete it with the new weights. verl's V1 does this. Then
+one trajectory can contain tokens from more than one weight version (verify).
 
 **Why serving skills transfer.** The rollout side is a serving problem with a different SLO: throughput per step
 instead of latency per user. It has the same levers:
@@ -1000,6 +1086,10 @@ generate. The consequences:
   [sandboxed-execution primer](../../07-application-agent-framework/sandboxed-execution/PRIMER.md)).
 - Tool latency adds its own tail to the step.
 - Credit assignment spans turns.
+
+> **New on Google Cloud (GA, September 2026).** GKE Agent Sandbox has an RL SDK, with warm pools and with reuse of a
+> pod between rollouts. In Google's benchmark, a rollout gets its sandbox in 1–9 s, against 45–85 s with plain
+> pods. The SDK returns each failed sandbox as retriable, because a silent drop "is reward bias". (verify)
 
 Reward design and evals are the same discipline as in the platform lab of 07
 ([`08_evals_trajectory_judge_gates`](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/notebooks_src/08_evals_trajectory_judge_gates.py):
@@ -1020,10 +1110,55 @@ the Triton attention backend (verify). The 04 lab's `servelab.sizing.size()` pre
 at `max_model_len=8192` on a T4. These blocks are sufficient for 13.6 concurrent 8K-token requests. `servelab.sizing.size()` predicts no room at all for
 Qwen3-8B in fp16.
 
+Those 6,969 blocks are for the pinned v0.30.0, with 16 tokens per block and a memory utilisation of 0.92. From v0.34.0,
+the count is different, because a block has 64 tokens (§7). Also, on CUDA, vLLM then sizes the KV cache from the memory
+that it measures after the warm-up. A T4 still works at v0.36.0 (verify).
+
 Kaggle's free 2×T4 does not change the picture for thinking models. A rented 24 GB L4 or RTX 4090 runs a 4B thinking
 model with room for long traces. You can rent such a GPU as a container on RunPod or Vast.ai, or as a VM on Lambda or a GCP
 `g2-standard-4` Spot L4. GCP is one target, never a prerequisite. The lab adds no Terraform of its own and points at
 the Terraform of the 04 serving lab. For prices, quotas and obtainability, see [`COMPUTE.md`](../../COMPUTE.md).
+
+### On Google Cloud
+
+On Google Cloud, you can buy post-training as a managed service for Gemini, or operate the loop of §8 on GKE. A
+thinking model has the same choice: Gemini with a thinking level, or your own vLLM on Cloud Run or GKE.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| SFT before RL (§1, §5) | supervised tuning on the Gemini platform, for Gemini and for some open models | GA for Gemini 3.8 Flash, 2026-11-20 (search extract) | not in a lab |
+| Preferences and DPO (§3) | preference tuning on the Gemini platform. The price page lists it for Gemini 2.5 Flash and Flash-Lite, and the 2.5 models passed their retirement date (2026-10-20) | in the SDK from 2025-10-29 | not in a lab. The core's notebook [02](rl-core/notebooks/02_preferences_reward_models_and_dpo.ipynb) has DPO at T0 |
+| Verifiable rewards and the RL loop (§4) | RL fine-tuning of Gemini, with a test of the reward before the job (`ValidateReward`). The price page lists it for Gemini 3.5 Flash and Gemini 3.1 Flash-Lite | Preview (search extract, not confirmed). In the SDK from 2026-05-27 | not in a lab |
+| Thinking control (§5) | `thinking_level` or `thinking_budget` in a Gemini request | in google-genai 3.12.0 | the [06 scaling primer](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md) |
+| Best-of-n offline (§6) | Batch or Flex requests, at half the standard price | on the price page | not in a lab. Lab notebook [03](thinking-lab/notebooks/03_test_time_compute_for_real.ipynb) uses your own server |
+| Long outputs on your own engine (§7) | vLLM on a Cloud Run GPU service or on GKE | GA | [`deploy/gcp`](thinking-lab/deploy/gcp/) |
+| Rollout server and trainer (§8) | verl, or NeMo RL with KubeRay, on GKE. Tunix is a JAX library for TPUs, with DPO and GRPO | recipes and open source | not in a lab. Lab notebook [05](thinking-lab/notebooks/05_rl_rollouts_with_an_engine.ipynb) does one step on one GPU |
+| GPUs for a gang (§8) | Kueue with DWS flex-start | GA | [`deploy/gke`](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) of the layer 03 lab, with a sample Job |
+| Idle GPUs in a step (§8) | time-slicing from the llm-d incubation project. The GKE RL Scheduler routes rollouts to make the long tail shorter | time-slicing: open source, July 2026. RL Scheduler: Preview, April 2026 | not in a lab |
+| Weight sync (§8) | RDMA between GPU nodes. TPU Sync moves weights between TPU layouts | the RL module of TPU Sync: experimental, November 2026 | not in a lab |
+| Environments for agentic RL (§8) | GKE Agent Sandbox with its RL SDK, or Agent Substrate | RL SDK: GA, September 2026. Agent Substrate: 1.0 and GA, November 2026 | an [optional manifest](../../07-application-agent-framework/sandboxed-execution/sandbox-lab/deploy/gke/optional/) of the 07 sandbox lab, without the RL SDK |
+
+**Managed RL or your own loop.** The managed service applies when a Gemini model is acceptable and a program or an LLM judge can
+score the answer. Its stage is not confirmed: a search extract says Preview. You then operate no engine and no trainer. Google does not name the
+algorithm, so do not call it GRPO.
+
+Google's guide says that the service cannot "teach a skill the model never demonstrates", which is the limit of §2. If
+the base model almost never succeeds, do a short SFT first.
+
+Operate your own loop on GKE when you need an open model, the settings of §4 or multi-turn environments.
+
+**Cost.** Google serves a tuned Gemini 3.8 Flash at the price of the base model (blog, 2026-12-10). That is \$3.75 per
+million output tokens through 2026-12-31, and \$7.50 from 2027-01-01. You operate no GPU for it. For
+your own policy, you also pay for the GPU while it is idle.
+
+For your own loop, one L4 (`g2-standard-4`) costs \$0.71 per hour on demand and \$0.42 on Spot. An A3 High VM costs
+\$52.70 per hour on Spot and \$38.32 with flex-start, for 8 H100s. All are us-central1 prices of 2026-12-27 (verify).
+
+**Look at the trainer side also.** Snap ran verl on 8 H100s on GKE, with 32 candidates per prompt. The trainer encoded
+the shared prompt of approximately 800 tokens 32 times. Also, Ray put rollout workers on the small head pod. With the
+two corrections, a step took 19.9 s, not 53.4 s (Google blog, 2026-12-16, verify).
+
+Checked 2026-12-27 (verify). Nobody ran these paths on that date.
 
 ---
 
@@ -1163,6 +1298,13 @@ Code and documentation (read 2026-09-26):
   `vllm/config/reasoning.py`, `vllm/v1/metrics/loggers.py`.
 - verl `github.com/volcengine/verl` docs: `algo/grpo.md`, `examples/config.rst`, `hybrid_flow.rst`,
   `advance/one_step_off.md`, `advance/fully_async.md`, `advance/delta_weight_sync.md`.
+- The second check on 2026-12-27 read these:
+  - TRL v1.20.0: the same files, and `trl/trainer/async_grpo_config.py`,
+  - vLLM v0.36.0: `docs/features/reasoning_outputs.md`, `protocol.py`, the parser registry, `vllm/config/cache.py`,
+  - verl `main`, now `github.com/verl-project/verl`: README, `docs/advance/v1_async_trainer.md`,
+    `delta_weight_sync.md`,
+  - OpenRLHF v0.12.0 (README) and the changelog of tinker-cookbook,
+  - the paper on score centring (arXiv:2609.20807), only through the TRL and verl documents.
 - DeepSeek-R1 `github.com/deepseek-ai/DeepSeek-R1` (README, paper). DAPO `github.com/BytedTsinghua-SIA/DAPO`. Qwen3
   `github.com/QwenLM/Qwen3` (README, docs: quickstart, thinking budget, vLLM deployment). gpt-oss
   `github.com/openai/gpt-oss`. SGLang docs (`separate_reasoning`). lm-evaluation-harness (`gsm8k-cot-self-consistency`).
@@ -1179,10 +1321,30 @@ Code and documentation (read 2026-09-26):
   - the 07 [sandboxed-execution primer](../../07-application-agent-framework/sandboxed-execution/PRIMER.md) (sandboxes
     for tool calls and code).
 
+Google Cloud, read on 2026-12-27:
+
+- the [price page](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing) of the Gemini
+  platform, and `types.py` and the changelog of google-genai 3.12.0,
+- the [guide to customise Gemini models](https://cloud.google.com/blog/topics/developers-practitioners/best-practices-guide-for-customizing-gemini-models)
+  and the [Gemini post of 2026-12-10](https://cloud.google.com/blog/products/ai-machine-learning/sharing-the-latest-updates-in-gemini-this-month),
+- [agentic RL with GKE Agent Sandbox](https://cloud.google.com/blog/products/containers-kubernetes/accelerate-agentic-rl-with-gke-agent-sandbox)
+  and [RL sandboxes on Agent Substrate](https://cloud.google.com/blog/topics/ai-infrastructure/scaling-agent-substrate-on-gke-1m-rl-sandboxes-in-28s),
+- [time-slicing for RL in llm-d](https://cloud.google.com/blog/products/containers-kubernetes/introducing-co-operative-time-slicing-for-rl-in-llm-d)
+  and the [GKE news of April 2026](https://cloud.google.com/blog/products/containers-kubernetes/whats-new-in-gke-at-next26),
+- the [Snap case](https://cloud.google.com/blog/products/media-entertainment/same-gpus-27x-faster-how-snap-accelerated-recommendation-rl-with-gke),
+  [TPU Sync](https://cloud.google.com/blog/topics/ai-infrastructure/introducing-tpu-sync-fast-kv-cache-and-weight-transfer-on-tpu)
+  and the [AI infrastructure news of 2026-12-22](https://cloud.google.com/blog/topics/ai-infrastructure/whats-new-in-ai-infrastructure-this-month),
+- the [accelerator-optimized](https://cloud.google.com/products/compute/pricing/accelerator-optimized) and
+  [Spot](https://cloud.google.com/spot-vms/pricing) price pages.
+
 ## Verify list
 
 These are the product facts in this primer, in `rlcore/workload.py` and in the notebooks, as of 2026-09-26. Examine
 them again against the versions that you pin.
+
+A second check on 2026-12-27 compared the items with TRL 1.20.0, vLLM 0.36.0 and verl 0.10.0. The GRPO defaults of
+§4's table, the names of the vLLM controls and the config names of verl are the same. The changes are in the items
+below. That check did not include the numbers from the papers. The labs keep their pins.
 
 - **vLLM 0.30.0 reasoning support:**
   - `--reasoning-parser` (and `--reasoning-parser-plugin`), with `--enable-reasoning` removed,
@@ -1198,6 +1360,11 @@ them again against the versions that you pin.
   - tool calls parsed from `content` only,
   - no reasoning-specific Prometheus metric,
   - the T4 facts (compute capability 7.5 minimum, Triton attention backend, `--dtype half`).
+- **vLLM after 0.30.0:**
+  - 0.31.0 (2026-10-05): the budget on `/v1/messages`,
+  - 0.33.0 (2026-11-02): `--reasoning-effort-map`,
+  - 0.34.0 (November 2026): 64-token blocks, a KV cache sized after the warm-up, and the budget on the Responses API,
+  - 0.36.0 (2026-12-24): 46 reasoning parsers.
 - **TRL v1.14.0:**
   - the `GRPOConfig` defaults in §4's table,
   - the `loss_type` values (`grpo`, `dapo`, `dr_grpo`, `bnpo`, `cispo`, `sapo`, `luspo`, `vespo`),
@@ -1210,6 +1377,11 @@ them again against the versions that you pin.
   - ORPO under `trl.experimental`,
   - the `AsyncGRPOTrainer` defaults (`max_staleness` 4, `weight_sync_steps` 1),
   - the claim that R1 used β = 0.001.
+- **TRL 1.20.0 (2026-12-09):**
+  - `pad_to_multiple_of="auto"` in `GRPOConfig`,
+  - `AsyncGRPOTrainer` as stable API, with the same two defaults, score centring (8 log-probs per token) and the ratio
+    range [0.5, 5.0],
+  - the vLLM range 0.23.0 to 0.35.x.
 - **DeepSeek-R1:**
   - R1-Zero AIME 2024 from 15.6% to 71.0% (86.7% majority),
   - the four-stage recipe, and the ~600k + ~200k sample counts,
@@ -1230,6 +1402,10 @@ them again against the versions that you pin.
   - delta weight sync (>99% of bytes unchanged, 1.3–21×),
   - fully async 2.35–2.67× on Qwen2.5-7B with 128 GPUs,
   - the config names in §8.
+  - from 0.10.0 (2026-12-03): only the V1 trainer in the main repository, its three modes, and the limit of 8 versions.
+    The report of 2.35–2.67× is from the time of 0.9.1, and the documents of `main` do not have it now.
+- **OpenRLHF 0.12.0 (2026-11-27):** Ray + vLLM, DeepSpeed, and the four algorithms.
+- **tinker-cookbook:** the changelog entries of 2026-10-28 and 2026-11-03 on late samples.
 - **Qwen3:**
   - the model ids (0.6B, 1.7B, 4B, 8B, and the 2507 Instruct/Thinking split),
   - `enable_thinking` and the soft switches,
@@ -1248,3 +1424,12 @@ them again against the versions that you pin.
   - the example prices of the 06 lab ($1.50 / $9.00 / $0.15 per 1M tokens, dated 2026-09-05 there).
 - **Where to run:** Colab/Kaggle T4 availability, rented 24 GB GPU prices and GCP deploy details.
   [`COMPUTE.md`](../../COMPUTE.md) and the 04 lab's deploy READMEs keep these facts up to date.
+- **Google Cloud (2026-12-27):**
+  - the stages in the map of "On Google Cloud". The Preview stage of RL tuning and the GA date of supervised
+    tuning come from search extracts only,
+  - time-slicing: the code is in `llm-d-incubation/llm-d-rl-time-slicing`. The llm-d 1.1.0 repository has only the
+    proposal,
+  - the RL SDK: Google's post says GA, but its changelog in agent-sandbox 1.0.15 says `0.1.0.dev0`,
+  - the thinking levels of Gemini 4 (search extracts only),
+  - the Gemini and GPU prices of that date,
+  - Google's own benchmarks: 1–9 s for a sandbox, up to 70% busy GPUs, and 53.4 s to 19.9 s for the step at Snap.

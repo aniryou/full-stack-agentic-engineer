@@ -61,7 +61,7 @@ it. For prices and where to get GPUs, see [`COMPUTE.md`](../../../COMPUTE.md).
 ```bash
 cd vllm-serving-lab
 python3 -m pip install -e ".[dev]"             # aiohttp + prometheus_client; dev: pytest, jupyter, numpy, pyyaml
-python3 -m pytest -q                           # 74 tests, ~30 s, offline
+python3 -m pytest -q                           # 81 passed, 1 skipped, ~30 s, offline
 python3 -m servelab fake --port 8000 &         # a fake vLLM (simulated T4 + Qwen2.5-0.5B)
 python3 -m servelab bench --url http://127.0.0.1:8000 --rate 5 -n 60 --slo-ttft-ms 300 --slo-tpot-ms 30
 python3 -m servelab metrics --url http://127.0.0.1:8000
@@ -164,6 +164,16 @@ make check                                              # all of the above + tes
   driver-reported total, and it estimates the profiled-activation, CUDA-graph and non-torch overheads. The
   `Available KV cache memory` line of the startup log is the measurement, and notebook 01 calibrates against it.
   [`../PRIMER.md`](../PRIMER.md) §4 compares these inputs with the round inputs of the mini engine.
+- **The pin is v0.30.0, and `pip install "vllm>=0.30"` gets a newer release.** On 2026-12-27, the current release is
+  v0.36.0 (verify). Nobody ran the GPU paths on that date. If you use v0.34.0 or later, these things change:
+    - The default block has 64 tokens. Give `--block-size 64` to `servelab size`, or start vLLM with `--block-size 16`.
+    - On CUDA, vLLM sizes the KV cache from the memory that it measures after the warm-up, and
+      `gpu_memory_utilization` is unset. `sizing.size()` does not model that rule. `sizing.parse_startup_log()` reads
+      the result from the `Memory after warmup` line, and `sizing.calibrate()` uses the budget that this line gives.
+      The test of this path uses an illustrative line, not the log of a real run. To state the value yourself, set
+      `gpu_memory_utilization=` or `GPU_MEM_UTIL`.
+    - For a bf16 checkpoint, the FP8 flag of vLLM is `--quantization fp8_per_tensor`. The old `fp8` raises an error
+      from v0.31.0. `servelab` accepts the two names.
 - **Checked by construction.** The checks of the deploy paths are `bash -n`, `DRY_RUN=1`, Terraform `validate` and
   Kubernetes schema checks. This lab does not run the deploy paths on real infrastructure.
 
@@ -172,8 +182,8 @@ make check                                              # all of the above + tes
 A check on 2026-09-26 against the vLLM **v0.30.0** source and Docker Hub found these facts. Do the check again
 when you move the pin:
 
-* vLLM **0.30.0** is the latest release (PyPI, 2026-09-22). The image `vllm/vllm-openai:v0.30.0` exists (amd64 and
-  arm64). Its base is CUDA 13.0.3, and it has `ENTRYPOINT ["vllm", "serve"]`.
+* vLLM **0.30.0** was the latest release on that date (PyPI, 2026-09-22). On 2026-12-27, the latest release is 0.36.0.
+  The image `vllm/vllm-openai:v0.30.0` exists (amd64 and arm64). Its base is CUDA 13.0.3, and it has `ENTRYPOINT ["vllm", "serve"]`.
 * Defaults: `gpu_memory_utilization` **0.92** (0.9 in older releases), `block_size` 16, prefix caching and chunked
   prefill on. For `vllm serve`, `max_num_batched_tokens` / `max_num_seqs` are 2048 / 256 below 70 GiB or on A100.
   They are 8192 / 1024 on other GPUs from 70 GiB, and 16384 / 1024 from 160 GiB.
@@ -192,10 +202,17 @@ when you move the pin:
   `preempted_*` stats. The `speculative_config` methods are `ngram`, `draft_model` and `eagle3`. The synthetic
   rejection-sampling mode for load tests exists.
 
+A second check on 2026-12-27, against the source of v0.36.0, found the same batch defaults, metric names and flags of
+this lab. These facts changed:
+
+* From v0.34.0: `block_size` 64, and the KV pool that vLLM measures (see Caveats).
+* From v0.33.0: no `medusa` and no `mlp_speculator` in `speculative_config`.
+* From v0.35.0, the image has CUDA 13.2.1. From v0.32.0, the wheel needs Python 3.11 or newer. A T4 still works, with `TRITON_ATTN`.
+* The last vLLM release built for CUDA 12 is v0.32.0 (CUDA 12.9, from the vLLM documentation).
+
 These items still need a check that the source here cannot give:
 
-* The minimum driver of CUDA 13 (580 series), and the drivers that Colab and Kaggle supply. The last vLLM release
-  built for CUDA 12.
+* The minimum driver of CUDA 13 (580 series), and the drivers that Colab and Kaggle supply.
 * On each GPU, how far the total memory that CUDA reports is below the total that nvidia-smi reports. On an
   L4, this difference changes the sizing by ~1 session.
 * Cloud Run GPU: L4 (24 GB, min 4 vCPU / 16 GiB), GA from June 2025. The flag names `--gpu`, `--gpu-type` and

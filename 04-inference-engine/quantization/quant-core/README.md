@@ -12,7 +12,7 @@ one time (~640 lines of code, ~1,130 with docstrings).
 
 1. Read "The one-minute version" in [`../PRIMER.md`](../PRIMER.md). Then read §1 *Why quantize* and §2 *Number
    formats*.
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 86 tests run in about 30 s. They
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 95 tests run in about 30 s. They
    include these tests:
    - "GPTQ equals the reference implementation"
    - "FP8 rounding is bit-identical to the published grid"
@@ -42,7 +42,7 @@ curriculum of the repo).
 ```bash
 cd quant-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 86 tests, ~30 s
+python3 -m pytest -q                           # 95 tests (one can skip), ~30 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -83,7 +83,7 @@ Read the modules in this order. Each module opens with a docstring that states t
 
 ## What the tests prove
 
-`tests/` has one focused test per concept (78, plus 8 checks on the notebook tools). That is 86 tests, offline, in
+`tests/` has one focused test per concept (87, plus 8 checks on the notebook tools). That is 95 tests, offline, in
 about 30 s. The tests that carry the correctness claims are these:
 
 - **It reproduces the repo's published numbers with its own code** (`test_repo_numbers.py`). The numbers
@@ -130,7 +130,9 @@ These parts are simpler than the sources:
 - The small model is an MLP stack on a synthetic task, not a transformer. Its down-projections are more redundant
   than real ones. The extra redundancy makes GPTQ look better than it does on a real model.
 - The primer describes AWQ's clipping search, but the code does not implement it.
-- `cost.supported` is a table of rules, not a probe of your GPU.
+- `cost.supported` is a table of rules, not a probe of your GPU. The rules are those of vLLM 0.30.0. On 0.36.0
+  (2026-12-24), the minimum capabilities in the table are the same. But NVFP4 KV, which the package does not have, is
+  no longer for SM100 only (primer §6, verify).
 
 Every latency and throughput that `quantcore.cost` prints is a **simulated** value, and it has that label. The simulation is a
 roofline model with 80% of bandwidth, 60% of peak FLOP/s and 2 ms per step, as in `minengine.perf`. The GPU figures

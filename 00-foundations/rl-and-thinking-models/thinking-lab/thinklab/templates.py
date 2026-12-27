@@ -86,7 +86,8 @@ def cached_tokens(prev_context: list, next_prompt: list, block_size: int = 16) -
     """Tokens of ``next_prompt`` a block-hash prefix cache can serve from ``prev_context`` (the previous
     request's prompt + generated tokens): the common prefix rounded *down* to whole blocks. vLLM also
     never serves the very last prompt token from cache (it must compute at least one), so a full hit
-    is capped at ``len(next_prompt) − 1`` before rounding (04 PRIMER §5)."""
+    is capped at ``len(next_prompt) − 1`` before rounding (04 PRIMER §5). 16 is vLLM v0.30.0's default
+    block size; it is 64 from v0.34.0 (November 2026, verify)."""
     n = min(common_prefix(prev_context, next_prompt), len(next_prompt) - 1)
     return (n // block_size) * block_size
 

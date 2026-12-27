@@ -8,8 +8,8 @@
 # tiny model.
 #
 # **Tier T1:** This tier needs one Blackwell GPU with CUDA 12.8+. Rent the GPU. Do not use a small one.
-# For example, use a B200 or an RTX PRO 6000. Cloud Run offers the RTX PRO 6000 (verify). Everything
-# product-specific here is `(verify)`.
+# For example, use a B200 or an RTX PRO 6000. On Google Cloud, the RTX PRO 6000 is the GPU of G4 VMs and an option
+# of Cloud Run (GA on 2026-12-27, verify). Everything product-specific here is `(verify)`.
 #
 # ![The bit layouts of the single-value formats from FP16 to INT4 and of the block formats MXFP4 and NVFP4 with their shared scales.](https://raw.githubusercontent.com/aniryou/full-stack-agentic-engineer/main/04-inference-engine/quantization/figures/number-formats-bits.svg)
 #
@@ -247,6 +247,11 @@ print(f"✅ on a B200 a W4A16 kernel at 70% of the BF16 GEMM's efficiency loses 
 # The `NVFP4` recipe of llm-compressor needs 20 calibration samples. Only the global scales of the
 # activations use data. vLLM serves the result with no flag. Below sm_100, the same checkpoint loads
 # weight-only.
+#
+# The last line of the output shows the GPUs that accept an NVFP4 KV cache. The rule is that of the pinned vLLM
+# v0.30.0: only the sm_100 family. From v0.32.0 (2026-10-18), the code of the FlashInfer backend also accepts it on
+# sm_8x, sm_9x and sm_12x. The L4, the H100 and the RTX PRO 6000 are in these families. The vLLM
+# documents still say SM100, and nobody ran it here (verify).
 
 # %%
 print(C.llmcompressor_script(C.Recipe("NVFP4"), "Qwen/Qwen2.5-1.5B-Instruct"))

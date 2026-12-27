@@ -8,13 +8,13 @@ import pytest
 import yaml
 
 from igwlab.fakebackend import EngineProfile
-from igwlab.k8s import GKE_GATEWAY_CLASSES, check_file, load_schemas
+from igwlab.k8s import GKE_GATEWAY_CLASSES, check, check_file, inference_objective, load_schemas
 from igwlab.router import load_config
 
 LAB = Path(__file__).resolve().parents[1]
 DEPLOY = LAB / "deploy"
 PRESET = yaml.safe_load((LAB / "igwlab/configs/default-weighted.yaml").read_text())
-EXPECTED_API = {"InferencePool": "inference.networking.k8s.io/v1", "InferenceObjective": "llm-d.ai/v1alpha2",
+EXPECTED_API = {"InferencePool": "inference.networking.k8s.io/v1", "InferenceObjective": "llm-d.ai/v1alpha2",      # what the v1.1.0 charts render
                 "Gateway": "gateway.networking.k8s.io/v1", "HTTPRoute": "gateway.networking.k8s.io/v1",
                 "PodMonitoring": "monitoring.googleapis.com/v1", "HorizontalPodAutoscaler": "autoscaling/v2",
                 "Deployment": "apps/v1", "Service": "v1"}
@@ -52,6 +52,30 @@ def test_crd_objects_validate_against_upstream_schemas():
             assert errs == [], (p, key, errs)
             checked += 1
     assert checked >= 6
+
+
+def test_generated_objectives_are_v1_and_the_v1alpha2_field_is_refused():
+    schemas = load_schemas()
+    obj = inference_objective("premium", "vllm-qwen", 100)
+    assert obj["apiVersion"] == "llm-d.ai/v1" and obj["spec"]["poolRefs"][0]["name"] == "vllm-qwen"
+    assert check(obj, schemas) == []
+    old = {**obj, "spec": {"priority": 100, "poolRef": {"name": "vllm-qwen"}}}
+    assert any("poolRef: unknown field" in e for e in check(old, schemas))
+    assert check({**old, "apiVersion": "llm-d.ai/v1alpha2"}, schemas) == []        # still served in Router 1.x
+    assert check({**obj, "spec": {"priority": 100}}, schemas)                     # CEL: no pool at all
+
+
+def test_router_pin_accepts_the_config_api_version():
+    """`llm-d.ai/v1` configs load from llm-d Router v1.0.0 on; every place names the same release."""
+    pins = set()
+    for f in ("kind/router-values.yaml", "gke/epp-values.yaml"):
+        v = yaml.safe_load((DEPLOY / f).read_text())
+        assert _epp_config(v)["apiVersion"] == "llm-d.ai/v1"
+        pins.add(v["router"]["epp"]["image"]["tag"])
+        pins.update(re.findall(r"--version (v[0-9.]+)", (DEPLOY / f).read_text()))
+    for f in ("kind/up.sh", "gke/install.sh"):
+        pins.update(re.findall(r"ROUTER_VERSION:-(v[0-9.]+)", (DEPLOY / f).read_text()))
+    assert len(pins) == 1 and int(pins.pop()[1:].split(".")[0]) >= 1
 
 
 def test_core_objects_validate_with_kubernetes_validate():

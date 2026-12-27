@@ -123,7 +123,7 @@ variable "gpu_driver_version" {
 }
 
 variable "gpu_spot" {
-  description = "Run the GPU pool on Spot VMs (60-91% cheaper; can be reclaimed with ~30 s notice)."
+  description = "Run the GPU pool on Spot VMs (about 40% cheaper for G2 in us-central1 on 2026-12-27, verify; can be reclaimed with ~30 s notice)."
   type        = bool
   default     = true
 }

@@ -105,8 +105,11 @@ for g in C.GPUS.values():
 #
 # INT8 W8A8 is the Turing/Ampere way to make prefill faster. From compute capability 10.0, vLLM does not support INT8
 # W8A8. A T4 has no FP8 KV cache in any vLLM backend. All the rules in worked example 3 are for vLLM 0.30.0 and main,
-# from the capability checks of the kernels. Make sure that they apply to your version: the log line
-# `Selected <kernel> for <module>` is the truth.
+# from the capability checks of the kernels.
+#
+# Make sure that they apply to your version: the startup log is the truth.
+# On v0.30.0, find the line `Selected <kernel> for <module>`. From v0.35.0 (2026-12-08), find the table "Backends
+# selected for ..." (verify).
 #
 # ## Worked example 4 — three deployments
 

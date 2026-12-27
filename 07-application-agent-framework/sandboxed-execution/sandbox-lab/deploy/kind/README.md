@@ -20,7 +20,8 @@ the cluster enforces the NetworkPolicies in practice.
 **Clean up.** `deploy/kind/down.sh` deletes the cluster and everything in it.
 
 **Needs.** Docker, kind v0.33.0, kubectl >= 1.30, network access to Docker Hub (`python:3.12-slim`,
-`busybox:1.38.0`).
+`busybox:1.38.0`). On 2026-12-27, kind v0.33.0 is still the newest release, and Kubernetes is at v1.38.0. The pinned
+node stays at 1.34 (verify).
 
 ## Run it
 

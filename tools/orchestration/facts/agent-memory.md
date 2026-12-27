@@ -1,5 +1,21 @@
 # Facts — 07 · agent-memory (researched 2026-09-26)
 
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - vLLM: from v0.34.0 the default KV block has 64 tokens, not 16; a repeated 64-token prompt then hits 0 tokens (it
+>   hits 48 at the pinned v0.30.0).
+> - pgvector is at 1.0.0 (2026-12-08): HNSW iterative scans are on by default (`strict_order`), and Postgres 13 and 14
+>   are out. The lab pins 0.8.6.
+> - Graphiti is at 1.0.1 (2026-12-17): the group ID is mandatory on every call. `valid_at` and `invalid_at` are the
+>   same.
+> - ADK is at 2.17.1: `BaseMemoryService` has `delete_memory`, which a service must implement itself; the Memory Bank
+>   service does not.
+> - Vertex AI Agent Engine is now Agent Runtime, on the Gemini platform. Memory Bank also keeps structured profiles
+>   (GA, 2026-07-29).
+> - The GenAI memory attributes are in a tagged release, v0.1.0 (2026-11-21), still `development`.
+> - cognee is at 1.6.19. mem0 is at 2.2.1, still ADD-only; LangMem is at 0.0.30, unchanged.
+
 Source of truth for the `agent-memory` primer, `memory-core` (`memcore`) and `memory-lab` (`memlab`). Each fact names its source; `$SP/ref/<repo>` = a shallow
 clone of 2026-09-26 (§0); **(unverified)** = not found in a source, with the reason; environment facts are in `FACTS.md` (structure-plan builds). **Corrections to
 the brief:** mem0 is ADD-only (§5); Graphiti has no `valid_to` (§6); Letta's Python server is archived (§5b); OTel GenAI has memory operations (§15); the code's

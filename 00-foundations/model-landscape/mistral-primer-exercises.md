@@ -1,6 +1,6 @@
 # Mistral Primer — Applied Exercises
 
-This file goes with the Mistral section of [`open-weight-llms-primer.md`](open-weight-llms-primer.md) (§4.6). First, try each exercise with no help. Then compare your answer with the worked answers at the end.
+This file goes with the Mistral section of [`open-weight-llms-primer.md`](open-weight-llms-primer.md) (§4.6). First, try each exercise with no help. Then compare your answer with the worked answers at the end. The exercises use the Mistral models of August 2026. Mistral Large 4 came on 2026-10-28 (§4.6 there, verify), and the exercises do not use it.
 
 ---
 
@@ -113,7 +113,7 @@ The point of the exercise: **the high-cost model is rarely the answer, and the l
 | # | Verdict |
 |---|---|
 | a | **No** on open weights. Voxtral TTS is CC BY-NC 4.0. Commercial use needs a separate agreement. |
-| b | **Yes** on Apache 2.0: Large 3, Small 4, Ministral 3. Medium 3.5 is Modified MIT. The licence probably permits it, but your legal team must read the modification before you decide. |
+| b | **Yes** on Apache 2.0: Large 3, Small 4, Ministral 3. Medium 3.5 is Modified MIT. The licence probably permits it, but your legal team must read the modification before you decide. A search extract gives a revenue condition of $20M a year (verify, 2026-12-27). |
 | c | **Yes**: Shieldstral, Apache 2.0 and self-hostable. Moderation 2 is Premier and API-only. Thus Moderation 2 fails the air-gap test, but it is free. |
 | d | **Not straightforwardly.** Codestral is Premier. To self-host it, you need a negotiated agreement. Small 4 under Apache 2.0 is the alternative with no friction, but it does not have dedicated FIM tuning. |
 | e | **Yes**: Ministral 3 3B, Apache 2.0, multimodal, and made for low-resource environments. |

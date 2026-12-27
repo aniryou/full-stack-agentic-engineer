@@ -150,6 +150,9 @@ class PriceTable:
         return sum(self.breakdown(usage, model).values())
 
 
+# September 2026 examples. On 2026-12-27 cloud.google.com/model-garden/pricing agrees with these rates (verify). It
+# names the 3 Flash and 3.1 Pro models "Preview" and prints no text-output rate for 3 Flash. Gemini 4 (input /
+# output): Hydrogen 1.50 / 7.50, Neon 3.00 / 15.00, Carbon and Argon 4.00 / 20.00.
 DEFAULT_PRICES = PriceTable(
     {
         "gemini-3.1-pro": Price(input=2.00, cached_input=0.20, output=12.00),

@@ -13,8 +13,8 @@ a design review — never a role or an employer. Vendor stacks are the same conc
 | Tier | Where | Cost | Used for |
 |---|---|---|---|
 | **T0** | laptop / Colab CPU / CI | $0 | the core concept: simulators, calculators, from-scratch implementations. **Every concept must be learnable here.** |
-| **T1** | one small GPU: Colab/Kaggle T4 (free), any rented 24 GB GPU (RTX 4090/L4 ~$0.3–0.7/hr), GCP L4 Spot | free–$0.7/hr | real kernels, real vLLM with a 0.5–2B model, real metrics |
-| **T2** | multi-GPU box, ideally NVLink (Kaggle 2×T4 PCIe is free; RunPod/Vast/Lambda 2–8× A100/H100 for ~1 h) | ~$0–25 per session | collectives bandwidth, P2P/NVLink, tensor parallelism |
+| **T1** | one small GPU: Colab/Kaggle T4 (free), any rented 24 GB GPU (RTX 4090/L4 ~\$0.35–0.9/hr), GCP L4 Spot | free–\$0.9/hr | real kernels, real vLLM with a 0.5–2B model, real metrics |
+| **T2** | multi-GPU box, ideally NVLink (Kaggle 2×T4 PCIe is free; RunPod/Vast/Lambda 2–8× A100/H100 for ~1 h) | \$0 on Kaggle; ~\$2–10 an hour for two NVLink GPUs, ~\$35–37 for 8× H100 SXM | collectives bandwidth, P2P/NVLink, tensor parallelism |
 | **T3** | GCP managed (GKE, Cloud Run, Inference Gateway, DWS) via Terraform | pay-per-use; default L4 + Spot + scale-to-zero | "how it looks in production on one cloud" |
 Rules: T1+ notebooks must **degrade gracefully** — detect GPU/Docker/cluster/cloud; if absent, run a clearly labelled T0 path
 (simulator, fake server, fixture parsing) and print what to run on real hardware. **Never fabricate measurements**: simulator
@@ -94,6 +94,11 @@ Link, don't repeat, existing repo material: `00-foundations/gpu-capacity-plannin
 `04-inference-engine/{kv-cache,paged-attention,flash-attention}/`, `06-gateway/scaling-admission-cost/agentic-scaling-lab` (rate limits,
 admission, cost), `07-application-agent-framework/` (agent workloads). Each primer has a section mapping concepts to GCP **and** to
 non-GCP options (Colab/Kaggle/RunPod/Vast/Lambda/local kind) — link `COMPUTE.md` for prices/obtainability.
+*Added 2026-12-27:* Google Cloud is the worked provider. The GCP half of that section is an "On Google Cloud" subsection in one
+shape (a table `Concept (section) | On Google Cloud | Stage | In this repository`, a paragraph on how to choose, the date of the
+check), and a recently added capability is a `> **New on Google Cloud (stage, date).**` callout at the place of the concept;
+`CONTRIBUTING.md` ("Writing") has the rules and the root `GOOGLE-CLOUD.md` indexes the tables. §1 is unchanged: every concept is
+learnable at T0, and the non-GCP options stay.
 
 ## 6. Per-layer plan (the curriculum). Builder A = PRIMER + README + core. Builder B = lab.
 

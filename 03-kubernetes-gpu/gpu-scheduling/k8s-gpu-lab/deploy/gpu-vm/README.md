@@ -15,6 +15,10 @@ The NVIDIA GPU Operator (primer §2) can also install and manage the driver and 
 image already has both. Thus the device plugin chart (with GFD) is the smallest real stack. On a kubeadm
 cluster, or to manage drivers in the cluster, use the GPU Operator instead (verify its k3s/containerd settings).
 
+**The pins.** The scripts install the k3s channel v1.34 and the device plugin chart 0.20.1. On 2026-12-27, the device
+plugin is at v0.20.2 (2026-11-13), with the same `distributed` and `packed` policies. From Kubernetes 1.35, a Pending
+message does not name the taint (verify).
+
 **Cost.** The cost is the price of the VM while it runs. The VM can be one of these:
 
 - A 1-GPU VM on Lambda.

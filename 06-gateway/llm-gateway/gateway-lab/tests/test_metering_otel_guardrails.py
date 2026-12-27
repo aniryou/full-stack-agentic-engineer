@@ -82,6 +82,10 @@ def test_otlp_json_shape_and_roundtrip(tmp_path):
 def test_pinned_names_and_the_map_to_main():
     assert otel.CACHE_WRITE == "gen_ai.usage.cache_creation.input_tokens"
     assert otel.MAIN_NAMES[otel.CACHE_WRITE] == "gen_ai.usage.cache_write.input_tokens"
+    # semantic-conventions-genai v0.1.0 CHANGELOG: two histograms replace the token histogram (#374), and inference
+    # operations move to their own duration metric (#521)
+    assert otel.MAIN_NAMES[otel.TOKEN_USAGE_METRIC] == "gen_ai.client.inference.operation.{input,output}_tokens"
+    assert otel.MAIN_NAMES[otel.OPERATION_DURATION_METRIC] == "gen_ai.client.inference.duration"
     assert otel.TOKEN_USAGE_METRIC == "gen_ai.client.token.usage" and otel.KIND == {"internal": 1, "server": 2, "client": 3}
 
 

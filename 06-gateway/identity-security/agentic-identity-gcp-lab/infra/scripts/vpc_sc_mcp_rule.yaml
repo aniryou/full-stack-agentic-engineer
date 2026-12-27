@@ -36,6 +36,9 @@
   # (a) a CEL condition on the rule, attribute names as announced:
   #   condition: >-
   #     mcp.method == 'tools/call' && mcp.tool.isReadOnly == true
+  #   The docs page "Control MCP use with a VPC-SC perimeter" (search extract, 2026-12-27) spells
+  #   them in snake case: mcp.is_mcp, mcp.tool.is_read_only. Prefer the docs spelling, and test
+  #   it in dry-run mode.
   #
   # (b) the IAM-conditions spelling used by "Control MCP use with IAM" (deny policies):
   #   condition: >-

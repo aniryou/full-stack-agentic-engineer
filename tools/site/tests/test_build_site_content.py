@@ -177,6 +177,17 @@ def test_links_into_a_notebook_keep_live_anchors_and_drop_dead_ones(repo):
     assert b.dropped_anchors == ["06-x/lab/README.md -> 06_mcp.ipynb#no-such-heading"]
 
 
+def test_a_root_page_reaches_a_figure_in_the_docs_dir(repo):
+    """GOOGLE-CLOUD.md embeds site/assets/<figure>.svg (GitHub needs the repo path); on the site the same file is
+    assets/<figure>.svg, one level above the guide page. A GitHub blob URL would not render as an image."""
+    (repo / "site" / "assets").mkdir(parents=True)
+    (repo / "site" / "assets" / "map.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    out = b.rewrite_markdown("![The map](site/assets/map.svg)\n", "GOOGLE-CLOUD.md", "guide/google-cloud.md")
+    assert "![The map](../assets/map.svg)" in out
+    gone = b.rewrite_markdown("![x](site/assets/none.svg)\n", "GOOGLE-CLOUD.md", "guide/google-cloud.md")
+    assert "github.com" in gone and b.stats["missing"] == 1          # a missing file is still reported
+
+
 # ---------------------------------------------------------------- titles and nav
 
 def test_humanize_keeps_spelled_acronyms():

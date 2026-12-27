@@ -7,9 +7,13 @@ compared its facts with upstream sources. The first sources are the OpenAI OpenA
 2026-07-28. The check also used the OAuth 2.1 and Client ID Metadata Document drafts, the RFC 9449 source, and SPIFFE
 and SPIRE.*
 
-*Four sources are gateways: LiteLLM 1.104.0, Envoy AI Gateway v1.1.0, Kong 3.10.0 and Portkey gateway 1.15.2. The last
-sources are the Anthropic and Google GenAI Python SDKs, NeMo Guardrails and PurpleLlama. The tag `(verify)` marks each
-product fact that the check did not find in a source. The dated Verify list is at the end.*
+*Four sources are gateways: LiteLLM 1.104.0, Agent Router v1.1.0 (the former Envoy AI Gateway), Kong OSS (its `master`
+branch) and Portkey gateway 1.15.2. The last sources are the Anthropic and Google GenAI Python SDKs, NeMo Guardrails and
+PurpleLlama. The tag `(verify)` marks each product fact that the check did not find in a source. The dated Verify list is
+at the end.*
+
+*A second check on 27 December 2026 examined the versions, the prices and the specifications again. It also examined
+the Google Cloud products of §9.3. Each change is at the place of its fact, with its version or its date.*
 
 *Each formula gives the name of the function in [`gateway-core`](gateway-core/) (package `gwcore`) that calculates
 it. `gwcore` simulates every latency on a virtual clock. The detailed lab is [`gateway-lab`](gateway-lab/).*
@@ -133,6 +137,11 @@ request — is a gateway decision". It also says that layer 05 "routes among rep
 (§2.6). Also, the gateway's admission control (scaling primer §5.3, `scalelab.admission`) sits above the router's
 flow control.
 
+> **New on Google Cloud (GA, June 2026, search extract).** Agent Gateway is one front door for LLM, MCP and
+> Agent2Agent (A2A) traffic. It compares the agent's identity with Agent Registry, applies IAM policies and outbound
+> rules that deny by default, and screens requests with Model Armor. On GKE, its ingress and egress paths are in Preview
+> (2026-11-30), and the ingress path is a regional Application Load Balancer. (verify)
+
 ### 1.3 The request path
 
 `gwcore.gateway.Gateway.handle()` is the whole path, in order. Each stage can end the request with an OpenAI-shaped
@@ -173,6 +182,9 @@ metering correctly:
   `data:` chunk that holds an `error` object. Then it sends `[DONE]`, and all of this is under HTTP 200. Also, its
   error `code` is the HTTP status as an integer, but OpenAI's code is a string (`api.normalize_error()`). A relay that
   examines only the status counts a failure as a success in its metering.
+  OpenAI's API description of 2026-12-23 now documents the same for its own API. A data frame can hold an `error`
+  object, and an interrupted stream can end without `[DONE]` (verify). Thus look for an error frame and for an absent
+  `[DONE]` from every provider.
 
 ```mermaid
 flowchart TB
@@ -222,6 +234,9 @@ give `input_tokens` directly to such a function, it applies the cache discount t
 Cache *writes* are prompt tokens too. But Anthropic gives them a price above the input rate (1.25× on
 claude-haiku-4-5). Thus they get their own canonical field and their own price (§5.3). The vLLM server fills
 `cached_tokens` only with `--enable-prompt-tokens-details`, and `reasoning_tokens` only with a `--reasoning-parser`.
+
+Google Cloud adds such a price: from 2027-01-12, a cache write on a Gemini 4 model costs 1.25× the input rate (verify).
+The check of 2026-12-27 did not find the usage field that reports it.
 
 The stream does not normalise cleanly. Anthropic sends named events: `message_start` with the input usage,
 `content_block_delta` that carries `text_delta`, `input_json_delta` or `thinking_delta`, `message_delta` with
@@ -284,6 +299,15 @@ chat@gold → [openai/gpt-5.4-mini, google/gemini-3.5-flash]
 chat-eu   → [google/gemini-3.5-flash (europe-west4), self/lab/llm (europe-west4)]   residency: no global endpoint
 ```
 
+The targets of a chain can be from different model families, and one cloud platform can supply more than one family.
+
+> **New on Google Cloud (private preview, 2026-10-21).** Model Garden also has OpenAI models: GPT-6 Astra, GPT-6.1 Sol
+> and GPT-6 Luna. Their use is on one Google Cloud invoice with Gemini and Claude, and it counts against a spend
+> commitment. A search extract names the Responses API as their only API, so the gateway still needs the adapter of
+> §1.5. (verify)
+
+Targets on one platform also share its failures (§2.5).
+
 ### 2.2 Filters and policies
 
 ```mermaid
@@ -331,6 +355,18 @@ Routing by effort puts the RL primer's point into practice ([00.5 PRIMER
 §7](../../00-foundations/rl-and-thinking-models/PRIMER.md#7-what-thinking-does-to-serving)). The bill counts a thinking
 token as output. Thus the lowest-cost way to buy accuracy is to send only the hard requests to a thinking model. This
 routing needs a classifier, or a low-cost first pass, that knows which requests are hard.
+
+A decisions endpoint is such a classifier as a service: it answers bounded questions about an input. OpenAI's API
+description of 2026-12-23 has `/decisions`, and Agent Router v1.3.0 relays it. Google has a Decisions API in Preview
+(search extract, 2026-12-15, verify).
+
+Routing can also use the time that a request can wait. A turn of a background agent does not need the interactive
+service class.
+
+> **New on Google Cloud (GA, November 2026).** The deferred tier of the Gemini platform (the former Vertex AI) runs
+> agent loops of many turns at half the standard price. You set `service_tier="deferred"` in the Interactions API or in
+> the `RunConfig` of ADK, and you do not need the input file of a batch job. A search extract gives a turnaround of up
+> to 24 hours, so give this target its own alias, not a place in an interactive chain. (verify)
 
 ### 2.3 What falls through, and what must not
 
@@ -468,6 +504,12 @@ of its 5,000 input tokens cached, 34 % less (`metering.price_call()`). The engin
 per-tenant `cache_salt` is in [serving-engine PRIMER
 §5](../../04-inference-engine/serving-engine/PRIMER.md#5-prefix-caching) (module 04.3).
 
+The ~90 % in the table is a price of September 2026, not a constant. On 2026-12-27, a cached read costs 10 % of the
+input price on Gemini 3.x and 5 % on Gemini 4 (verify). Thus keep the cached rate in the price row of each model. From
+2027-01-12, a Gemini 4 prefix with a write and no reads costs 25 % more than the same input without a cache (§1.5).
+OpenAI gives explicit control for gpt-5.6 and later: `prompt_cache_options` sets the mode and the TTL, and a request
+writes at most four breakpoints (verify). A gateway can set these fields for each tenant.
+
 For those two caches, the job of the gateway is layout and isolation. It puts stable prefixes first, and it sends a
 `cache_salt` per tenant on every request to a vLLM pool (§6.4). The first two caches return a stored *answer*. They
 are the subject of this section.
@@ -492,7 +534,8 @@ regex can only *veto* a declared shared class. It never makes a request cacheabl
 
 The namespace of the key contains the **verified tenant**, and for per-user classes it also contains the user. OSS
 Portkey's exact-cache key has no tenant in it (§9). LiteLLM's semantic cache uses the virtual key of the caller as its
-scope by default. Find out what your product does.
+scope by default. In LiteLLM 1.115.1 (2026-12-24), its exact cache does too: `exact_cache_scope` is `key` by default, or
+`team` (verify). Find out what your product does.
 
 The exact key is a hash of the fields that change the answer: the model alias, messages, tools, `response_format`,
 sampling parameters, `max_completion_tokens` and `reasoning_effort`. It does not include the fields that do not change
@@ -652,20 +695,35 @@ same tokens in the same window never sees more than the limit. `tests/test_ratel
 random traffic. A stream cut before its usage chunk reconciles on the tokens counted from its deltas, and the gateway
 marks it as estimated (§5.2).
 
-Envoy AI Gateway's token costs (`llmRequestCosts`) and a simple bucket debit only *after* the response, so they never
-reserve concurrent long streams.
+Agent Router's token costs (`llmRequestCosts`) and a simple bucket debit only *after* the response, so they never
+reserve concurrent long streams. The same is true in v1.3.0 (2026-11-18). Its budget for a provider, `QuotaPolicy`,
+charges 0 at admission and the real cost at the end (verify).
 
 LiteLLM's v3 limiter (`parallel_request_limiter_v3.py` at `849f303`) reserves the prompt estimate plus `max_tokens`.
 When the request has no `max_tokens`, it reserves a per-key configured estimate, or else max(the input estimate, 1,024).
 That 1,024 is a quarter of its 4,096 default, lowered to a quarter of the smallest configured TPM limit when that is
 smaller. In that case, it also writes the lowered bound into the request as `max_tokens`. Then it reconciles after the
-call. Both of these behaviours of the LiteLLM limiter need a check (verify both).
+call.
+
+The code of 1.115.1 does the same. The quarter is now a setting, `NO_MAX_TOKENS_TPM_RESERVATION_FRACTION`, with
+the default 0.25 (verify).
+
+A managed gateway can also use the simple rule, a debit after the response.
+
+> **New on Google Cloud (released 2026-12-03, search extract).** Apigee can declare a proxy as an LLM proxy. The proxy then reads
+> the token use from the response and applies a quota per API product, model and operation. Its `LLMTokenQuota` policy
+> refuses requests only after the count passes the limit, so the last admitted requests can go above it (§4.1).
+> (verify)
 
 The experiment in §4.3 also assumes something about the provider: it counts tokens when the model processes them. It is
 possible that a hosted API does its own reserve and reconcile instead, and charges the requested output bound at
-admission. OpenAI's rate-limit guide counts the larger of `max_tokens` and an estimate against TPM. Anthropic estimates
-output tokens per minute from `max_tokens` when a request starts. It corrects the estimate at the end. Both of these
-provider facts are from memory (verify both: the docs sites were not available for this primer).
+admission. OpenAI's rate-limit guide counts the larger of `max_tokens` and an estimate against TPM. This fact is from
+memory (verify: the docs site of OpenAI was not available for this primer).
+
+Anthropic does not do this. Its rate-limit page, read on 2026-12-27, says that the output limit counts only the tokens
+that the model generates, in real time. A higher `max_tokens` has no effect on that limit (verify). An older version of
+the page gave the opposite rule, an estimate from `max_tokens` with a correction at the end (search extract). Thus the
+two providers show the two behaviours, and the next paragraph is about OpenAI only.
 
 Against such a provider, the reservation of the gateway must obey the rule of the provider. Reserve the `max_tokens`
 that the gateway actually sends upstream, or send upstream the bound that it reserved. Take a gateway that reserves
@@ -717,6 +775,11 @@ Providers enforce requests and tokens per minute together, so the gateway does t
 tokens and one in requests (reserve 1). Limits nest: the key is inside the tenant, the tenant is inside the org, and
 the org is inside the provider key. A request must fit every level. `ratelimit.admit_all()` examines all the levels
 and then commits all of them. Thus a refusal at the provider level leaves nothing half-reserved at the tenant level.
+
+The budget of a provider and the allowance of a tenant are two policies, with two owners. Agent Router v1.3.0 shows the
+split. `QuotaPolicy` sets a budget on the upstream backend, with windows of up to one year. A rate limit on the route
+sets the allowance of a tenant. In preview, a route can also move away from a backend that has no quota left. That needs
+an Envoy build with a load balancer policy that Envoy v1.40.2 does not have (verify).
 
 With several gateway replicas, that check-and-commit must be one atomic step on shared state. It is one Lua script on
 one Redis node, and on a cluster the keys of one script are in one hash slot. The refund at reconcile is a second script
@@ -794,6 +857,14 @@ The blended price is over its 5,350 tokens (`metering.cost_per_million()`):
 | gpt-5.4-mini | $0.0035025 | $0.6547 |
 | gemini-3.5-flash-lite | $0.001646 | $0.3077 |
 
+On 2026-12-27, the price rows of these four models are the same (verify). Two other rows matter for a chain that
+`cheapest` orders:
+
+- The catalogue also has gemini-3.8-flash at \$1.50 input, \$7.50 output and \$0.15 cached, its list price from 2027-01-01.
+  Through 2026-12-31, the introductory prices are \$0.75, \$3.75 and \$0.075 (verify).
+- LiteLLM's price file also lists claude-haiku-5-5 and gpt-6-luna at \$0.10 input and \$0.50 output. That is a tenth of the
+  price of claude-haiku-4-5 (verify).
+
 Self-hosted rows come from the 01 primer
 ([§8.1](../../01-hardware-gpu-fabric/roofline-and-fabric/PRIMER.md#81-from-gpu-hour-to-m-tokens)).
 `metering.self_hosted_per_million()` is `roofline.cost.cost_per_million_tokens()`:
@@ -808,6 +879,9 @@ Also, a test reproduces the rows of §8.1 from `roofline.llm.decode()` itself:
   utilisation ($0.250 at 60 %).
 - On demand at $11 → $0.446.
 - An L4 at $0.70 → $0.660.
+
+The \$3.7 is the Spot price of September 2026. On 2026-12-27, the Spot price in us-central1 is \$6.59 per H100-hour, and
+DWS flex-start costs \$4.79 (verify). At \$6.59, the first row becomes \$0.267 at 100 % utilisation and \$0.445 at 60 %.
 
 Those numbers are for *output* tokens at the decode rate. Prefill tokens cost an order of magnitude less. This
 difference is the root of the asymmetry between hosted input and output prices. It is also why the two rows are not the
@@ -841,6 +915,9 @@ The ledger and the usage export of the provider must agree. Drift between them h
 - cached tokens with an incorrect price,
 - a tokenizer mismatch in estimates.
 
+A timeout is one more cause. Take a Gemini 4 completion above 32,000 tokens. From 2026-11-13, Google bills the tokens
+that you can retrieve, even if a timeout ends the request (verify). Thus a gateway that stops such a call on its own timeout must still write a row for it.
+
 `Ledger.reconcile()` compares per-model totals. It marks any field that is off by more than a tolerance (1 % by
 default). Run it daily, and alert on it beside cost per conversation (§5.10).
 
@@ -853,10 +930,20 @@ of that target (`gwcore.otel.Tracer`).
 
 Attribute names obey the OpenTelemetry GenAI conventions. These conventions are still at *development* stability, and
 they change. The v1.41.0 release (April 2026) is the last semantic-conventions release that defines them. They now live
-in `semantic-conventions-genai`. That repository renamed `gen_ai.usage.cache_creation.input_tokens` to `…cache_write…`
-and replaced the `gen_ai.client.token.usage` histogram with counters. Neither change has a release yet.
+in `semantic-conventions-genai`, and its first release is v0.1.0 (2026-11-21). That release has these new names
+(verify):
 
-`otel.py` pins the names that the two agree on. These are the same constants as in the 07.2 lab's
+- `gen_ai.usage.cache_creation.input_tokens` is now `gen_ai.usage.cache_write.input_tokens`.
+- Two histograms replace the `gen_ai.client.token.usage` histogram and its `gen_ai.token.type` attribute. They are
+  `gen_ai.client.inference.operation.input_tokens` and `gen_ai.client.inference.operation.output_tokens`. The release
+  also adds counters, `gen_ai.client.inference.usage.*`.
+- For inference, `gen_ai.client.operation.duration` is now `gen_ai.client.inference.duration`.
+- The provider value `mistral_ai` is now `mistral`.
+
+Products are behind the release. LiteLLM 1.115.1 and Agent Router v1.3.0 still write the older names (verify). Thus
+compare the names in your gateway with the names in your dashboards before you change either.
+
+`otel.py` pins the names that v1.41.0 and v0.1.0 agree on. These are the same constants as in the 07.2 lab's
 [`tracing.py`](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/agentlab/observability/tracing.py)
 (its [notebook
 09](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/notebooks/09_tracing_and_metrics.ipynb)),
@@ -868,8 +955,8 @@ and a test compares them. `otel.py` also pins these names:
   span.
 - `gen_ai.response.time_to_first_chunk` and `gen_ai.request.stream`.
 
-Where the two disagree, `otel.py` uses the released names by default, and it keeps the map
-(`otel.RENAMED_ON_MAIN`).
+Where the two disagree, `otel.py` uses the v1.41.0 names by default, and it keeps the map
+(`otel.RENAMED_ON_MAIN`). That map now holds released names.
 
 The tracer writes spans as OTLP/JSON, one export request per line. The spans have hex ids, integer span kinds, and
 nanosecond timestamps as strings. `otel.read_jsonl()` reads them back. Metric labels stay low-cardinality (scaling
@@ -905,6 +992,10 @@ PRIMER §4](../../07-application-agent-framework/sandboxed-execution/PRIMER.md#4
 Rotation is add, overlap, retire (`keys.ProviderKeys.rotate()`). The new key becomes current at once. The old key
 stays valid for an overlap window, so that in-flight requests and every gateway replica finish on it. Then the old
 key expires.
+
+For some providers, the gateway can hold no long-lived key at all. Agent Router v1.3.0 exchanges a SPIFFE or an OIDC
+token of its own for a short-lived OpenAI token. By default, it gets a new one 5 minutes before the old one expires
+(verify). A leak then exposes a token that expires, not a key.
 
 Never expose an engine's port. vLLM's `--api-key` guards only paths under `/v1`, `/v2`, `/inference` and `/cohere`.
 `/health`, `/metrics` and the rest stay open.
@@ -947,6 +1038,9 @@ half-life ± 10 % of the half-life. This gives a window between 1,620 and 1,980 
 window, not uniformly across it. `keys.FakeWorkloadAPI` models a check every 5 s (verify), and it rotates with a mean
 of 32.1 minutes left.
 
+SPIRE 1.17.0 (2026-12-21) keeps these defaults, but its default ECDSA key type is now `ec-p384`, not `ec-p256`. The new
+keys arrive at the next rotation. Thus, before you upgrade, make sure that each peer accepts P-384 (verify).
+
 A gateway keeps a pool of long-lived TLS connections. An established session keeps the certificate of its handshake.
 Thus the gateway must do two things (verify: this is operational practice, not in the standards). It must build its
 TLS configuration again from the stream. It must also replace its connections before the old SVID expires.
@@ -965,6 +1059,10 @@ bounds. An unbounded `[\w]+@` is quadratic on a long prompt, and a check on ever
 lowest-cost DoS. Real checkers are classifiers such as Llama Prompt Guard 2 (22M and 86M parameters, a 512-token window,
 input-side). Another such classifier is Llama Guard (1B, 8B and 12B), which examines prompts and responses. A managed
 service such as Model Armor is also a real checker (identity primer §4.1, §6.1: `INSPECT_ONLY` first).
+
+> **New on Google Cloud (GA, checked 2026-12-27).** Model Armor screens prompts, responses and tool payloads at Agent
+> Gateway, and its v1 API has streaming methods for checks per window. The first 2 million tokens a month are free, and
+> then 1 million tokens cost \$0.10. Thus 1,000 checks of 512 tokens cost \$0.051 (compare §7.3). (verify)
 
 | Placement | How | TTFT added | Exposure |
 |---|---|---|---|
@@ -1041,6 +1139,8 @@ Thus the caller of the server runs the **client** side of the MCP authorization 
 [`docs/MCP_REVISIONS.md`](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/docs/MCP_REVISIONS.md)
 lists what changed in each revision.
 
+On 2026-12-27, revision 2026-07-28 is still the newest dated one (verify).
+
 If the gateway is the client, tokens live in the gateway, per principal, and the agent never holds one. The 07.2 lab's
 [`agentlab/auth/oauth.py`](../../07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab/agentlab/auth/oauth.py)
 ([notebook
@@ -1089,6 +1189,17 @@ Each step is a function in `mcp_authz` and a rule that the spec sets (verify eac
   the token is that one MCP server, and another server refuses a token stolen from one server.
 - **`iss`** (RFC 9207): if the AS advertises it, an absent or different `iss` in the response is a mix-up. Compare the
   values as plain strings (`iss_ok()`).
+
+In this flow, a user approves the access. Two extensions of the spec cover the other cases, and both are stable at
+revision 2026-07-28 (verify):
+
+- **Client credentials**: the gateway calls a server under its own authority, with no user. The extension recommends a
+  signed assertion (`private_key_jwt`) before a client secret.
+- **Enterprise-Managed Authorization**: the enterprise identity provider decides, not each user. It issues an identity
+  assertion (an ID-JAG), and the client exchanges it at the server's AS for a token for that `resource`.
+
+A third extension is experimental (2026-12-04): a workload presents its platform JWT and needs no client registration
+(verify). `mcp_authz` implements none of the three.
 
 ### 8.3 Tokens per principal and resource; refresh rotation
 
@@ -1157,7 +1268,19 @@ RFC 9449 lets servers demand a fresh **nonce** in the proof. An authorization se
 `WWW-Authenticate: DPoP error="use_dpop_nonce"` and `DPoP-Nonce` (§9). The client retries one time with the nonce, and
 it keeps the latest nonce for each server.
 
-DPoP comes from RFC 9449, **not** from the MCP spec. The MCP spec does not mention it. The identity lab's
+DPoP comes from RFC 9449, **not** from the core MCP spec: revision 2026-07-28 does not mention it. An experimental
+extension, the DPoP Profile for MCP, has the merge date 2026-12-01. It is not in a dated revision (verify). These
+are its rules:
+
+- The server's metadata must have `dpop_signing_alg_values_supported`. A server that refuses bearer tokens also sets
+  `dpop_bound_access_tokens_required` to `true`.
+- The server refuses a proof with an `iat` more than 5 minutes from its clock. The server can use a shorter
+  window, and `mcp_authz` uses 60 s.
+- A record of the `jti` values is optional. `mcp_authz` always keeps one.
+- The client must retry on `use_dpop_nonce`. RFC 9449 only expects this retry.
+- The server never accepts a bound token as a bearer token.
+
+The identity lab's
 `agentsec.identity.tokens.DPoP.proof()` accepts a `nonce`, but its `verify()` never issues a nonce or examines one.
 `mcp_authz` closes that gap.
 
@@ -1176,7 +1299,7 @@ signs with `cryptography` when that package is available.
 | T0 in-process | all of `gateway-core`: providers, the chain, caches, limits, ledger, spans and the MCP flow on a virtual clock | free |
 | T0 on localhost | [`gateway-lab`](gateway-lab/): an async OpenAI-compatible gateway over HTTP in front of fake providers, built like the 05 lab's [`igwlab` router](../../05-orchestrator/serving-orchestration/inference-gateway-lab/igwlab/router/server.py) | free |
 | T0 + Docker | the lab's [compose stack](gateway-lab/deploy/local/): the gateway and two fake providers, one of them set to fail | free |
-| T1 | the gateway in front of one real vLLM (`vllm/vllm-openai:v0.30.0`, Qwen2.5-0.5B-Instruct, `--enable-prompt-tokens-details`) on a free Colab or Kaggle T4, with a fake provider as the fallback | free, or ~$0.3–0.7 an hour rented (verify) |
+| T1 | the gateway in front of one real vLLM (`vllm/vllm-openai:v0.30.0`, Qwen2.5-0.5B-Instruct, `--enable-prompt-tokens-details`) on a free Colab or Kaggle T4, with a fake provider as the fallback | free, or ~$0.35–0.9 an hour rented (verify) |
 | T3 | the gateway on Cloud Run or GKE with the 04 lab's [Cloud Run or GKE vLLM](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/) or the 05 lab's [GKE Inference Gateway](../../05-orchestrator/serving-orchestration/inference-gateway-lab/deploy/gke/) as upstreams. It needs no new Terraform. | pay per use. See [`COMPUTE.md`](../../COMPUTE.md). |
 
 On Google Cloud, the gateway is a stateless service (Cloud Run: requests up to 60 minutes, streams not capped,
@@ -1197,7 +1320,7 @@ verify). On other platforms, the same pieces map one to one:
 Most teams adopt a gateway. They keep this primer as the checklist to examine it. Products change monthly. Thus the
 table gives what the upstream code shows at the pinned versions (all verify):
 
-| Concern | LiteLLM proxy 1.104.0 | Envoy AI Gateway v1.1.0 | Kong OSS 3.10.0 | Portkey gateway 1.15.2 |
+| Concern | LiteLLM proxy 1.104.0 | Agent Router v1.1.0 | Kong OSS 3.9.5 | Portkey gateway 1.15.2 |
 |---|---|---|---|---|
 | §1 adapters | many providers, OpenAI API | `AIServiceBackend` schemas (OpenAI, Anthropic, Bedrock, Vertex, …) | `ai-proxy`: `route_type` `llm/v1/chat`, providers such as openai, anthropic, gemini | 78 provider directories |
 | §2 fallbacks | `fallbacks`, `context_window_fallbacks`, `content_policy_fallbacks`, cooldowns | `backendRefs[].priority` + retry policy. An `InferencePool` backend leaves fallback to the EPP. | load balancing and fallback in Enterprise `ai-proxy-advanced` | `strategy.mode` `fallback`, `on_status_codes` |
@@ -1208,10 +1331,56 @@ table gives what the upstream code shows at the pinned versions (all verify):
 | §7 guardrails | `pre_call`, `during_call`, `post_call` and MCP-call hooks | not examined | `ai-prompt-guard` | input and output guardrail hooks |
 | §8 MCP | MCP-call guardrail hooks, MCP gateway (verify) | `MCPRoute` | not in the OSS plugins read | not examined |
 
+The check of 2026-12-27 compared three of the columns with the current code (all verify):
+
+- **LiteLLM 1.115.1** (2026-12-24): the routing defaults, the guardrail hooks and the scope of the semantic cache are the
+  same. The exact cache also has a scope per key now (§3.2).
+- **Agent Router v1.3.0** (2026-11-18): the project got this name at v1.2.0, and the API group and the charts keep the
+  old one. New are the complete `QuotaPolicy` (§4.4) and the short-lived OpenAI credentials (§6.2).
+- **Kong OSS**: 3.9.5 (2026-11-19) is the newest release. The earlier check read the `master` branch, which has the
+  version string 3.10.0. Both have the same six `ai-*` plugins.
+
 When you adopt a gateway, the design decisions stay. You still decide which failures fall through, what is cacheable
 per route, and what a reservation is. You also decide who owns chargeback, where the tenant comes from, and where each
 check sits. Ask each product the questions of §1–§8. Then examine its answers with the lab's scripted outages and
 tenants.
+
+### 9.3 On Google Cloud
+
+On Google Cloud, a gateway is your own stateless service on Cloud Run or GKE (§9.1), or one of the managed products. The
+managed products split the job of this primer between them.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| One front door (§1) | Your gateway on Cloud Run or GKE. Agent Gateway for the traffic of agents. | Agent Gateway: GA, June 2026 (search extract). On GKE, Preview (2026-11-30). | your gateway: the lab's [`deploy/gcp`](gateway-lab/deploy/gcp/). Agent Gateway: an option of the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md), off by default |
+| Fallback chains (§2) | Apigee patterns: a circuit breaker for LLM calls, routing by model | patterns that you build, not defaults | not in a lab |
+| A pool as a target (§2.6) | GKE Inference Gateway | GA | the 05 lab's [`deploy/gke`](../../05-orchestrator/serving-orchestration/inference-gateway-lab/deploy/gke/) |
+| Response caches (§3.2 to §3.4) | Apigee semantic cache. Memorystore for a cache of your own. | in service. A composite key with the tenant: search extract, 2026-12-03 | not in a lab |
+| Prompt cache of the provider (§3.1) | context caching: implicit and explicit on Gemini 3.x, implicit only on Gemini 4 (search extract) | in service. The write price starts on 2027-01-12. | [scaling primer §3.4](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#34-cost-per-conversation) |
+| Token limits (§4) | Apigee `LLMTokenQuota` and `PromptTokenLimit`. Token policies in Agent Gateway. | Apigee: GA in a search extract. Agent Gateway: Preview (search extract) | not in a lab |
+| Service classes (§2.2, §5.3) | Priority at 1.8× the standard price, Batch and the deferred tier at 0.5×, Provisioned Throughput | deferred: GA, November 2026, on global endpoints, not for Gemini 4 Hydrogen | [scaling primer §5.1](../scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#51-quota-strategy-and-client-side-smoothing) |
+| Metering and chargeback (§5) | `labels` on `generateContent` for the billing data. `usageMetadata.trafficType` names the service class. Spend caps on Budgets. | the fields: v1 API. Spend caps: GA, 2026-10-30 | not in a lab |
+| Keys (§6) | Secret Manager | in service | the lab's [`deploy/gcp`](gateway-lab/deploy/gcp/) |
+| Guardrails (§7) | Model Armor. A Semantic Governance Policy compares a tool call with the user's intent. | Model Armor: GA (§7.1). On Agent Gateway: June 2026 (search extract). The policy: GA, December 2026 | Model Armor: the [identity lab's Terraform](../identity-security/agentic-identity-gcp-lab/infra/terraform/README.md). The policy: not in a lab |
+| The MCP client (§8) | Agent Registry as the list of servers and tools. MCP servers that Google operates, for example for Cloud Run, AlloyDB and Firestore. | skills in the registry: GA, December 2026. Those three servers: GA, April 2026 | not in a lab |
+
+**Which gateway for which job.** This division is our summary of the product pages, and a part of it comes from search
+extracts (verify). The products are in different layers:
+
+- **Agent Gateway** fits when the question is which agent can call which model, tool or agent. It works on identities and
+  policies.
+- **Apigee** fits when many apps call many providers through one API, with quotas per product and a semantic cache.
+- **GKE Inference Gateway** selects a replica of your own model servers (§1.2). The check found no virtual keys and no
+  token limits in it.
+- **Model Armor** is not a gateway. It is a content check that Agent Gateway or your own gateway calls (§7.1).
+- **Your own gateway**, or a product of §9.2, fits when a limit must hold during long streams. The two managed token
+  limits count the output after the response, thus concurrent requests can go above them (§4.1).
+
+Put the tenant in `labels` on each call, so that you can compare the billing data with the ledger (§5.5). A label has at
+most 63 characters: lowercase letters, digits, `_` and `-`. A search extract says that Provisioned Throughput ignores
+labels. Thus the ledger stays the bill.
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -1341,10 +1510,17 @@ principal and resource, never in the agent."
 - SPIFFE `standards/SPIFFE_Workload_API.md`, `SPIFFE_Workload_Endpoint.md`. SPIRE `doc/spire_server.md`,
   `doc/spire_agent.md`, `pkg/common/rotationutil/rotationutil.go`.
 - LiteLLM 1.104.0 (`litellm/router.py`, `litellm/proxy/`, `litellm/caching/`, `model_prices_and_context_window.json`
-  at `849f303`). Envoy AI Gateway v1.1.0 (`api/v1beta1/`, `site/docs/`). Kong 3.10.0 (`kong/plugins/ai-*`,
+  at `849f303`). Agent Router v1.1.0 (`api/v1beta1/`, `site/docs/`). Kong `master` (`kong/plugins/ai-*`,
   `kong/llm/`). Portkey gateway 1.15.2 (`src/providers/`, `src/middlewares/`).
 - Anthropic Python SDK 1.8.0 (`src/anthropic/types/`), Google GenAI Python SDK 2.25.0 (`google/genai/types.py`).
 - NeMo Guardrails (`nemoguardrails/rails/llm/config.py`). PurpleLlama model cards (Llama Guard 3 and 4, Prompt Guard 2).
+- Read on 2026-12-27: `openai/openai-openapi` `62d7cac`, and `semantic-conventions-genai` v0.1.0 (`CHANGELOG.md`).
+  LiteLLM 1.115.1, vLLM v0.36.0, Agent Router v1.3.0 (`release-notes/`) and Kong 3.9.5. The MCP specification at
+  `de10e9ad`, and the MCP authorization extensions (`modelcontextprotocol/ext-auth`). The SPIRE 1.17.0 change log, and
+  Anthropic's rate-limit page.
+- Google Cloud pages read on 2026-12-27: the pricing page of the Gemini platform, and the product pages of Model Armor
+  and Apigee. The weekly news page of the Google Cloud blog. The posts about Agent Gateway (2026-11-25 and 2026-11-30)
+  and OpenAI models (2026-10-21). `docs.cloud.google.com` was not available, and the text names each search extract.
 - In this repo: every primer and module that this primer links, and the canonical homes in §3.4 of
   [`CURRICULUM.md`](../../CURRICULUM.md).
 
@@ -1354,22 +1530,29 @@ principal and resource, never in the agent."
 
 This list has the date 26 September 2026. Do the check again before you rely on any of these facts.
 
+The second check on 27 December 2026 compared the list with the current releases, price pages and specifications. The
+rows that it changed have that date. For the other rows, there was no change, or the check did not examine them.
+
 | Fact | Status here |
 |---|---|
-| Hosted prices (USD per 1M: input / output / cached). Gemini: gemini-3.5-flash 1.50 / 9.00 / 0.15, gemini-3.5-flash-lite 0.30 / 2.50 / 0.03. OpenAI and Anthropic: gpt-5.4-mini 0.75 / 4.50 / 0.075, claude-haiku-4-5 1.00 / 5.00 / 0.10 (cache write 1.25) | Gemini from `scalelab.capacity.PRICES` (5 Sep) and LiteLLM's price file @`849f303`, which agree. The others are from that file. |
+| Hosted prices (USD per 1M: input / output / cached). Gemini: gemini-3.5-flash 1.50 / 9.00 / 0.15, gemini-3.5-flash-lite 0.30 / 2.50 / 0.03. OpenAI and Anthropic: gpt-5.4-mini 0.75 / 4.50 / 0.075, claude-haiku-4-5 1.00 / 5.00 / 0.10 (cache write 1.25) | Gemini from `scalelab.capacity.PRICES` (5 Sep) and LiteLLM's price file @`849f303`, which agree. The others are from that file. The same on 2026-12-27: Gemini on Google's price page, the others in LiteLLM's file. |
 | Context windows: gpt-5.4-mini 272,000, claude-haiku-4-5 200,000, Gemini rows 1,048,576 | The first two are from LiteLLM's file. The Gemini value is not from a source here. |
-| GPU prices: H100 Spot $3.7/GPU-hour, on demand $11, L4 $0.70, A100 ~$3.7/hour | the repo's FACTS and 01 PRIMER §8.1, us-central1. See `COMPUTE.md`. |
-| `data: [DONE]` for chat completions, `x-ratelimit-*` headers | `[DONE]` only inside the `include_usage` description. `x-ratelimit-*` is not in the OpenAPI description (prose docs only). |
-| vLLM v0.30.0: `cache_salt` ≤ 128 characters without `@ / \` NUL, first block only. `priority` lower = earlier, needs `--scheduling-policy priority`. `--api-key` guards `/v1`, `/v2`, `/inference` and `/cohere` only (`GUARDED_PREFIX`) | read at the tag |
-| OTel GenAI: v1.41.0 is the last release that defines GenAI. `cache_write` and `gen_ai.client.inference.*` are on genai main but have no release | read 2026-09-26. The names will change. |
-| MCP authorization 2026-07-28: CIMD SHOULD, DCR MAY and deprecated, S256 refusal rule, `resource` in both requests, RFC 9207 `iss`, no DPoP | spec pages read at `ab3a39c` |
-| OAuth 2.1 refresh-rotation reuse detection (§4.3.1) and which draft number is current | editor's copy, draft number (verify) |
-| SPIRE: X.509-SVID TTL 1 h, JWT-SVID 5 min, rotation at half-life ± 10 %, `availability_target` ≥ 24 h | SPIRE docs and `rotationutil.go`. The long-lived TLS rotation practice is not in the standards. |
+| GPU prices: H100 Spot $3.7/GPU-hour, on demand $11, L4 $0.70, A100 ~$3.7/hour | the repo's FACTS and 01 PRIMER §8.1, us-central1. See `COMPUTE.md`. On 2026-12-27, per hour: H100 Spot $6.59, on demand $11.06, L4 on demand $0.71, A100 40 GB on demand $3.67. |
+| `data: [DONE]` for chat completions, `x-ratelimit-*` headers | On 2026-12-27, the description of the 200 response names `[DONE]` as the last frame, and also the `error` frame. `x-ratelimit-*` is not in the OpenAPI description (prose docs only). |
+| vLLM v0.30.0: `cache_salt` ≤ 128 characters without `@ / \` NUL, first block only. `priority` lower = earlier, needs `--scheduling-policy priority`. `--api-key` guards `/v1`, `/v2`, `/inference` and `/cohere` only (`GUARDED_PREFIX`) | read at the tag. The same in v0.36.0 (2026-12-24). |
+| OTel GenAI: v1.41.0 is the last semantic-conventions release that defines GenAI. `cache_write` and `gen_ai.client.inference.*` are in `semantic-conventions-genai` v0.1.0 (2026-11-21) | read 2026-12-27, status "development". The names can change again. |
+| MCP authorization 2026-07-28: CIMD SHOULD, DCR MAY and deprecated, S256 refusal rule, `resource` in both requests, RFC 9207 `iss`, no DPoP | spec pages read at `ab3a39c`. Still the newest dated revision on 2026-12-27. It links draft -00 of CIMD, and the next draft of the spec moves to -03. |
+| OAuth 2.1 refresh-rotation reuse detection (§4.3.1) and which draft number is current | editor's copy. MCP cites draft -13. The newest draft on 2026-12-27 is -18, and it is not an RFC. |
+| SPIRE: X.509-SVID TTL 1 h, JWT-SVID 5 min, rotation at half-life ± 10 %, `availability_target` ≥ 24 h | SPIRE docs and `rotationutil.go`, the same at 1.17.0, whose default ECDSA key type is `ec-p384`. The long-lived TLS rotation practice is not in the standards. |
 | Prompt Guard 2: 22M 19.3 ms, 86M 92.4 ms per 512-token classification on an A100 | model card |
 | NeMo Guardrails streaming output rails: `chunk_size` 200, `context_size` 50, `stream_first` True | `config.py` at `e549dda` |
-| Product features in §9.2 (LiteLLM, Envoy AI Gateway, Kong OSS against Enterprise, Portkey OSS cache) | read in each repo at the pinned commit. Managed gateways (Apigee, Agent Gateway) are from the repo's primers. |
+| Product features in §9.2 (LiteLLM, Agent Router, Kong OSS against Enterprise, Portkey OSS cache) | read in each repo at the pinned commit. Managed gateways (Apigee, Agent Gateway) are from the repo's primers. |
 | Cloud Run request timeout up to 60 minutes, Cloud Trace over OTLP (`telemetry.googleapis.com`) | from the scaling primer §5.7 and §9 |
 | Redis + Lua atomic check-and-commit, one hash slot per script on a cluster | not read from a Redis source here |
-| How hosted providers count tokens against TPM/OTPM. OpenAI: the larger of `max_tokens` and an estimate at admission. Anthropic: output tokens estimated from `max_tokens` and corrected at the end | from memory. The providers' rate-limit pages were not available here. |
-| LiteLLM v3 limiter: prompt + `max_tokens`, else max(input estimate, 1,024 = 4,096 ÷ 4, capped at a quarter of the smallest TPM limit). An implicit `max_tokens` when capped, and a reconcile after the call | `parallel_request_limiter_v3.py` @`849f303` |
+| How hosted providers count tokens against TPM/OTPM. OpenAI: the larger of `max_tokens` and an estimate at admission. Anthropic: only the generated output tokens, in real time | OpenAI: from memory, its page was not available here. Anthropic: its rate-limit page, read 2026-12-27. The September text gave the older rule (§4.2). |
+| LiteLLM v3 limiter: prompt + `max_tokens`, else max(input estimate, 1,024 = 4,096 ÷ 4, capped at a quarter of the smallest TPM limit). An implicit `max_tokens` when capped, and a reconcile after the call | `parallel_request_limiter_v3.py` @`849f303`, and the same at 1.115.1 |
 | SPIRE agent does a rotation check on its sync loop (default 5 s, with a back-off on errors) | `pkg/agent/manager/manager.go`. The fake's 5 s check is a model of it. |
+| MCP extensions: client credentials and Enterprise-Managed Authorization stable at 2026-07-28. DPoP (2026-12-01) and workload identity (2026-12-04) experimental | `modelcontextprotocol/ext-auth`, read 2026-12-27 |
+| Prices of Gemini 4 cache writes (2027-01-12) and of Gemini 3.8 Flash (2027-01-01), the 32,000-token rule for failed completions | Google's price page, read 2026-12-27 |
+| Deferred tier GA, OpenAI models on Google Cloud, Model Armor price, Agent Gateway for LLM traffic and on GKE | Google Cloud posts and product pages, read 2026-12-27 |
+| Apigee: LLM proxies and `LLMTokenQuota`. Agent Gateway: its token policies and its GA (June 2026). The 24-hour turnaround of the deferred tier. Labels on Provisioned Throughput. The Decisions API in Preview | search extracts of `docs.cloud.google.com`, 2026-12-27. Read the pages before you rely on them. |

@@ -5,6 +5,10 @@
 # *write-only* arguments (`client_secret_wo` on the Auth Manager provider and `secret_data_wo`
 # on the Secret Manager version) so that OAuth client secrets and demo secrets never land in
 # Terraform state. Write-only arguments require Terraform >= 1.11 — see primer §5 ("Secrets").
+#
+# NOTE on the provider floor: cloudrun_mcp.tf ignores changes to
+# google_cloud_run_v2_service.template.workload_identity_config, a field that does not exist
+# before 8.4.0 (the version of the September 2026 validation).
 
 terraform {
   required_version = ">= 1.11"
@@ -12,11 +16,11 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = ">= 8.0"
+      version = ">= 8.4"
     }
     google-beta = {
       source  = "hashicorp/google-beta"
-      version = ">= 8.0"
+      version = ">= 8.4"
     }
   }
 }

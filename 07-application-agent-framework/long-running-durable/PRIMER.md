@@ -103,6 +103,8 @@ Two Cloud Run instances can receive the same task with 50 ms between them. A **l
 
 A lease *expires*. This is the difference between a lease and a lock: a dead worker cannot block a run forever. A long step extends the lease (a heartbeat). The `version` field is the second half. Optimistic concurrency on each save finds the race that the lease did not find.
 
+The A2A protocol (agent to agent) has the same check in its release candidate 1.1.0-rc of 2026-10-29. A task has a `generation`. A message with a stale `if_generation_match` gets an HTTP 409 (verify).
+
 ### 3.4 Boundedness — budgets are code
 An autonomous loop has no natural end, and a probabilistic model decides "stop when done". The code examines deterministic limits before each model call:
 
@@ -178,6 +180,13 @@ flowchart LR
 - An unknown tool or a declared tool error: a `ToolError`. Write it to the journal as the result of the call. Then let the model correct itself. The engine retries any other exception as an infrastructure failure. See `tests/test_tool_agent_and_patterns.py`.
 - A hot document: one run has one writer, thus this is not a problem.
 
+By default, the retry configuration of a queue applies to all its tasks. With only that configuration, steps with different retry budgets need different queues, or retries that the engine manages.
+
+> **New on Google Cloud (GA in gcloud, 2026-11-17).** A Cloud Tasks task can carry its own retry settings, which
+> override the settings of the queue (`gcloud tasks create-http-task --max-attempts --min-backoff --max-backoff`).
+> Thus one queue can hold steps with different retry budgets, but the journal still counts the attempts of a step.
+> For a fan-out, `gcloud tasks batch-create` makes many tasks from one file. (verify)
+
 ### P2 · Orchestrator / workers, fan-out–fan-in (`patterns/orchestrator_worker.py`, notebook 03)
 The flow has these steps:
 
@@ -241,6 +250,8 @@ The tool returns a ticket immediately. The run waits in `WAITING_EVENT`. Then on
 - The external system calls `POST /internal/callbacks/{run}/{ticket}`. This is the preferred method.
 - A **timer** wakes a poll. The timer is a delayed Cloud Task with `schedule_time`, or the reaper on Cloud Scheduler. The poll has an exponential back-off up to a maximum interval, and it has a total deadline.
 
+MCP has a standard form of this wake-up in its Events extension (Beta). A client subscribes to the events of a server, and the server supplies them by poll, push or webhook (verify).
+
 No process waits. This is exactly the `LongRunningFunctionTool` and the `ResumabilityConfig` of ADK. It is also the reason why ADK makes a distinction between `join_queue` and `check_queue`:
 
 - `join_queue` is long-running: the work continues after the return.
@@ -262,7 +273,7 @@ Rigid sequences are exactly the work that probabilistic models do incorrectly af
 
 ## 5. GCP building blocks — and the numbers that decide the design
 
-The numbers are from a check on 5 Sep 2026. Do a new check before you depend on them (see the "Verify" list at the end).
+The numbers are from a check on 5 Sep 2026. A second check on 2026-12-27 corrected the rows on Cloud Run jobs, Eventarc, Gemini, Agent Runtime, ADK 2 and Cloud Trace. Do a new check before you depend on them (see the "Verify" list at the end).
 
 ```mermaid
 flowchart LR
@@ -282,7 +293,7 @@ flowchart LR
 | Service | Role in a long-running agent | Limits and semantics to quote |
 |---|---|---|
 | **Cloud Run services** | the trigger: HTTP handlers for steps, approvals, callbacks and Pub/Sub push | The request timeout is 5 min by default, **maximum 60 min**. Instances scale to zero. There is no guarantee that an instance finishes its work after the response. For background work, use always-on CPU or Tasks. You can set the concurrency for each instance. Minimum instances prevent cold starts. |
-| **Cloud Run jobs** | one long step that you cannot divide (a 4-hour crawl) | The task timeout is 10 min by default, **up to 168 h (7 days)** for each attempt (GPU tasks: 1 h). You can set the tasks and the parallelism. You can set the retries for each task. Scheduler or the Jobs API can start a job. |
+| **Cloud Run jobs** | one long step that you cannot divide (a 4-hour crawl) | The task timeout is 10 min by default, **up to 168 h (7 days)** for each attempt. GPU tasks: 1 h in September 2026, up to 12 h in Preview from 2026-10-30 (verify). You can set the tasks and the parallelism. You can set the retries for each task. Scheduler or the Jobs API can start a job. |
 | **Cloud Tasks** | "wake run X for step N, not before T" | At-least-once. Cloud Tasks **de-duplicates named tasks**. The window is approximately 1 h–24 h, and it depends on how you created the queue. Think of the de-duplication as best-effort. `schedule_time` is up to **30 days** ahead. The retention is 31 days. 500 dispatches/s for each queue. A task is ≤ 1 MiB. Each queue has rate limits, concurrency limits and a retry back-off. HTTP targets with OIDC or OAuth tokens. The dispatch deadline for HTTP targets is up to 30 min. |
 | **Pub/Sub** | fan-out, a separation between schedulers and services, the entry point for events | At-least-once. You can set the retention up to 31 days. The ack deadline is 10–600 s. Exactly-once delivery is only for **pull** subscriptions (regional). Ordering keys. Dead-letter topics with a maximum number of delivery attempts. A push endpoint must ack within the deadline. Do the work fast, or give it to Tasks. |
 | **Cloud Scheduler** | the clock | Cron with a time zone. Retries. At-least-once. It can send a tick two times. Targets: HTTP, Pub/Sub, App Engine. |
@@ -292,11 +303,11 @@ flowchart LR
 | **Spanner** | the highest write rates, or global consistency across regions | Strong consistency, horizontal scale. More operations overhead and more cost. Give the reason for it. |
 | **Memorystore (Redis/Valkey)** | leases and counters with TTL at high rates | Sub-ms, but in memory. Never use it as the only copy of a journal. |
 | **Cloud Storage** | ADK artifacts (`gs://`), large tool outputs, memory files | Keep large payloads out of the prompt. Return a URI. |
-| **Eventarc** | wake-ups from GCS, Audit-log or Pub/Sub events | At-least-once. In ADK: `trigger_sources=["eventarc"]`. |
-| **Gemini on Vertex AI (Agent Platform)** | the model, the `google-genai` SDK, ADC auth, no API keys | A 1M-token context on Gemini 3.x. Structured output. Function calling. Preview aliases change frequently. Set one constant model id for each environment. |
-| **Agent Runtime** (Gemini Enterprise Agent Platform, old name Vertex AI Agent Engine Runtime) | a managed host for ADK and LangGraph agents with **Sessions** and **Memory Bank** | No container to own, a query API, and the platform manages the scale. Wake-ups must come from outside, through its query endpoint. ADK's trigger routes exist only when you host the FastAPI app yourself. |
-| **ADK 2 (Python)** | the framework: `App`, `ResumabilityConfig`, `EventsCompactionConfig`, `LongRunningFunctionTool`, `Workflow` with `@node(rerun_on_resume=…)`, `RequestInput`, `before_tool_callback`, session, artifact and memory services by URI, `runner.rewind_async` | Resume is **at-least-once** and best-effort. A resume loses the `temp:` state. The built-in Pub/Sub trigger route makes a *new* session for each message. |
-| **Cloud Logging / Trace / Monitoring** | run_id and step_id correlation, OpenTelemetry spans for each LLM call and each tool call | `trace_to_cloud=True` in ADK. Log-based metrics for the cost of each run. |
+| **Eventarc** | wake-ups from GCS, Audit-log or Pub/Sub events | At-least-once. In ADK: `trigger_sources=["eventarc"]` with `trigger_oidc_audience=…`. From ADK 2.12 (2026-10-13), the app does not start if a trigger route has no OIDC audience and no verifier (verify). |
+| **Gemini on the Gemini platform** (the former Vertex AI) | the model, the `google-genai` SDK, ADC auth, no API keys | A 1M-token context on Gemini 3.x and on Gemini 4 (verify). Structured output. Function calling. Preview aliases change frequently. Set one constant model id for each environment. |
+| **Agent Runtime** (the former Vertex AI Agent Engine, on the Gemini platform) | a managed host for ADK and LangGraph agents with **Sessions** and **Memory Bank** | No container to own, a query API, and the platform manages the scale. Wake-ups must come from outside, through its query endpoint. ADK's trigger routes exist only when you host the FastAPI app yourself. |
+| **ADK 2 (Python)** | the framework: `App`, `ResumabilityConfig`, `EventsCompactionConfig`, `LongRunningFunctionTool`, `Workflow` with `@node(rerun_on_resume=…)`, `RequestInput`, `before_tool_callback`, session, artifact and memory services by URI, `runner.rewind_async` | Resume is **at-least-once** and best-effort. A resume loses the `temp:` state. The built-in Pub/Sub trigger route makes a *new* session for each message (the same on ADK 2.17.1 of 2026-12-17, verify). |
+| **Cloud Logging / Trace / Monitoring** | run_id and step_id correlation, OpenTelemetry spans for each LLM call and each tool call | `trace_to_cloud=True` in ADK. ADK 2.13 (2026-10-22) changed the default span names. The `call_llm` span is gone, thus a dashboard that filters on it needs an update (verify). Log-based metrics for the cost of each run. |
 | **Secret Manager / IAM** | tool credentials, OIDC between services | One service account for each role. `--no-allow-unauthenticated`. IAP on the endpoints for people. |
 
 ### 5.1 Choosing the runtime (the decision everything else hangs on)
@@ -311,6 +322,38 @@ flowchart LR
 | Are there regulated side effects (money, PII writes)? | Add P3 gates in code, keys downstream and an audit journal that you can replay. |
 
 The general rule has two parts. Put durability in the platform (Workflows callbacks, Cloud Tasks schedules, Firestore transactions). Keep the agent code thin. A durable loop written by hand is for the case when the *model* must decide the next node.
+
+> **New on Google Cloud (Preview, 2026-08-27).** A Cloud Run instance is one dedicated container with no autoscaling.
+> It has a stable HTTPS URL and an automatic restart, and it runs for up to 7 days. It is applicable to one long-lived
+> agent process, but the journal is still necessary, because a restart loses the memory of the process. (verify)
+
+If the agent is on Agent Runtime, one long step does not need a separate Cloud Run job.
+
+> **New on Google Cloud (stage not confirmed, checked 2026-12-27).** An Agent Runtime query job
+> (`client.runtimes.run_query_job`) runs one query for up to 7 days with no open connection. It writes the output to
+> Cloud Storage, and it operates only on runtimes from 2026-04-22 or later. It makes one step longer, but it does not
+> replace the journal. (verify)
+
+### On Google Cloud
+
+The table at the start of §5 gives the services and their limits. The table in this section maps the parts of the durable loop to those services.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| The queue of steps (§3.2, P1) | Cloud Tasks, with one named task for each step | GA. Retry settings on each task: GA in gcloud from 2026-11-17 | [`cloud_tasks_queue.py`](lra-gcp/src/lra/adapters/gcp/cloud_tasks_queue.py) |
+| The lease and the reaper (§3.3) | A Firestore transaction takes the lease. Cloud Scheduler calls the reaper. | GA | [`firestore_store.py`](lra-gcp/src/lra/adapters/gcp/firestore_store.py) and the [Terraform](lra-gcp/infra/terraform/main.tf) |
+| The checkpoint store (§3.1) | Firestore. A change stream lets a consumer read each change, thus it is a candidate for an outbox. | GA. The `gcloud firestore change-streams` commands: GA from 2026-10-13 | The store is in [`lra-gcp`](lra-gcp/README.md). Change streams are not in a lab. |
+| Approval, suspend and resume (P3, P8) | An endpoint behind IAP, `await_callback` in Cloud Workflows, or `RequestInput` in ADK. ADK also has `@node(require_confirmation=True)`. | Workflows: GA. `require_confirmation` on a node: from ADK 2.12 (2026-10-13) | [`research_approval.yaml`](lra-gcp/workflows/research_approval.yaml), [notebook 04](lra-gcp/notebooks/04_adk_workflow.ipynb) |
+| The long wait (§1.1) | Cloud Tasks `schedule_time` (up to 30 days), or a Workflows callback (up to 1 year) | GA | [`cloud_tasks_queue.py`](lra-gcp/src/lra/adapters/gcp/cloud_tasks_queue.py), [`research_approval.yaml`](lra-gcp/workflows/research_approval.yaml) |
+| One long step (P7) | A Cloud Run job, or an Agent Runtime query job | Job: GA. GPU tasks above 1 h: Preview from 2026-10-30. Query job: not confirmed | not in a lab |
+| An idle agent *process* (§1.1) | Agent Substrate on GKE writes an idle agent to a snapshot and resumes it. | GA from November 2026, but Google's posts do not agree on the support for production | not in a lab |
+| The managed runtime for the agent (§6 D) | Agent Runtime, with Sessions and Memory Bank | Agent Runtime: available to all customers, from a Google post of 2026-07-29. Sessions and Memory Bank: GA | [`adk_agent_engine/`](lra-gcp/examples/adk_agent_engine/README.md) |
+
+Select by the owner of the next step. If the model selects it, use Cloud Tasks and Firestore, or an ADK `Workflow`. If the graph is static, use Cloud Workflows. If the team wants no container, use Agent Runtime. For a consumer that pulls work all the time, use a Cloud Run worker pool (GA in gcloud from 2026-04-14).
+
+A snapshot of a process decreases the cost of a wait, but it does not make a side effect idempotent. Thus the five invariants of §3 apply to each row. Google also announced Agent Compute Engine on 2026-10-22: one microVM for each agent, with pause and resume from snapshots. It has no Preview yet, thus do not put it in a design.
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -343,13 +386,23 @@ The Workflows YAML holds the graph: `parallel` fan-out, `await_callback` for peo
 ### C. ADK 2 on Cloud Run with Cloud SQL sessions (this repo's `lra-gcp/examples/adk_ticket_queue/`)
 The architecture has these parts:
 
-- `get_fast_api_app(session_service_uri="postgresql+asyncpg://…", artifact_service_uri="gs://…", trigger_sources=["pubsub"])` in one container.
+- `get_fast_api_app(session_service_uri="postgresql+asyncpg://…", artifact_service_uri="gs://…", trigger_sources=["pubsub"], trigger_oidc_audience="https://…")` in one container.
 - A `Workflow` graph with `RequestInput` interrupts.
 - Cloud Scheduler, which sends to Pub/Sub, which sends to `/wake`. The `/wake` endpoint resumes the session that *already exists*.
 
 **Pros:** interrupts, resume and compaction are native to the framework. You can develop on your computer with `adk web` and SQLite. The agent code is the same, byte for byte, on a laptop and on Cloud Run.
 
-**Cons:** resume is best-effort and at-least-once. Thus the tools must be idempotent in all cases. The framework changes fast (pre-GA configs). You still own the infrastructure code for wake-ups.
+**Cons:** resume is best-effort and at-least-once. Thus the tools must be idempotent in all cases. The framework changes fast: ADK moved from 2.10.0 (2026-09-24) to 2.17.1 (2026-12-17) in three months (verify). You still own the infrastructure code for wake-ups.
+
+> **New on Google Cloud (stable in ADK 2.14, 2026-11-04).** `ResumabilityConfig` and `EventsCompactionConfig` no
+> longer have the experimental mark, and a resume is still at-least-once and best-effort. A single `LlmAgent` or a
+> `Workflow` at the root can match a response to its paused call without the config. Sub-agents, and a crash in the
+> middle of a turn, still need it. (verify)
+
+Two integrations change the owner of the journal:
+
+- The Temporal plugin for ADK runs each model call and each tool call as a Temporal Activity. Thus Temporal holds the journal. The ADK documentation still calls this integration experimental (verify).
+- If you serve an ADK agent through A2A, the default task store is in memory. From ADK 2.16 (2026-12-03), it removes a finished task after 1 hour. Set `task_store_uri` for a store that stays after a restart (verify).
 
 D: the same ADK agent on **Agent Runtime**. Replace the runner. Keep the agent. Send the wake-ups from outside. This option is best when the team wants a managed surface and Memory Bank that are ready for use. `lra-gcp/examples/adk_agent_engine/` deploys one.
 
@@ -361,9 +414,16 @@ Scenario: 10,000 active runs/day. Each run has ≈ 12 LLM steps, 6 tool calls an
 
 * **Wake-ups:** 10k × (12 + 6 + polls ≈ 4) ≈ 220k Cloud Tasks/day. This is ≈ 2.5/s on average, and 25/s at the peak with a 10× burst. One queue (a ceiling of 500/s) is more than sufficient. Set `max_concurrent_dispatches` to protect Cloud Run.
 * **Firestore writes:** ≈ 2 saves per tool step + 1 per LLM step ≈ 24/run. This gives 240k writes/day, plus the keys. This quantity is small. The rate for each document is ≤ 1/s, because one run has one writer.
-* **Tokens:** 10k × 12 × 4.3k ≈ 520M tokens/day. At Flash-class pricing, this is single-digit thousands of dollars/month. At Pro-class pricing, it is an order of magnitude more. Say which steps need Pro (the planner, the critic). Send the other steps to Flash or Flash-Lite. Monitor tokens/sec and cost/run as first-class metrics, not as things that you add later.
+* **Tokens:** 10k × 12 × 4.3k ≈ 520M tokens/day. At Flash-class pricing, this is single-digit thousands of dollars/month. At Pro-class pricing, it is an order of magnitude more. Say which steps need Pro (the planner, the critic). Send the other steps to Flash or Flash-Lite. Monitor tokens/sec and cost/run as first-class metrics, not as things that you add later. At the list prices of 2026-12-27, 30 days cost approximately \$7,000 on Gemini 3.5 Flash-Lite and \$79,000 on Gemini 4 Argon. On 3.8 Flash, they cost approximately \$30,000 at its price from 2027-01-01 (verify). Thus the estimate for Flash-class pricing is correct only for Flash-Lite at these prices.
 * **Latency budget per step:** LLM p50 ~2–6 s, plus the tool, plus 2 Firestore round-trips. The approximate total is much less than the 5-min default of Cloud Run. Increase the timeout only for tools that you know are long, or move these tools behind P7.
 * **A run that waits costs nothing** except its storage and one scheduled task.
+
+No user waits for the answer of a nightly run. Thus such a run can accept a longer latency for a lower price.
+
+> **New on Google Cloud (GA, checked 2026-12-27).** The Deferred service tier runs the model turns of a background
+> agent on spare capacity at half the price. In ADK 2.10 and later, set `RunConfig(service_tier=ServiceTier.DEFERRED)`
+> on a Gemini model with `use_interactions_api=True`. Each turn waits in a queue while the process stays alive, thus
+> use a job or a worker, not a request handler. (verify)
 
 ---
 
@@ -618,9 +678,14 @@ The notebooks of the labs end with these questions. Each sketch is one possible 
 
 ## Verify before relying on it
 
-* The maximum task timeout of Cloud Run jobs (7 days as of Sep 2026, 24 h before that). Also the request timeout of services (60 min).
+A second check on 2026-12-27 compared the items below with ADK 2.17.1, gcloud 594.0.0 and the Google Cloud pages. It found the same limits for services, jobs without GPUs, Cloud Tasks and Workflows, and the same retention and ack deadline for Pub/Sub. The `docs.cloud.google.com` pages were available only as search extracts, thus read the page before you quote a limit.
+
+* The maximum task timeout of Cloud Run jobs (7 days as of Sep 2026, 24 h before that). GPU tasks: 12 h in Preview from 2026-10-30, from a search extract. Also the request timeout of services (60 min).
 * The text about the de-dup window of Cloud Tasks on the quotas page, and the maximum schedule time (30 days).
 * The default of Workflows `await_callback` (12 h), the maximum duration of an execution (1 year), and the quota for concurrent executions.
-* The current Gemini model ids on Vertex (3.x line: 3.8 Flash, 3.1 Pro, 3.5 Flash-Lite as of Sep 2026) and the pricing.
-* The product names: Gemini Enterprise Agent Platform / Agent Runtime (ex-Agent Engine). The ADK 2.x version, and if `ResumabilityConfig` / `EventsCompactionConfig` still have the experimental mark.
-* The scope of exactly-once delivery in Pub/Sub (pull only), the maximum retention (31 days) and the ack deadline (600 s).
+* The current Gemini model ids on Vertex (3.x line: 3.8 Flash, 3.1 Pro, 3.5 Flash-Lite as of Sep 2026) and the pricing. On 2026-12-27, the Gemini 4 family is current: Argon and Carbon (\$4.00 / \$20.00 per million input / output tokens), Neon (\$3.00 / \$15.00) and Hydrogen (\$1.50 / \$7.50). 3.8 Flash costs \$0.75 / \$3.75 through 2026-12-31, then \$1.50 / \$7.50.
+* The product names: the Gemini platform (before: Gemini Enterprise Agent Platform, Vertex AI) and Agent Runtime (before: Agent Engine). The API resource is still `ReasoningEngine`.
+* The ADK 2.x version (2.17.1 on 2026-12-17). `ResumabilityConfig` and `EventsCompactionConfig` are stable from 2.14. A trigger route needs an OIDC audience or a verifier from 2.12.
+* The scope of exactly-once delivery in Pub/Sub (pull only), the maximum retention (31 days) and the ack deadline (600 s). The check on 2026-12-27 did not find a page that confirms the first item.
+* New on 2026-12-27: the stage of Cloud Run instances (Preview), of Agent Runtime and its query jobs (not confirmed) and of Agent Substrate.
+* New on 2026-12-27: the models that support the Deferred tier. In the Gemini 4 generation, they are Argon, Carbon and Helium on global endpoints, but not Hydrogen. The Gemini 3.x models, and thus the default of the lab, also support it.

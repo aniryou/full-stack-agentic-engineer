@@ -2,6 +2,8 @@
 
 *The author wrote this primer on 5 September 2026, for the agent platform of Google Cloud. The sections have numbers, thus you can study one section at a time. Every section ends with "In one sentence" (the 30-second version). Most sections map to a module in `src/agentsec/` and a notebook in `notebooks/`. On that date, the author made sure that the facts about Google Cloud products agree with the documentation. Before you rely on the items in the Verify list (§13), examine them again.*
 
+*On 27 December 2026, a second check compared these product facts with the sources that §13 names.*
+
 ---
 
 ## 0. The mental model in one page
@@ -160,7 +162,11 @@ A good agent identity has the properties in this table. Google Cloud's Agent Ide
 | **Governable as a group** | Policy at fleet scale | `principalSet://…/attribute.platformContainer/aiplatform/projects/PROJECT_NUMBER` (all agents in a project), `…/attribute.platform/aiplatform` (all agents in the org) |
 | **Usable in all policy types** | Same controls as any principal | IAM allow and deny policies, Principal Access Boundary policies, VPC-SC ingress/egress rules |
 
-Today, these runtimes support Agent Identity: **Agent Runtime** (Agent Engine, resource type `reasoningEngines`), **Gemini Enterprise**, and **Cloud Run** (`gcloud beta run deploy … --functional-type=agent --identity-type=agent-identity`, and MCP servers with `--functional-type=mcp-server`). To deploy with the Python SDK, use `client.agent_engines.create(agent=AdkApp(agent), config={"identity_type": types.IdentityType.AGENT_IDENTITY, …})`. To deploy with ADK deploy, put `{"identity_type": "AGENT_IDENTITY"}` in `.agent_engine_config.json`. Inside the agent, Application Default Credentials transparently get the certificate-bound token from the metadata server. Thus `google.auth.default()` works with the agent identity, and you do nothing more.
+In September 2026, these runtimes supported Agent Identity: **Agent Runtime** (resource type `reasoningEngines`), **Gemini Enterprise**, and **Cloud Run** (`gcloud beta run deploy … --functional-type=agent --identity-type=agent-identity`, and MCP servers with `--functional-type=mcp-server`). Agent Runtime is the former Vertex AI Agent Engine. To deploy with the Python SDK, use `client.agent_engines.create(agent=AdkApp(agent), config={"identity_type": types.IdentityType.AGENT_IDENTITY, …})`. To deploy with ADK deploy, put `{"identity_type": "AGENT_IDENTITY"}` in `.agent_engine_config.json`. Inside the agent, Application Default Credentials transparently get the certificate-bound token from the metadata server. Thus `google.auth.default()` works with the agent identity, and you do nothing more.
+
+From October to December 2026, Compute Engine and GKE joined this list (verify). The SDK call also has a newer name: `agentplatform.Client(…).runtimes.create(…)`. In `google-cloud-aiplatform` 2.13.0, the `vertexai.Client` form that this lab uses still works, but it gives a deprecation warning (verify).
+
+> **New on Google Cloud (Compute Engine: gcloud flag GA, 2026-10-27).** From gcloud 591.0.0, `--identity-type=AGENT_IDENTITY` gives a Compute Engine instance an Agent Identity, but the IAM documentation still shows a Preview. On GKE, annotations on a Pod give the agent a SPIFFE ID with short-lived certificates. The sources disagree about the stage on GKE: GA from 2026-12-16 in the release notes, Preview on the documentation page. (verify)
 
 Know these two things:
 
@@ -191,6 +197,11 @@ Agent Identity does not replace the rest of Google Cloud IAM. You use them toget
 - **RFC 9449 DPoP**: on every request, the client proves that it has a private key, with a signed `DPoP` header (`htm`, `htu`, `iat`, `jti`, `ath`). The token carries `cnf.jkt`. A replayed bearer token without the key fails.
 - **RFC 8705 mTLS-bound tokens**: the token carries `cnf.x5t#S256` (certificate thumbprint). The resource server makes sure that the TLS client certificate matches. This is what "certificate-bound" means for Agent Identity.
 - **Credential Access Boundaries**: a downscoped Google access token, restricted to specific buckets/prefixes and permissions. It is the pattern for "give this tool call access to exactly one prefix for five minutes".
+- **ID-JAG** (Identity Assertion JWT Authorization Grant), the grant behind Cross-App Access: the enterprise's identity provider decides which agent can reach which application for which user. The agent gets an ID-JAG from that provider with an RFC 8693 token exchange. Then it exchanges the ID-JAG for an access token at the authorization server of the application. The user sees no consent screen for each application. ID-JAG is a draft of the IETF OAuth working group (verify).
+
+> **New on Google Cloud (Preview, 2026-10-27).** Google's STS can now do the delegation form of RFC 8693 in Workload Identity Federation. If a pool provider names actor providers (at most three), the STS accepts an `actor_token` and shows its claims under `act`. The date is that of the gcloud flag, and the Preview stage comes from a search extract. (verify)
+
+Two more IETF drafts are near this subject. Transaction tokens carry the user and the context of the call inside one trust domain, after the first exchange. Their content does not change on the way. The WIMSE working group has a draft on agent identity that builds on workload identity and OAuth (`draft-ietf-wimse-aims`). Neither one is an RFC on 2026-12-27 (verify).
 
 The reference implementation contains a small local STS. It does RFC 8693 exchange with an `act` claim, issues certificate-bound (`cnf.x5t#S256`) agent tokens, and verifies DPoP proofs. Thus you can *show* that a replay fails, in place of a description of the failure.
 
@@ -206,10 +217,12 @@ Design authorization as layers. Each layer fails closed, independently of the ot
 
 1. **Resource layer (IAM).** This layer makes the final decision. Bind the agent principal (or principalSet) to the narrowest roles on the narrowest resources. Use IAM Conditions for time limits and resource-name constraints. Use deny policies and PAB policies for "never, regardless of allows".
 2. **Runtime layer (ADK callbacks / plugin).** `before_tool_callback` sees the resolved tool name and arguments *before* execution. In this layer, you enforce tool allowlists, tiers (read/write/destructive), argument constraints, per-user scopes, budgets and human confirmation. If the callback returns a result, the runtime skips the tool. The reference implementation has a `SecurityPlugin` that does this for every agent in the runner.
-3. **Network layer (Agent Gateway + VPC Service Controls).** The gateway is the single egress point for traffic from an agent to a tool or another agent. IAP enforces IAM per SPIFFE ID on resources registered in Agent Registry (unregistered destinations must have `iap.resources.egressViaIAP`). VPC-SC perimeters accept agent identities in ingress/egress rules. They can also set conditions on MCP attributes: `mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`. For example, let an agent *read* from a Workspace MCP server, but deny `send_email`.
+3. **Network layer (Agent Gateway + VPC Service Controls).** The gateway is the single egress point for traffic from an agent to a tool or another agent. IAP enforces IAM per SPIFFE ID on resources registered in Agent Registry (unregistered destinations must have `iap.resources.egressViaIAP`). VPC-SC perimeters accept agent identities in ingress/egress rules. They can also set conditions on MCP attributes: `mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`. For example, let an agent *read* from a Workspace MCP server, but deny `send_email`. These names come from the announcement of June 2026. A search extract of the documentation page writes them in snake case, for example `mcp.tool.is_read_only`. Test the rule in dry-run mode before you enforce it (verify).
 4. **Model-side layer (Model Armor).** Model Armor screens prompts and responses (and, at the gateway, tool traffic). It looks for prompt injection/jailbreak, sensitive data, malicious URLs and RAI categories. Apply it as project **floor settings** plus per-request **templates**. The floor settings are a baseline that nobody can turn off. The request-level template takes precedence over the floor. The floor takes precedence over Gemini's built-in safety filters.
 
 As the agent developer, you control the runtime layer most. The resource and network layers are the layers that still hold if your code is incorrect.
+
+The call from an enforcement point to a decision point has a standard shape. The AuthZEN Authorization API 1.0 of the OpenID Foundation defines the request and the response. Secondary sources say that it became final in January 2026 (verify).
 
 ![One tool call goes through Model Armor, the decision of SecurityPlugin, the broker, Agent Gateway and VPC-SC, and the resource server.](figures/tool-call-enforcement-points.svg)
 
@@ -235,7 +248,11 @@ Do not let the agent hold one wide token. Use this pattern:
 
 Google's **Auth Manager** is that broker for outbound tools. It keeps API keys, 2-legged OAuth client credentials and end-user 3-legged OAuth tokens in a vault, as *auth providers* (`projects/P/locations/L/authProviders/NAME`). IAM controls the access to them (`roles/agentidentity.user` on the provider, granted to the agent principal).
 
+From gcloud 593.0.0 (2026-11-10), an auth provider has two more types: Cross-App Access (the ID-JAG flow of §3.5) and Connector Reference. The check on 2026-12-27 found no documentation of their launch stage (verify).
+
 In ADK, you register `GcpAuthProvider()` one time. Then you attach a `GcpAuthProviderScheme(name=…, scopes=[…])` to an `McpToolset` or an `AuthenticatedFunctionTool`. ADK gets the credential for each call and injects it. You can attribute every access to the agent's SPIFFE ID and, for 3LO, to the user.
+
+> **New on Google Cloud (gcloud commands GA, 2026-07-21).** You can examine and revoke the authorizations of one user. `gcloud agent-identity access-summaries` shows the user, the workload, the auth provider, the scopes and the first and last access, and `auth-providers revoke-authorization` stops the access of one user. The agent supplies the user ID in this summary, and Google makes no check of it, thus authenticate the user first. (verify)
 
 ### 4.4 Human-in-the-loop, done right
 
@@ -246,6 +263,8 @@ Confirmation is a control only if the person sees **what will execute**, not wha
 - **IAM deny policies**: "principalSet of all agents in project X can never call `storage.objects.delete` or `iam.serviceAccounts.*`", even if an allow gets through by mistake.
 - **Principal Access Boundary policies**: they limit which *resources* a set of principals can access at all. For example, agents in the sandbox folder can only reach resources in that folder.
 - **Org Policy custom constraints**: for example, make `identity_type = AGENT_IDENTITY` mandatory on `reasoningEngines`, or make Cloud Run agent services use agent identity. Custom constraints for Agent Identity became GA in August 2026. The exact resource fields belong on your Verify list.
+
+> **New on Google Cloud (Preview, 2026-11-21).** One Unified Access Policy holds allow rules and deny rules, and an agent principal (`principal://agents.global…`) is valid in its rules. IAM examines it together with the IAM policies that you have now. In the Preview, one policy binds to at most five organizations, folders or projects, and each takes at most five policies (64 KB, 100 rules). (verify)
 
 **In one sentence:** "I put policy at four layers. IAM is on the resource. A callback in the runtime sees the actual tool call. The gateway/perimeter is on the network, and Model Armor is on the model boundary. I classify tools into read, write and destructive, thus the runtime can deny by default and make confirmation necessary where it is important. Each tool call gets a credential scoped to that call from a broker, never a wide token that the agent holds all the time."
 
@@ -302,6 +321,8 @@ The full build of this control is in [07-application-agent-framework/sandboxed-e
 
 For multi-step tasks, make the agent produce a plan. The plan is the list of tool calls that the agent intends to make. Send the plan through the same policy engine as a dry run. Only after that, execute the plan step by step, with enforcement at each step. Budgets (tokens, tool calls, spend) and loop detection are part of this layer, because cascading failures (ASI08) are usually unbounded loops with valid credentials.
 
+On Google Cloud, a **Semantic Governance Policy** adds a related check at Agent Gateway (GA, December 2026, verify). You write a rule in natural language, and the gateway compares the proposed tool call with the intent of the user. If a deterministic rule can state the limit, keep the deterministic rule.
+
 **In one sentence:** "Prompt injection is a property of the medium, thus I do not rely on the model to resist it. I screen inputs and outputs with Model Armor floor settings. I tag and sanitize everything that comes back from tools, and I constrain arguments structurally. I put egress on an allowlist, and I keep destructive actions behind confirmation. If a hijacked model can only call read-only tools and a confirmation-gated refund, the injection is contained."
 
 ---
@@ -310,7 +331,7 @@ For multi-step tasks, make the agent produce a plan. The plan is the list of too
 
 ### 7.1 MCP: the server is an OAuth 2.1 resource server
 
-The MCP authorization specification (revision 2025-11-25) sets the roles. The **MCP client** is an OAuth 2.1 client, the **MCP server** is a **resource server**, and an **authorization server** issues tokens. The 2026-07-28 revision keeps the same model. It deprecates Dynamic Client Registration, and recommends Client ID Metadata Documents in its place. Know these requirements well, so that you can say them from memory:
+The MCP authorization specification (revision 2025-11-25) sets the roles. The **MCP client** is an OAuth 2.1 client, the **MCP server** is a **resource server**, and an **authorization server** issues tokens. The 2026-07-28 revision keeps the same model. It deprecates Dynamic Client Registration, and recommends Client ID Metadata Documents in its place. On 2026-12-27, it is still the newest dated revision (verify). Know these requirements well, so that you can say them from memory:
 
 - Servers **MUST** implement **Protected Resource Metadata** (RFC 9728) and advertise it. They use `WWW-Authenticate: Bearer resource_metadata="…"` on 401 and/or `/.well-known/oauth-protected-resource[/path]`. Clients find the authorization server from it (RFC 8414 or OIDC discovery).
 - Clients **MUST** use **PKCE (S256)**. If the AS metadata does not have `code_challenge_methods_supported`, they **MUST** refuse to continue.
@@ -338,7 +359,18 @@ sequenceDiagram
 
 The reference MCP server implements exactly this with the native auth of the `mcp` SDK (`TokenVerifier`, `AuthSettings(resource_server_url=…, required_scopes=…)`). It maps scopes to tools (`tickets:read` and `tickets:write`) and publishes `readOnlyHint`/`destructiveHint` annotations. As an option, it also enforces DPoP.
 
+The dated revisions of the MCP specification do not mention DPoP. An experimental extension, the *DPoP Profile for MCP*, went into the extension repository of MCP on 2026-12-01 (verify). With it, a server refuses a proof whose `iat` is more than 5 minutes from the current time, before or after. The reference server uses the same window (300 s). In the profile, a record of the `jti` values is optional. The reference server always keeps that record.
+
+Two stable MCP extensions give other ways to get the token (revision 2026-07-28, verify):
+
+- **OAuth Client Credentials**, for an agent with no user. The agent authenticates with a signed JWT (`private_key_jwt`, the recommended form) or with a client secret.
+- **Enterprise-Managed Authorization**, for an employee's agent. The enterprise approves the access, not each user. Its identity provider issues an ID-JAG (§3.5), and only the ID-JAG crosses to the domain of the MCP server. The authorization server of that domain exchanges it for an access token whose audience is the MCP server.
+
+An experimental extension of 2026-12-04 is for a workload that acts as itself. The workload shows a signed JWT (`typ: oauth-wag+jwt`) that it gets through its identity provider. It needs no client registration and no `client_id` (verify).
+
 On Google Cloud, you can host an MCP server on Cloud Run with `--functional-type=mcp-server`. This deployment registers the server in **Agent Registry**. Agents reach it through **Agent Gateway**. There, IAP enforces IAM on the registered MCP server resource, and VPC-SC can set conditions on `mcp.toolName` / `mcp.tool.isReadOnly`. ADK uses Google-hosted MCP endpoints (for example, BigQuery's) through `McpToolset` with a `GcpAuthProviderScheme`. Thus Auth Manager is the broker for the user's 3-legged token.
+
+> **New on Google Cloud (GA, 2026-11-24).** Google runs remote MCP servers for Gmail, Drive, Docs, Sheets, Slides, Calendar, Chat and Tasks, with permission checks, DLP checks and user confirmations. They refuse OAuth clients that are not agent clients, thus an agent needs its own OAuth client ID. AI agents must use these servers or the Workspace CLI in place of the Workspace REST APIs, and technical enforcement starts on 2027-02-01. (verify)
 
 ### 7.2 A2A: identity between agents
 
@@ -358,7 +390,7 @@ Design rules for multi-agent systems:
 ## 8. Data boundaries, network, and tenancy
 
 - **Perimeters.** Put the Agent Platform, the MCP servers, Secret Manager, the Agent Identity services (`agentidentity.googleapis.com`, `agentidentitycredentials.googleapis.com`), and the data stores in a VPC-SC perimeter. Use ingress/egress rules with agent principals. Route Google APIs through the restricted VIP. When you include Agent Platform in a perimeter, the perimeter automatically blocks the agents' public-internet access. You want this behavior by default. Add explicit egress for the few destinations that are legitimate.
-- **Private connectivity.** Agent Runtime supports PSC-interface network attachments and DNS peering for private tool endpoints. Cloud Run MCP servers must use internal ingress and IAM invoker bindings for the agent principal.
+- **Private connectivity.** Agent Runtime supports PSC-interface network attachments and DNS peering for private tool endpoints. Cloud Run MCP servers must use internal ingress and IAM invoker bindings for the agent principal. By default, a destination behind Agent Gateway needs a publicly trusted certificate. An *agent connectivity template* gives the gateway egress into your VPC, DNS peering and a trust config with your own CA. Terraform has all three from provider 8.5.0 (verify). An unconfirmed extract of the documentation says that VPC-SC covers a gateway only if you created it after 2026-09-08 with such a template (verify).
 - **Encryption and residency.** Use CMEK on Agent Engine (`encryption_spec.kms_key_name`), Secret Manager, logs and data stores. Select regions deliberately. Model Armor's Vertex integration and Agent Identity have region lists. The residency of the Auth Manager vault is not the same in all regions. For any regulated workload, put the residency of the Auth Manager vault on the Verify list.
 - **Tenancy.** Decide the isolation unit. One option is per-tenant agent deployments (strongest, most cost). The other option is shared agents with per-user delegation and per-tenant memory/session partitions. Sessions and Memory Bank must use the user/tenant as the key, and must never be searchable across tenants. RAG retrieval must be ACL-aware. That is, it runs under the user's delegated identity, or it filters by the user's entitlements *before* content reaches the model.
 - **Logs are data too.** Prompts and tool results often contain PII. Apply Sensitive Data Protection to what you log, and restrict log-bucket access.
@@ -391,7 +423,7 @@ On Google Cloud, this event joins native signals:
 - Cloud Audit Logs (with both identities for delegated actions),
 - **Agent Observability**, with traces of reasoning and tool calls,
 - **Agent Gateway** telemetry to Cloud Logging/Trace,
-- **Agent Anomaly Detection** and **Agent Threat Detection**,
+- **Agent Anomaly Detection** (GA, December 2026, verify) and **Agent Platform Threat Detection** (the former Agent Engine Threat Detection, Preview, verify),
 - the **Agent Security Dashboard** in Security Command Center (asset discovery, agent-model relationships, vulnerabilities).
 
 Propagate `traceparent` through MCP `_meta` and A2A calls. Then one trace goes from the user to the agent to the tool.
@@ -416,21 +448,37 @@ Treat instructions, tool lists and policies as versioned artifacts with review.
 
 *Solid arrows are request paths with the credential that crosses each boundary, and dashed arrows are audit and consent flows. Three PEPs are on the request path: the runtime in the teal box, the network at Agent Gateway, and the model at Model Armor. The fourth PEP, IAM on the destination resource, is in the governance plane at the top.*
 
-| Primer concept | Google Cloud control | In this repository |
-|---|---|---|
-| Agent as first-class principal | Agent Identity (SPIFFE, cert-bound tokens) | `agentsec.identity.AgentIdentity`, `certs.py`, Terraform `reasoning_engine.tf` (`identity_type = "AGENT_IDENTITY"`), `infra/scripts/deploy_mcp_cloud_run.sh` |
-| Own or delegated authority | ADC for own, Auth Manager 3LO for delegated, dual-identity audit logs | `identity/delegation.py`, `identity/auth_manager.py` (`LocalAuthManager`, which works with ADK `GcpAuthProvider`) |
-| Scoped credential per call | Auth Manager providers + IAM, STS/impersonation, Credential Access Boundaries | `identity/tokens.py` (RFC 8693 exchange, DPoP), `identity/downscope.py` |
-| Runtime PEP | ADK plugin callbacks | `policy/engine.py`, `policy/adk_plugin.py`, `policies/*.yaml` |
-| Human confirmation | ADK tool confirmation | `agents/tools.py`, `runtime.py` |
-| Model-side screening | Model Armor templates + floor settings | `guardrails/screening.py` (`LocalScreener` / `ModelArmorScreener`), Terraform `model_armor.tf` |
-| Untrusted content boundary | Model Armor at gateway, provenance | `guardrails/sanitize.py` |
-| Secrets | Auth Manager, Secret Manager, no SA keys | `secrets/store.py`, Terraform `secrets.tf`, `auth_provider.tf` |
-| MCP as resource server | Cloud Run MCP server + Agent Registry + IAP | `mcp/server.py`, `mcp/client.py`, Terraform `agent_registry.tf`, `cloudrun_mcp.tf` |
-| Gateway and perimeter | Agent Gateway, VPC-SC with agent principals and `mcp.*` attributes | Terraform `agent_gateway.tf`, `vpc_sc.tf` (opt-in), `infra/scripts/vpc_sc_mcp_rule.yaml` |
-| Envelope | Deny policies, PAB, custom constraints | Terraform `iam.tf`, `org_policy.tf` (opt-in) |
-| Audit and observability | Cloud Audit Logs, sinks, Agent Observability | `audit/log.py`, Terraform `logging.tf` |
-| A2A | Agent Card securitySchemes, signatures | `a2a/card.py`, `a2a/auth.py` |
+| Primer concept | Google Cloud control | Stage (2026-12-27, verify) | In this repository |
+|---|---|---|---|
+| Agent as first-class principal (§3.3) | Agent Identity (SPIFFE, cert-bound tokens) | Agent Runtime: GA, April 2026. Cloud Run: beta gcloud flags, 2026-09-01. | `agentsec.identity.AgentIdentity`, `certs.py`, Terraform `reasoning_engine.tf` (`identity_type = "AGENT_IDENTITY"`), `infra/scripts/deploy_mcp_cloud_run.sh` |
+| Agent identity on a runtime that you operate (§3.3) | Agent Identity on Compute Engine and on GKE | Compute Engine: gcloud flag GA, 2026-10-27, Preview in the documentation. GKE: GA on 2026-12-16 or Preview, the sources disagree. | not in a lab |
+| Own or delegated authority (§3.2) | ADC for own, Auth Manager 3LO for delegated, dual-identity audit logs | Auth Manager: GA, August 2026 (search extract). | `identity/delegation.py`, `identity/auth_manager.py` (`LocalAuthManager`, which works with ADK `GcpAuthProvider`) |
+| `act` and `may_act` (§3.5) | Actor tokens in Workload Identity Federation, with an optional CEL condition on the actor | Preview (search extract). In gcloud from 2026-10-27 | `identity/delegation.py` shows the same exchange with the local STS |
+| Consent by the enterprise, not by each user (§3.5, §4.3) | Cross-App Access providers in Auth Manager (ID-JAG) | In gcloud 593.0.0 (2026-11-10), launch stage unknown | not in a lab |
+| Scoped credential per call (§4.3) | Auth Manager providers + IAM, STS/impersonation, Credential Access Boundaries | Auth Manager: GA, August 2026 (search extract). STS, impersonation and boundaries: older features, no second check. | `identity/tokens.py` (RFC 8693 exchange, DPoP), `identity/downscope.py` |
+| Runtime PEP (§4.1) | ADK plugin callbacks | In ADK 2.17.1 (2026-12-17). | `policy/engine.py`, `policy/adk_plugin.py`, `policies/*.yaml` |
+| Human confirmation (§4.4) | ADK tool confirmation | In ADK 2.17.1 (2026-12-17). | `agents/tools.py`, `runtime.py` |
+| Model-side screening (§6.1) | Model Armor templates + floor settings | On Agent Gateway: GA, June 2026 (search extract). From gcloud 593.0.0 (2026-11-10), a policy can select a filter version. | `guardrails/screening.py` (`LocalScreener` / `ModelArmorScreener`), Terraform `model_armor.tf` |
+| Untrusted content boundary (§6.1) | Model Armor at gateway, provenance | On Agent Gateway: GA, June 2026 (search extract). | `guardrails/sanitize.py` |
+| Secrets (§5) | Auth Manager, Secret Manager, no SA keys | Auth Manager: GA, August 2026 (search extract). Secret Manager: no second check. | `secrets/store.py`, Terraform `secrets.tf`, `auth_provider.tf` |
+| MCP as resource server (§7.1) | Cloud Run MCP server + Agent Registry + IAP | Cloud Run: beta gcloud flags, 2026-09-01. Agent Registry: v1 API, its skills GA in December 2026. | `mcp/server.py`, `mcp/client.py`, Terraform `agent_registry.tf`, `cloudrun_mcp.tf` |
+| Tools that Google hosts (§7.1) | Workspace MCP servers, and MCP servers for Cloud Run, AlloyDB, Bigtable, Cloud SQL, Firestore and Spanner | Workspace: GA, 2026-11-24. The others: GA, April 2026. | not in a lab |
+| Gateway and perimeter (§4.1, §8) | Agent Gateway, VPC-SC with agent principals and `mcp.*` attributes | Gateway egress: GA, June 2026 (search extract). Gateway on GKE: Preview. VPC-SC with agent principals: GA, August 2026 (search extract). Its MCP conditions: announced 2026-06-27. | Terraform `agent_gateway.tf`, `vpc_sc.tf` (opt-in), `infra/scripts/vpc_sc_mcp_rule.yaml` |
+| Private destinations (§8) | Agent connectivity templates of Agent Gateway | Terraform provider 8.4.0 (2026-09-22), private CA from 8.5.0 (2026-09-29) | not in a lab |
+| Envelope (§4.5) | Deny policies, PAB, custom constraints | IAM allow and deny for agents: GA, May 2026. PAB: Preview on 2026-05-06, no newer source. Custom constraints: GA, August 2026 (search extract). | Terraform `iam.tf`, `org_policy.tf` (opt-in) |
+| Allow and deny in one policy (§4.5) | Unified Access Policies | Preview, 2026-11-21 | not in a lab |
+| Audit and observability (§9) | Cloud Audit Logs, sinks, Agent Observability | Anomaly Detection: GA, December 2026. Audit logs and Observability: no second check. | `audit/log.py`, Terraform `logging.tf` |
+| A2A (§7.2) | Agent Card securitySchemes, signatures | A2A specification v1.0.1 (2026-05-26). | `a2a/card.py`, `a2a/auth.py` |
+
+Some stages come only from search extracts of the documentation or from secondary sources. These are the stages of Agent Gateway egress, Model Armor, Auth Manager and the custom constraints. The same is true for VPC-SC with agent principals, actor tokens, Agent Identity on GKE and the Preview on Compute Engine.
+
+Three decisions are yours in this layer:
+
+- **The runtime.** Agent Identity gives a SPIFFE principal on each runtime. Thus the IAM policy names an agent principal on each of them. Compare the stage of Agent Identity on each runtime before you select one.
+- **Who approves the access to a tool.** With 3-legged OAuth, each user gives consent. With Cross-App Access, the identity provider of the enterprise decides, and the user sees no consent screen for each tool.
+- **How private destinations connect.** The default gateway needs a publicly trusted certificate at each destination. For a private CA or a private network, use a connectivity template.
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -513,17 +561,27 @@ The practice notebooks (`notebooks/*_practice.ipynb`) include deliberately flawe
 - **VPC-SC**: VPC Service Controls perimeter.
 - **CAB**: Credential Access Boundary (downscoped token).
 - **WIF**: Workload Identity Federation.
+- **ID-JAG**: Identity Assertion JWT Authorization Grant (Cross-App Access). The enterprise identity provider issues it.
 
 ---
 
 ## 13. Verify list (re-check before relying on it)
 
-- The GA/preview status and any renames of: Agent Identity, Auth Manager, Agent Gateway, Agent Registry, Agent Sandbox, Agent Anomaly/Threat Detection, IAP for agents.
-- The exact `gcloud` syntax for `agent-identity auth-providers create` and `run deploy --functional-type/--identity-type`.
-- Terraform provider support for `google_agent_identity_auth_provider`, `google_agent_registry_service`, `google_iap_agent_registry_mcp_server_iam_member`, `google_network_services_agent_gateway`, `google_vertex_ai_reasoning_engine.spec.identity_type` (present in provider 8.1.0 when the author wrote this primer).
-- The availability and syntax of the VPC-SC MCP attributes (`mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`) in ingress/egress rules.
+The items are from 5 September 2026. The second check, on 27 December 2026, used gcloud 594.0.0, the Terraform provider 8.12.0, ADK 2.17.1, the MCP repositories and Google Cloud blog posts. The documentation site was not reachable. Thus a stage that only the documentation gives comes from a search extract.
+
+- The GA/preview status and any renames of: Agent Identity, Auth Manager, Agent Gateway, Agent Registry, Agent Sandbox, Agent Anomaly/Threat Detection, IAP for agents. The table in §10 has the stages of 2026-12-27.
+- The exact `gcloud` syntax for `agent-identity auth-providers create` and `run deploy --functional-type/--identity-type`. On gcloud 594.0.0, the first command is GA and the second needs `gcloud beta`.
+- Terraform provider support for `google_agent_identity_auth_provider`, `google_agent_registry_service`, `google_iap_agent_registry_mcp_server_iam_member`, `google_network_services_agent_gateway`, `google_vertex_ai_reasoning_engine.spec.identity_type` (present in provider 8.1.0 when the author wrote this primer). Later versions add `google_cloud_run_v2_service.template.workload_identity_config` (8.4.0), its `functional_type` (Beta, in `google-beta`) and `google_agent_identity_auth_provider_iam_member` (8.9.0).
+- The availability and syntax of the VPC-SC MCP attributes (`mcp.toolName`, `mcp.method`, `mcp.tool.isReadOnly`) in ingress/egress rules. The announcement and the documentation page spell them differently (§4.1).
 - The regions and the file/PDF limitations of the Model Armor and Vertex integration. The enforcement modes of floor settings.
-- The current MCP spec revision in force (2025-11-25 or 2026-07-28), and if the ADK/`mcp` SDK versions that you cite support it. The DCR deprecation.
-- The A2A version pinned by the a2a-sdk release that you cite (v1.0 spec when the author wrote this primer).
+- The current MCP spec revision in force (2025-11-25 or 2026-07-28), and if the ADK/`mcp` SDK versions that you cite support it. The DCR deprecation. On 2026-12-27:
+    - The newest dated revision is 2026-07-28. The release cycle gives March 2027 for the next one.
+    - The `mcp` SDK is at 2.4.1 (2026-12-23), and this lab uses 1.x. ADK 2.8 accepted only `mcp` 1.x. ADK 2.9.0 (2026-09-10) and later accept 1.x and 2.x.
+    - The MCP draft makes revision -03 of the Client ID Metadata Documents draft mandatory. The 2026-07-28 revision links revision -00.
+    - MCP cites draft -13 of OAuth 2.1. The newest draft is -18, and OAuth 2.1 is not an RFC.
+- The DPoP Profile for MCP and the workload identity extension: experimental, and not in a dated revision.
+- The two extra provider types of Auth Manager, and the client libraries that support actor tokens. A search extract names only the Google Auth Library for Java.
+- The ADK version. ADK 2.12.0 (2026-10-13) stops a leak of OAuth 2.0 secrets through the `/run` endpoints. ADK 2.17.0 (2026-12-15) makes sure that the OAuth `state` is correct when a session resumes. Thus a custom client that returns an access token or a bare authorization code must also send `oauth2.state`.
+- The A2A version pinned by the a2a-sdk release that you cite (v1.0 spec when the author wrote this primer). The specification is at v1.0.1 (2026-05-26), and `a2a-sdk` is at 1.4.1 (2026-12-08).
 - The text of the OWASP Agentic Top 10 (2026 edition, published December 2025).
 - Auth Manager regional/data-residency notes and pricing.

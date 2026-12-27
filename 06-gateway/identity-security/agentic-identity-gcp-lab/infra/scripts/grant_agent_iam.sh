@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Grant the agent principal everything it needs — and nothing more — with gcloud.
 #
-# Terraform (infra/terraform/iam.tf & friends) manages the same bindings except one: the
-# provider (google 8.1.0) has no IAM resource for Auth Manager auth providers, so
-# roles/agentidentity.user is granted here. The rest is repeated so this script is a complete,
+# Terraform (infra/terraform/iam.tf & friends) manages the same bindings except one:
+# roles/agentidentity.user on the Auth Manager auth provider is granted here. The provider has a
+# resource for it since google 8.9.0 (google_agent_identity_auth_provider_iam_member); the lab
+# keeps this script, because nobody applied that resource on 2026-12-27 (verify). The rest is repeated so this script is a complete,
 # idempotent reference of "what an agent gets" (primer §4.5), e.g. for migrating an agent from a
 # service account to Agent Identity: the new principal inherits nothing (docs/sources.md).
 #

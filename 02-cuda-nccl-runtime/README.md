@@ -30,7 +30,7 @@ This layer is the software that changes raw GPUs into a multi-GPU compute substr
 ## Start here
 
 1. Read the one-minute version of [`cuda-and-nccl/PRIMER.md`](cuda-and-nccl/PRIMER.md#the-one-minute-version). It is one page.
-2. Run `cd cuda-and-nccl/cuda-nccl-core && python3 -m pytest -q`. It runs 141 tests in about 30 s, with numpy only.
+2. Run `cd cuda-and-nccl/cuda-nccl-core && python3 -m pytest -q`. It runs 154 tests in about 30 s, with numpy only.
 3. Open [`01_simt_warps_and_memory`](cuda-and-nccl/cuda-nccl-core/notebooks/01_simt_warps_and_memory.ipynb)
    on your computer, or through its Colab link in "Run in Colab". The [topic README](cuda-and-nccl/README.md) gives the full order.
 
@@ -50,9 +50,9 @@ deployment, and it is optional.
 
 ```bash
 cd 02-cuda-nccl-runtime/cuda-and-nccl/cuda-nccl-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q    # 141 tests, ~30 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q    # 154 tests, ~30 s
 cd ../cuda-nccl-lab
-python3 -m pip install -r requirements.txt && python3 -m pytest -q    # 130 pass, 3 skip; ~50 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q    # 132 pass, 3 skip; ~50 s
 python3 -m gpurt.dist.bench --backend pipes --nranks 2 -e 4M          # a real ring all-reduce, no GPU
 ```
 
@@ -71,14 +71,22 @@ You can also open any notebook in Colab through its link in the "Run in Colab" s
   kernels, CUDA Graphs and TP all-reduces inside an engine. Layer 05 ([`05-orchestrator`](../05-orchestrator/README.md))
   has KV transfer over the same fabrics.
 
+**On Google Cloud.** The [primer](cuda-and-nccl/PRIMER.md#on-google-cloud) maps this layer to Google Cloud products,
+and [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#02--cuda-nccl-and-runtime) has the table. Managed DRANET (GA, April 2026,
+verify) changes how a multi-node job gets its NICs. A Pod on GKE claims them, and NCCL sees only the NICs of that
+claim. GPU Health Recovery (Preview, 2026-12, verify) changes the triage of a fault on A4X and A4X Max. It finds the
+GPU or the node at fault and recommends one step, but a person does that step.
+
 ## Going further / caveats
 
 - The core is a simulation. It is a model of documented NVIDIA behaviour. The lab marks its T0 model output as
   predictions, and its sample tool outputs as illustrative. For real measurements, a GPU is necessary. You can use a GPU at
-  no cost on Colab or Kaggle (2 × T4, PCIe only). A rented NVLink box costs approximately $2–25 for an hour (verify).
+  no cost on Colab or Kaggle (2 × T4, PCIe only). For an hour, a rented NVLink box costs
+  approximately \$2–10 (two GPUs) or \$35–37 (eight H100 GPUs) (verify, December 2026).
 - The GKE deployment is optional. GPU pools scale from zero. The idle cluster costs a few dollars a day (verify).
   `terraform destroy` ends it. For the prices, see [`COMPUTE.md`](../COMPUTE.md).
 - The driver tables, MIG profiles, DCGM field lists and versions have the date 2026-09-26 and the tag (verify).
+  The primer also gives the results of a second check on 2026-12-27. The tables and the pins of the labs stay.
 
 <!-- colab-links:start -->
 ## Run in Colab

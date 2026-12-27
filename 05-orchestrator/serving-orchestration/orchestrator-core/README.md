@@ -7,7 +7,7 @@ autoscaling signal and which split a workload needs, before you spend GPU hours.
 
 ## Start here
 
-1. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 66 tests in about 30 s, offline.
+1. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. It runs 80 tests (1 skipped) in about 30 s, offline.
 2. Run the [snippet in "Run it"](#run-it). It compares power of two choices with the llm-d-style endpoint picker on
    agent sessions. In less than a second, it prints the hit rate and the TTFT p95 (simulated).
 3. Open [`notebooks/01_why_llm_load_balancing_is_different.ipynb`](notebooks/01_why_llm_load_balancing_is_different.ipynb).
@@ -43,7 +43,7 @@ The worked answers are in [`solutions/`](solutions/).
 ```bash
 cd orchestrator-core
 python3 -m pip install -r requirements.txt   # only to run the notebooks and tests; the library is stdlib-only
-python3 -m pytest -q                          # 66 tests, ~30 s
+python3 -m pytest -q                          # 80 tests (1 skipped), ~30 s
 python3 -m jupyterlab notebooks               # do the exercises
 ```
 
@@ -93,6 +93,8 @@ each item where it is important.
   scale-down, the real HPA counts such a pod at the target. Flow
   control examines the TTL of a request when the request gets to the head of the router queue.
 - **Adapter loads cost an illustrative 0.2 s** that stalls the step (`EngineProfile.lora_load_s`).
+- **The endpoint picker has the shape of llm-d Router v0.10.0.** `WeightedScorer` breaks ties at random. From
+  v0.11.0, the router gives equal scores a turn each, and it also filters out saturated endpoints by default (verify). The weights, the scorers and the TTFT gate are the same.
 
 `replica.engine_profile()` derives the engine profiles `L4_8B` and `H100_8B` from spec-sheet numbers (verify them
 against the device catalogue of layer 01). The simulator stops where real systems start. It has no network, no

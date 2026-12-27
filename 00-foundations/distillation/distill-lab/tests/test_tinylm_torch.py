@@ -59,20 +59,36 @@ def full_run():
     return T.run(T.DistillConfig(), log=lambda *a: None)
 
 
+LEARNED = 0.52    # accuracy: in 41 measured runs, no distilled student ended between 0.461 and 0.578
+
+
+def check_claims(run):
+    """What held in every one of the 41 runs of tools/torch_sensitivity.py (its docstring has the table)."""
+    s = {m: v["final"] for m, v in run["students"].items()}
+    t, hard, distilled = run["teacher"]["eval"], s["hard"], ("kd", "seqkd", "gkd")
+    # the habit: every distilled student writes the scratchpad, whether or not it already gets the sums right
+    assert hard["full"] < 0.4 < t["full"]
+    for m in distilled:
+        assert s[m]["full"] > hard["full"] + (0.1 if m == "gkd" else 0.2) and s[m]["length"] > hard["length"] + 2
+    assert s["seqkd"]["full"] > t["full"] and run["data"]["seqkd"]["full_after"] > run["data"]["seqkd"]["full_before"]
+    # the copy: true of each student that learned the sums within the budget, and at least one always did
+    learned = [m for m in distilled if s[m]["accuracy"] >= LEARNED]
+    assert learned
+    for m in learned:
+        assert s[m]["agree"] > hard["agree"] and s[m]["kl"] < hard["kl"] and s[m]["accept"] > hard["accept"]
+        assert s[m]["accuracy"] > hard["accuracy"] + (0.3 if m == "seqkd" else 0.2)
+    if "gkd" in learned and "kd" in learned:
+        assert s["gkd"]["rkl"] < s["kd"]["rkl"]
+
+
 @pytest.mark.slow
 def test_the_default_run_separates_the_four_students(full_run):
-    """The lab's claims, on a live run: every distilled student copies the teacher better than hard labels; the
-    verifier-filtered SeqKD student inherits the teacher's scratchpad and beats hard labels on accuracy; GKD is
-    the closest copy on the student's own samples."""
-    s = {m: v["final"] for m, v in full_run["students"].items()}
-    t = full_run["teacher"]["eval"]
-    for m in ("kd", "seqkd", "gkd"):
-        assert s[m]["agree"] > s["hard"]["agree"] and s[m]["kl"] < s["hard"]["kl"] and s[m]["accept"] > s["hard"]["accept"]
-        assert s[m]["full"] > s["hard"]["full"] + 0.2 and s[m]["length"] > s["hard"]["length"] + 2
-    assert s["seqkd"]["accuracy"] > s["hard"]["accuracy"] + 0.3 and s["kd"]["accuracy"] > s["hard"]["accuracy"] + 0.2
-    assert s["gkd"]["rkl"] < s["kd"]["rkl"] and s["gkd"]["kl"] == min(x["kl"] for x in s.values())
-    assert full_run["data"]["seqkd"]["full_after"] > full_run["data"]["seqkd"]["full_before"]
-    assert s["hard"]["full"] < 0.4 < t["full"]
+    """The lab's claims, on a live run: every distilled student inherits the teacher's scratchpad (SeqKD, on
+    verifier-filtered samples, writes it more often than the teacher), and every student that learned the sums within
+    the budget copies the teacher better than hard labels and beats them on accuracy; GKD is then closer to the teacher
+    than KD on the student's own samples. Which students learn in time, and which one has the lowest KL, change with
+    the torch build, the CPU and the thread count, so neither is asserted."""
+    check_claims(full_run)
 
 
 @pytest.mark.slow

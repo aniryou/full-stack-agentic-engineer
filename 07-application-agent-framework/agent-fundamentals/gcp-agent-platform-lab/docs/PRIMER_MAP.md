@@ -38,7 +38,7 @@ The primers that the table refers to, with links relative to this file:
 | Safety and prompt injection | 11, 14 §6 | `security/injection.py`, `evals/safety.py` | 11 screening regexes, DataBlock escaping, ActionPolicy check | Identity §6 and Sandbox §1 |
 | Rollout and change | 14 §8 | — | — | Scaling §7 |
 | The numbers: token cost, peak TPM, Little's law, latency budgets, vector sizing | 12, 09 | `estimation/calc.py`, `observability/metrics.py` (`PriceTable`) | 12 token_cost with cache share, peak TPM and concurrency, latency budget, vector sizing | Scaling §3 and Vectors §7 |
-| Google's stack | [`LAB_TO_ADK.md`](LAB_TO_ADK.md), [`GEMINI_ADAPTER.md`](GEMINI_ADAPTER.md) | `llm/gemini.py` | — | Identity §10 |
+| Google's stack | [On Google Cloud](../README.md#on-google-cloud), [`LAB_TO_ADK.md`](LAB_TO_ADK.md), [`GEMINI_ADAPTER.md`](GEMINI_ADAPTER.md) | `llm/gemini.py` | — | Identity §10 |
 | How to read code for defects | 13 | — | 13 Exercise A (agent loop), Exercise B (retrieval), six drills | Vectors §12 |
 | Worked design: a bank customer-service agent | 14 | everything | 14 E1–E6 | — |
 | Worked design: an MCP layer over legacy systems of record | 05, 14 §3 | `mcp/*` | 05 policy with condition, 14 E1 | Identity §7 |

@@ -1,7 +1,7 @@
 # Distillation: teaching a small model what a large one knows, and what the student saves in serving
 
 *A primer for 00-foundations (module 00.6). Snapshot: September 2026, with a second check of the versions, the results
-and the prices on 2026-10-30. Each product fact has a date and the tag (verify). Each formula has a worked number and names the function in [`distill-core/`](distill-core/) (package
+and the prices on 2026-10-30 and a third check on 2026-12-27. Each product fact has a date and the tag (verify). Each formula has a worked number and names the function in [`distill-core/`](distill-core/) (package
 `distillcore`) that calculates it.*
 
 *Toy numbers are exact (the core enumerates the output space), or they come from seeded runs of small numpy models,
@@ -276,6 +276,11 @@ SeqKD needs no logits, so it works through any API. It is the recipe behind the 
 off-policy stage of the strong-to-weak distillation of Qwen3. The recipe and its numbers are in the
 [RL primer §1 and §5](../rl-and-thinking-models/PRIMER.md#5-thinking-models).
 
+> **New on Google Cloud (stage not confirmed, checked 2026-12-27).** On the Gemini platform (the former Vertex AI), a
+> managed service generates a teacher's answers to your prompts and tunes a student on them. The types of the SDK have
+> no field for logits or for scores of the student's samples, so read it as SeqKD. This check did not read Google's
+> documentation, so the permitted models are not confirmed. (verify)
+
 **The pipeline and its bookkeeping** (`seqkd.pipeline()`) has four stages:
 
 1. Generate $n$ samples per prompt at a temperature.
@@ -341,6 +346,17 @@ $9.00 per million output tokens (the 06 lab's Gemini 3.5 Flash price, dated 2026
 $1,800. Generation on the 32B, self-hosted on two H100s, at §9's roofline cost, makes it $177.91. The price pages of
 2026-10-30 also list newer Flash models at lower prices (verify). At $3.75 per million output tokens, the teacher's
 tokens cost $750.
+
+That \$3.75 is the introductory price of Gemini 3.6 to 3.8 Flash, and it ends on 2026-12-31. From 2027-01-01, these
+models cost \$7.50 per million output tokens, so the same teacher's tokens cost \$1,500 (verify). A teacher run is
+offline work, and the Batch and Flex modes cost half of the standard price. Thus the bill is \$900 on Gemini 3.5 Flash,
+and \$750 on Gemini 3.8 Flash from 2027-01-01 (checked 2026-12-27, verify). These bills do not include the prompt
+tokens. The output price includes the reasoning tokens, so you pay for the full trace of a teacher that thinks.
+
+> **New on Google Cloud (GA, November 2026).** The Deferred tier runs work that can wait, also multi-turn agent loops,
+> at half of the standard price. On Gemini 4, the price page gives it for Argon and Carbon on the global endpoint, but
+> not for Hydrogen. At \$10 per million output tokens on Argon, a teacher writes the 2 × 10⁸ tokens of the example for
+> \$2,000. (verify)
 
 SFT of the 1.5B student for one epoch is
 6·N·D = 1.85 × 10¹⁸ FLOPs ([transformer primer §6.2](../transformers/docs/transformer-primer.md#62-what-scale-means)).
@@ -459,6 +475,11 @@ On the same enumerable task, the per-token estimator has a bias for the sequence
 the gradient's norm, because it does not include how a token changes the states after it. But its variance is lower
 (total variance 1.86 against 3.15 per batch of 64).
 
+> **New on Google Cloud (open source, checked 2026-12-27).** Tunix, Google's JAX library for post-training, has an
+> on-policy recipe that distils Qwen3-8B into Qwen3-0.6B on GKE, with TPU v5p slices. A teacher in vLLM scores each token
+> that the student sampled. The advantage is the $r_t$ of this section, and you can add the advantage of GRPO to it.
+> (verify)
+
 ### Cost, tokenizers and TRL
 
 **Compute per student token.** In on-policy distillation, the teacher never generates. It gives a score to the
@@ -482,12 +503,25 @@ The tinker-cookbook recipe distils Qwen3.5-9B-Base from Qwen3.5-9B, a teacher of
 Both results compare against a teacher that already exists. The training cost of that teacher is not in either
 number.
 
+The tinker service retired the Qwen3.5-9B-Base student on 2026-12-14, and the recipe now uses other models (verify).
+The numbers above stay as a record of the published run.
+
 **The shared-tokenizer requirement.** For per-token scores, the teacher must read the tokens of the student. TRL's
 GKD raises an error if the `vocab_size` of the two configs is different (verify). Qwen2.5-7B and larger have 152,064,
 against 151,936 for the small Qwen2.5 and all Qwen3 models (verify). Thus you cannot use GKD to distil a 0.5B from a
 7B, but the token ids match. The cross-tokenizer methods are in §6.
 
-**TRL, concretely (1.14.0, the version that the lab pins; the same on 1.17.0 of 2026-10-29, verify).**
+**The teacher can be the student itself.** In self-distillation with a privileged context (SDFT and SDPO,
+arXiv:2601.19897 and 2601.20802, verify), the teacher is the student with a better prompt. The prompt has a worked
+solution, a hint or the feedback on a failed attempt. The student without that context learns from the per-token scores.
+You need no larger model, and the vocabulary matches by construction.
+
+**One student can have several teachers.** In multi-teacher on-policy distillation (MOPD, arXiv:2606.30406, verify), you
+first train one RL expert per domain. Then a key on each prompt selects the expert that scores the student's samples.
+Thus you merge the experts without one RL run that mixes the rewards of all the domains.
+
+**TRL, concretely (1.14.0, the version that the lab pins; the same on 1.17.0 of 2026-10-29
+and on 1.20.0 of 2026-12-09, verify).**
 `GKDConfig`/`GKDTrainer` are experimental: `from trl.experimental.gkd import GKDConfig, GKDTrainer`. Their defaults
 are `lmbda=0.5`, `beta=0.5`, `temperature=0.9`, `max_new_tokens=128` and
 `seq_kd=False`. The `temperature` sets only the sampling, and the loss runs at T = 1. $\lambda$ is a per-batch coin flip. From 1.17.0, `GKDTrainer` logs a hint to move to
@@ -496,6 +530,18 @@ are `lmbda=0.5`, `beta=0.5`, `temperature=0.9`, `max_new_tokens=128` and
 `DistillationTrainer` / `DistillationConfig` are stable API (`from trl import …`). They are always on-policy, with
 `beta=1.0` (reverse KL) by default, `max_completion_length=512`, and `temperature=1.0` applied to both logits. Their
 quick start distils exactly Qwen2.5-0.5B-Instruct from Qwen2.5-1.5B-Instruct (verify).
+
+**What TRL 1.20.0 adds (2026-12-09, verify).** The defaults above are the same. There are four changes:
+
+- `DistillationTrainer` takes several teachers. A `teacher_id` column selects one teacher for each example, and all the
+  teachers must have the vocabulary of the student.
+- `DistillationTrainer` distils multi-turn tool use through `environment_factory`. The loss masks the tokens of the tool
+  results, and `max_completion_length` is the limit for the full episode.
+- `GKDTrainer` now normalises the loss by the completions that it generates. Do not compare the loss curve of an
+  on-policy run with a curve from 1.14.0.
+- The default of `pad_to_multiple_of` in `DistillationConfig` is now `"auto"`, not `None`.
+
+Change the two pins together: TRL 1.20.0 accepts vLLM 0.23.0 to 0.35.x, but not 0.36.0 (verify).
 
 A served teacher gives the necessary log-probabilities through the `prompt_logprobs` of vLLM. `--max-logprobs` sets
 the limit, with a default of 20 (verify). Full-vocabulary distributions through an API are not practical. Thus API
@@ -507,6 +553,10 @@ teachers support the sampled-token reward, not full logit KD.
 Thus what a small student takes from the teacher is its **procedure**: its format, its steps and how long it thinks.
 The toy of the core uses the ThinkTask formula of rlcore. The model thinks $L$ tokens, and then it answers. The
 answer is correct with probability $1 - e_0 \cdot (1 - q)^L$ ($e_0 = 0.8,\; q = 0.1$, at most 32 tokens).
+
+Make sure that the trace is in the target. The original chat template of the DeepSeek-R1 distills removes everything up
+to `</think>` from an assistant message. TRL replaces it with a training template that keeps the reasoning (docs of TRL
+1.20.0, verify). With a different trainer, print one row after the template and read it before you train.
 
 ```mermaid
 flowchart LR
@@ -637,7 +687,8 @@ methods work across tokenizers (all verify):
 - Universal Logit Distillation compares sorted probability vectors instead of aligned tokens.
 - TRL's experimental GOLD trainer aligns text spans and merges their logits (`use_uld_loss`). From TRL 1.17.0, it also
   has X-Token, an off-policy cross-tokenizer loss with a precomputed projection matrix (`xtoken_loss_type`, verify).
-- The `use_heterogeneous_vocab` of vLLM lets a draft of another vocabulary propose greedily.
+- The `use_heterogeneous_vocab` of vLLM lets a draft of another vocabulary propose greedily. Version 0.34.0
+  (November 2026) removed this option (§7, verify).
 
 Sequence-level distillation goes around the problem fully, because text is text. This is one reason why it is the
 most used method in practice.
@@ -733,13 +784,19 @@ Medusa adds decoding heads to the target itself, and it reports 2.2–3.6× (ver
 When the original data is not available, Medusa uses "self-distillation".
 
 With vLLM 0.30.0 (the version that the lab pins, verify), you serve these designs through `--speculative-config`. Its
-`"method"` is one of `draft_model`, `eagle`, `eagle3`, `medusa`, `mtp`, `ngram` and others. Version 0.32.0
-(2026-10-18) adds the methods `suffix`, `ngram_gpu`, `dflash` and `dspark`, more `*_mtp` model types and a
-`kv_cache_dtype` for the draft (verify). It keeps the counters and the log line below.
+`"method"` is one of `draft_model`, `eagle`, `eagle3`, `medusa`, `mtp`, `ngram` and others. The others
+include `suffix`, `ngram_gpu`, `dflash` and `dspark`. The draft can have its own `kv_cache_dtype`. Version 0.32.0
+(2026-10-18) keeps this list, the counters and the log line below (verify).
+
+**What vLLM changed after the pin (checked on 0.36.0 of 2026-12-24, verify).** Version 0.33.0 removed Medusa and the MLP
+speculator. The learned drafters are now a draft model, EAGLE and EAGLE-3, MTP heads, and the block drafters DFlash,
+DSpark and DFly (`dfly`, from 0.35.0). DFlash and DSpark propose the tokens of a block in parallel, not in $k$
+sequential steps. Thus the cost of the draft does not increase as $k \cdot c$.
 
 For `draft_model`, the `vocab_size` of the draft must be equal to the `vocab_size` of the target, unless you set `use_heterogeneous_vocab`. That option limits the
 draft to the tokens that the two vocabularies share (verify). Thus, by default, Qwen2.5-0.5B cannot be a draft for
-Qwen2.5-7B.
+Qwen2.5-7B. Version 0.34.0 (November 2026) removed the option. From that version, the draft and the target must have the
+same `vocab_size`, with no exception in vLLM itself (verify).
 
 **The counters of vLLM** (`vllm:spec_decode_num_drafts`, `…_num_draft_tokens`, `…_num_accepted_tokens`,
 `…_num_accepted_tokens_per_pos`, verify). "Mean acceptance length" =
@@ -751,6 +808,11 @@ $\text{accepted} \div \text{drafted} = (E - 1)/k$: 0.3264 at α = 0.6, k = 4 (`d
 Per-position rates that decrease faster than $\alpha^{i+1}$ mean correlated acceptance. Then the i.i.d. formula
 gives values that are too high for deep drafts. The lab measures all of this for a real pair under vLLM
 ([`distill-lab`](distill-lab/) notebook `04_a_distilled_draft_in_vllm`, T1).
+
+Version 0.35.0 (2026-12-08) adds two counters: `vllm:spec_decode_num_verified_tokens` and its per-position form. They
+count the draft tokens that the target examined. With adaptive verification, the target examines only a part of the
+draft, so this count is smaller than the drafted count. The logged rate is still $\text{accepted} \div \text{drafted}$
+(0.36.0, verify).
 
 ## 8. Measuring a student
 
@@ -878,6 +940,20 @@ makes it $1,814.30 ÷ $0.834, 2,176.5 million tokens: 43.5 days at 50 million a 
 All of this is before evals and engineering. The slow cases are longer than the time that many models stay in
 service. At low volume, distil for latency or for control, not for cost.
 
+> **New on Google Cloud (available, blog of 2026-12-10).** A tuned Gemini 3.8 Flash costs the same per token as the base model, on
+> the global, US and EU endpoints. The one-off bill is then the teacher data and the tuning job, at \$10 per million
+> training tokens. You have no idle GPU at low volume, and the model can use the Provisioned Throughput quota of the base
+> model. (verify)
+
+**The same example at other prices (2026-12-27, verify).** On demand, an H100 on Google Cloud is still ~\$11 per hour.
+But Spot is not at the ~\$3.7 of September 2026: it was \$6.59 in us-central1, and DWS flex-start was \$4.79. With the
+self-hosted teacher, break-even stays at 230.6 million tokens, because the GPU price multiplies the bill and the
+saving equally.
+
+With data from an API, a lower GPU price makes break-even later. At \$6.59, the two costs are \$0.533 and \$0.0335 per
+million, and the \$1,800 of teacher tokens needs 3,621.6 million tokens. At \$11 and the \$1,500 bill of §3, break-even
+is 1,816.6 million tokens.
+
 **The cascade.** Do not replace the teacher, but route the requests. The student answers, and a gate sends to the
 teacher what the student gets incorrect (`cost.cascade()`). The example uses 500-token answers at the costs of the
 first table in this section (the teacher at TP = 2). Its accuracies are illustrative: on easy requests (70%),
@@ -933,6 +1009,34 @@ FP16 gradients".
 Serve the teacher with `vllm serve … --dtype half`. The RL primer's
 [§9](../rl-and-thinking-models/PRIMER.md#9-where-to-run-it) has the T4 vLLM recipe. [`COMPUTE.md`](../../COMPUTE.md)
 has the prices and how to get each tier. GCP is one target, never a prerequisite.
+
+### On Google Cloud
+
+On Google Cloud, the teacher is a Gemini model that you pay per token, or an open-weight model that you serve on your
+own GPUs. The method decides: text is sufficient for SeqKD. Logit KD needs the full logits of the teacher, so its teacher
+is an open-weight model that you run.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Teacher data and its bill (§3) | a Gemini model on the Gemini platform: Batch, Flex (Gemini 3.x) or Deferred, each at half price | available. Deferred: GA, November 2026 | not in a lab. Notebook [`02`](distill-lab/notebooks/02_teacher_data_and_a_real_student.ipynb) calculates the bill of a Gemini teacher. |
+| SeqKD as one managed job (§3) | distillation in the tuning API (`DistillationSpec`) | in the SDK from 2026-01-30. A search extract gives early access for a Gemini teacher. | not in a lab |
+| SFT of the student on your rows (§3) | managed supervised tuning of Gemini and of open models such as Qwen 3 4B (\$1.35 per million training tokens) | on the price page. 3.8 Flash: GA, 2026-11-20 (search extract) | not in a lab. The lab uses TRL. |
+| Logit KD (§2) | no managed form found. Run your own GPU job with an open-weight teacher in-process, on a Compute Engine GPU VM or on GKE. | GA | [`any-gpu/`](distill-lab/deploy/any-gpu/), `METHOD=kd` |
+| On-policy distillation (§4) | TRL in the same GPU job, or the recipe of Tunix on GKE TPUs | open source | `any-gpu/`, `METHOD=gkd`. Tunix is not in a lab. |
+| Reasoning traces (§5) | an open thinking model in vLLM on Cloud Run GPUs or GKE | GA | [`distill-lab/deploy/gcp/`](distill-lab/deploy/gcp/) |
+| A distilled draft (§7) | vLLM with `--speculative-config` on a `g2-standard-4` VM (one L4) or on GKE. Google also has a sample notebook with an EAGLE-3 draft for Llama 4 Scout. | GA. The notebook is a sample. | [`serve_with_draft.sh`](distill-lab/deploy/any-gpu/serve_with_draft.sh) |
+| A long offline run: teacher data or an evaluation (§3, §8) | a GKE Job, or a Cloud Run job with a GPU for up to 12 hours | GKE: GA. The 12 hours: Preview, 2026-10-30 (search extract) | not in a lab |
+| The serving cost of the student (§9) | GPU-hours for your own student, or the token price of a tuned Gemini model | available | notebook [`05`](distill-lab/notebooks/05_is_the_student_worth_it.ipynb), for your own student |
+
+**Which one to select.** If the volume is low or not constant, tune a Gemini model and pay per token. If you need
+logit KD or an on-policy stage, run your own job with an open-weight teacher. At a high constant volume, your own
+student can cost less per token.
+
+An example shows the limit. An L4 VM (`g2-standard-4`) costs \$0.71 per hour on demand in us-central1. At the \$7.50 of
+Gemini 3.8 Flash from 2027-01-01, that is the price of ~95,000 output tokens, or ~26 tokens/s for the full hour. Above
+that rate, the VM costs less, before the input tokens and only if the student passes your evals (§8).
+
+Before you train a different model on Gemini outputs, read the terms (§1). Checked 2026-12-27 (verify).
 
 ---
 
@@ -1047,9 +1151,12 @@ Papers:
 - Leviathan, Kalman and Matias (arXiv:2211.17192) and Chen et al. (arXiv:2302.01318): speculative decoding. Li et
   al., *EAGLE* (arXiv:2401.15077) and *EAGLE-3* (arXiv:2503.01840). Cai et al., *Medusa* (arXiv:2401.10774).
 - DeepSeek-AI, *DeepSeek-R1* (arXiv:2501.12948). Qwen Team, *Qwen3 Technical Report* (arXiv:2505.09388).
+- SDFT (arXiv:2601.19897), SDPO (arXiv:2601.20802) and MOPD (arXiv:2606.30406), read only through the docs of TRL and
+  verl (verify).
 - Shumailov et al., *AI models collapse when trained on recursively generated data*, Nature 631, 2024.
 
-Code and documentation (read 2026-09-27, with TRL v1.17.0 and vLLM v0.32.0 read again on 2026-10-30):
+Code and documentation (read 2026-09-27, with TRL v1.17.0 and vLLM v0.32.0 read again on 2026-10-30, and TRL v1.20.0 and vLLM
+v0.36.0 on 2026-12-27):
 
 - TRL `github.com/huggingface/trl` v1.14.0: `trl/experimental/gkd/gkd_trainer.py`, `gkd_config.py`,
   `trl/trainer/distillation_trainer.py`, `distillation_config.py`, `sft_config.py`, `docs/source/gkd_trainer.md`,
@@ -1064,6 +1171,9 @@ Code and documentation (read 2026-09-27, with TRL v1.17.0 and vLLM v0.32.0 read 
   `github.com/google-research/distilling-step-by-step`, `github.com/meta-llama/llama-models` (Llama 3.2 model card,
   licences), `github.com/deepseek-ai/DeepSeek-R1`, `github.com/QwenLM/Qwen3` and the transformers model docs
   (DistilBERT, Gemma 2, Gemma 3).
+- Google Cloud (read 2026-12-27): the price page
+  `cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing`, the Gemini post of 2026-12-10 on the Google
+  Cloud blog, `google-genai` 3.12.0 (`types.py`), and `github.com/google/tunix` (`tunix/examples/rl/opd/`).
 - In this repo:
     - the [transformer primer](../transformers/docs/transformer-primer.md),
     - the [capacity primer](../gpu-capacity-planning/PRIMER.md) and [`capacity.py`](../gpu-capacity-planning/capacity.py),
@@ -1090,6 +1200,9 @@ second check on 2026-10-30, against TRL 1.17.0 and vLLM 0.32.0, found the same d
 prices. The additions are in the items below. The lab keeps its pins, TRL 1.14.0 and vLLM 0.30.0. Do the check again
 against the versions that you pin.
 
+A third check on 2026-12-27, against TRL 1.20.0 and vLLM 0.36.0, found the same defaults and the same four counters. But
+vLLM removed three methods and one option, and the \$3.75 price ends on 2026-12-31.
+
 - **TRL 1.14.0**, with transformers 5.x, which pip resolves for it (`warmup_ratio` is gone, and `warmup_steps` < 1
   is a ratio):
     - `GKDTrainer`/`GKDConfig` under `trl.experimental.gkd` (`from trl import GKDTrainer` fails),
@@ -1103,6 +1216,9 @@ against the versions that you pin.
       gone from 1.15.0,
     - on 1.17.0 (2026-10-29): the same GKD and Distillation defaults, the hint from `GKDTrainer` at `lmbda=1.0` and
       `temperature=1.0`, transformers 5.22.1 and peft 0.21.2 when checked,
+    - on 1.20.0 (2026-12-09): the same defaults and the same hint, several teachers (`teacher_id`),
+      `environment_factory`, the new normalisation in `GKDTrainer`, `pad_to_multiple_of="auto"`, and vLLM 0.23.0 to 0.35.x,
+    - the training templates that keep the reasoning of a trace,
     - `SFTConfig` and the other configs with bf16 as the default, unless you set `fp16`.
 - **vLLM 0.30.0:**
     - `--speculative-config` and its `method` values,
@@ -1115,8 +1231,14 @@ against the versions that you pin.
     - on 0.32.0 (2026-10-18): the same four counters and log line,
     - `draft_sample_method` with `greedy` as the default and `probabilistic` as the other value,
     - `use_heterogeneous_vocab` for `draft_model` only,
-    - the new `method` values `suffix`, `ngram_gpu`, `dflash`, `dspark` and more `*_mtp` types, and `kv_cache_dtype`
-      for the draft.
+    - the `method` values `suffix`, `ngram_gpu`, `dflash`, `dspark` and the `*_mtp` types, and `kv_cache_dtype`
+      for the draft. The tag v0.30.0 already has them (the check of 2026-10-30 gave them as new in 0.32.0),
+    - on 0.36.0 (2026-12-24): the same `greedy` default, no `medusa` or `mlp_speculator`
+      (removed in 0.33.0), and no `custom_class` (removed in 0.34.0),
+    - no `use_heterogeneous_vocab` (removed in 0.34.0, November 2026),
+    - new methods: `dfly` from 0.35.0, `single_forward` and `double_forward` from 0.36.0,
+    - from 0.35.0 (2026-12-08): the `vllm:spec_decode_num_verified_tokens` counters, and one more number in the log line. A
+      parser of the full log line must accept the two forms.
 - **Models:**
     - the Qwen2.5-0.5B/1.5B/32B, Qwen3-0.6B/4B and Llama-3.1-8B shapes in `cost.SHAPES`,
     - config `vocab_size` 151,936 for small Qwen2.5 and all Qwen3, and 152,064 for Qwen2.5-7B and larger,
@@ -1125,7 +1247,7 @@ against the versions that you pin.
 - **Results quoted:**
     - Qwen3 Table 21 (8B: RL 67.6 at 17,920 GPU-hours, on-policy distillation 74.4 at 1,800),
     - tinker-cookbook (Qwen3.5-9B-Base from Qwen3.5-9B, rank-128 LoRA: ~65% to ~76.7% AIME'24, 200 steps × 512
-      groups, 16K-token rollouts, and the same on 2026-10-30),
+      groups, 16K-token rollouts, and the same on 2026-10-30). The service retired the student on 2026-12-14,
     - the on-policy stage of Qwen3 and of the tinker-cookbook, which starts from an SFT checkpoint,
     - Minitron (40× fewer tokens, 1.8×, up to 16% MMLU),
     - the Llama 3.2 and Gemma 2/3 distillation statements,
@@ -1137,6 +1259,15 @@ against the versions that you pin.
     - the lm-eval gsm8k defaults (greedy, 256 tokens).
 - **Prices and hardware:** H100 ~$11/GPU-hour on demand (Spot ~$3.7), Gemini 3.5 Flash $9.00/M output (06 lab,
   2026-09-05), and the device figures in `cost.GPUS` (roofline.specs'). The Flash price was the same on the price pages
-  on 2026-10-30, which also list newer and lower-cost Flash models (verify). The T4 fits (16 bytes per parameter for
+  on 2026-10-30, which also list newer and lower-cost Flash models (verify). On 2026-12-27, 3.5 Flash was the same. Gemini 3.6 to 3.8
+  Flash cost \$3.75/M output through 2026-12-31 and \$7.50 from 2027-01-01. In us-central1, an H100 was \$11.06 on demand,
+  \$6.59 on Spot and \$4.79 with DWS flex-start (verify). The T4 fits (16 bytes per parameter for
   AdamW with an fp32 master, 2.49 GB of fp32 logits per 4,096 tokens) are predictions.
   [`COMPUTE.md`](../../COMPUTE.md) and the lab keep them current.
+- **Google Cloud (2026-12-27):**
+    - managed distillation: the permitted teachers and students, the stage and the regions,
+    - the Deferred tier: its models and its price,
+    - the serving price of a tuned model. The price page gives 1.5 times the base price in non-global regions for Gemini
+      3.1 Flash-Lite, 3.5 Flash and 3.5 Flash-Lite,
+    - the Tunix recipe, Cloud Run jobs with a GPU for up to 12 hours, and all prices.
+- **Papers read only through the docs of TRL and verl:** SDFT, SDPO and MOPD.

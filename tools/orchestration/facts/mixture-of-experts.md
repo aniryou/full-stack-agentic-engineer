@@ -1,5 +1,18 @@
 # FACTS — mixture-of-experts (00-foundations/mixture-of-experts), verified 2026-09-26
 
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - `--all2all-backend` is `auto` from vLLM v0.35.0. It selects `flashinfer_nvlink_one_sided` for some Blackwell and
+>   Rubin systems and `allgather_reducescatter` on T4, L4, A100 and H100, as before.
+> - EPLB: `num_redundant_experts` is unset (automatic) from v0.34.0, not 0.
+> - Tuned fused-MoE files: from v0.35.0 there is one for the L4 (128 experts, N = 384, FP8), and still none for the T4
+>   or the A10.
+> - The wide-EP guide of llm-d 1.1 uses 32 H200 on its NVIDIA path, and also has AMD and Intel paths.
+> - Gemma 4 26B MoE: the config values are public (26B total, about 4B active). New families since September: DeepSeek
+>   V4.1-Flash, Muse Spark Open and Mistral Large 4.
+> - Kaggle retired the P100 on 2026-09-15 (search extract, verify).
+
 Source of truth for the `moe-core` (`moecore`) and `moe-lab` (`moelab`) builders and reviewers. Extends `$SP/FACTS.md` (do not
 repeat it). `$SP` = `/tmp/claude-0/-home-user-full-stack-agentic-engineer/ba870d1c-654f-5a6d-8ced-c7c74aaf3b6e/scratchpad`.
 Paths are relative to `$SP/ref/` unless they start with `repo:` (= `/home/user/full-stack-agentic-engineer/`) or `$SP/`.

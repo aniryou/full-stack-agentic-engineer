@@ -55,7 +55,7 @@ variable "accelerator_count" {
 }
 
 variable "provisioning_model" {
-  description = "SPOT (60-91% cheaper, can be preempted, capacity not guaranteed) or STANDARD (on-demand)."
+  description = "SPOT (g2-standard-4: ~$0.42/hr against ~$0.71/hr on demand, us-central1, 2026-12-27, verify; can be preempted, capacity not guaranteed) or STANDARD (on-demand)."
   type        = string
   default     = "SPOT"
 

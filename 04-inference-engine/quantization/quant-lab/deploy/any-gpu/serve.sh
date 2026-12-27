@@ -4,7 +4,7 @@
 #   SCHEME=w4a16 ./serve.sh                       # INT4 weight-only: every GPU from a T4 (the T4 speed lever)
 #   SCHEME=fp8-online ./serve.sh                  # a bf16 checkpoint quantized to FP8 as it loads
 #   SCHEME=fp8 MODEL=./Qwen2.5-1.5B-Instruct-FP8_DYNAMIC ./serve.sh   # a checkpoint from ./compress.sh
-#   SCHEME=fp8 KV_CACHE_DTYPE=fp8 ./serve.sh      # + FP8 KV cache (Ampere/Ada via FlashInfer, Hopper via FA3; never a T4)
+#   SCHEME=fp8 KV_CACHE_DTYPE=fp8 ./serve.sh      # + FP8 KV cache (Ampere/Ada via FlashInfer, Hopper via FA3 at v0.30.0; never a T4)
 #   DRY_RUN=1 GPU_CC=10.0 SCHEME=nvfp4 ./serve.sh # print the command for a GPU you do not have
 #
 # Env (defaults in brackets): SCHEME [w4a16: bf16|fp8|fp8-online|w4a16|w8a8-int8|nvfp4], MODEL [per scheme,

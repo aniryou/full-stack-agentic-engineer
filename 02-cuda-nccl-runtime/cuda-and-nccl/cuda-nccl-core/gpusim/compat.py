@@ -32,6 +32,8 @@ CUDA_MIN_DRIVER = {
 }
 # Rows that are a driver *branch* only, inferred rather than read from the release notes: 13.4 from
 # NVIDIA's R615 NVML binding (nvidia-ml-py 13.615.71). The exact minimum is some 615.x.
+# 2026-12-27: CUDA 13.5 (13.5 Update 1) is current. Search extracts of its release notes pair 13.4 with R615
+# and 13.5 with R620; no exact minimum was found, so the table stays as it is (verify).
 INFERRED = {"13.4"}
 # Minor-version compatibility: any runtime of major M runs on a driver >= this floor (release
 # notes: 11.x >= 450.80.02, 12.x >= 525, 13.x >= 580; verify).

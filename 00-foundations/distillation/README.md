@@ -13,7 +13,7 @@ After this topic, you can do these things:
 
 1. Read "The one-minute version" in [PRIMER.md](PRIMER.md). Then read §1 Why distil and §2 Soft targets,
    temperature and the choice of divergence. This takes 40 min.
-2. Run `cd distill-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 86 tests run in
+2. Run `cd distill-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 94 tests run in
    about 30 s. Then open [`01_soft_targets_and_temperature`](distill-core/notebooks/01_soft_targets_and_temperature.ipynb).
    See how soft targets do better than hard labels on the same examples.
 3. With torch on a laptop (or on a free Colab CPU), distil a small transformer four ways:
@@ -51,7 +51,7 @@ design-review section of the primer covers the whole topic.
 ```bash
 cd distill-core
 python3 -m pip install -r requirements.txt     # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 86 tests (one skips by design), ~30 s
+python3 -m pytest -q                           # 94 tests (one skips by design), ~30 s
 python3 -m jupyterlab notebooks                # the exercises; finished versions are in solutions/
 
 cd ../distill-lab
@@ -67,7 +67,7 @@ On Colab, the first cell of each notebook clones the repo and installs its lab. 
 | Tier | What you run in this topic | Hardware and cost |
 |---|---|---|
 | **T0** | Every core notebook. The lab runs the distillation of a small transformer on CPU (torch), and its fake OpenAI-compatible teacher (labelled simulated). It also uses its bundled traces and curves (labelled illustrative). | Laptop, Colab CPU or CI. The cost is $0. |
-| **T1** | Qwen2.5-1.5B-Instruct as the teacher in vLLM on a T4 with `--dtype half`. SFT and logit KD of Qwen2.5-0.5B-Instruct with TRL. On-policy GKD. Reasoning traces from Qwen3-1.7B or DeepSeek-R1-Distill-Qwen-1.5B. Qwen3-4B with a Qwen3-0.6B draft on a 24 GB card. | Colab/Kaggle T4 (free, fp16 only). Any 24 GB GPU (~$0.3–0.7/hr, verify). |
+| **T1** | Qwen2.5-1.5B-Instruct as the teacher in vLLM on a T4 with `--dtype half`. SFT and logit KD of Qwen2.5-0.5B-Instruct with TRL. On-policy GKD. Reasoning traces from Qwen3-1.7B or DeepSeek-R1-Distill-Qwen-1.5B. Qwen3-4B with a Qwen3-0.6B draft on a 24 GB card. | Colab/Kaggle T4 (free, fp16 only). Any 24 GB GPU (~$0.35–0.9/hr, verify). |
 | **T3** | Teacher inference behind the Cloud Run GPU or GKE deploy of the 04 serving lab. This topic adds no new Terraform. | GCP, pay per use. For cleanup, see the `deploy/` READMEs of that lab. |
 
 For prices, free tiers and how to get GPUs on GCP and elsewhere, see [`COMPUTE.md`](../../COMPUTE.md).
@@ -96,3 +96,7 @@ For prices, free tiers and how to get GPUs on GCP and elsewhere, see [`COMPUTE.m
   0.30.0. They are also the Qwen3, DeepSeek-R1, Minitron and EAGLE results, the licences and all prices. The
   [Verify list](PRIMER.md#verify-list) of the primer collects them. A second check on 2026-10-30, against TRL 1.17.0
   and vLLM 0.32.0, found the same defaults, counters, results and prices, and the list names the additions.
+- **Checked again on 2026-12-27 (verify).** The trainer defaults are the same on TRL 1.20.0. vLLM 0.36.0 does not have
+  Medusa (removed in 0.33.0) or `use_heterogeneous_vocab` (removed in 0.34.0). Thus a draft must have the vocabulary of
+  its target. The primer now maps its concepts to Google Cloud
+  ([§10](PRIMER.md#on-google-cloud)).

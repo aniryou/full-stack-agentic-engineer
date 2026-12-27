@@ -26,7 +26,7 @@ comes from this core, and `tests/test_primer_numbers.py` pins it. The *detailed*
 ## Start here
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1–§2 (spec sheets and the roofline).
-2. Run the tests (see "Run it"): 66 tests, ~30 s.
+2. Run the tests (see "Run it"): 71 tests, ~10 s.
 3. Open [`notebooks/01_spec_sheets_and_the_roofline.ipynb`](notebooks/01_spec_sheets_and_the_roofline.ipynb). The
    check cell of each exercise prints ✅ when your answer is correct.
 
@@ -35,7 +35,7 @@ comes from this core, and `tests/test_primer_numbers.py` pins it. The *detailed*
 ```bash
 cd roofline-core
 python3 -m pip install -r requirements.txt   # pytest + the notebook tooling (~15 MB): enough for the tests
-python3 -m pytest -q                          # 66 tests, ~30 s
+python3 -m pytest -q                          # 71 tests, ~10 s
 python3 -m pip install -r requirements-notebooks.txt   # JupyterLab (~250 MB), to do the notebooks locally
 python3 -m jupyterlab notebooks               # do the exercises
 ```

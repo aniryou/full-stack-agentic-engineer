@@ -43,7 +43,7 @@ approximate. They come from the curriculum of the repository ([`CURRICULUM.md`](
 1. Read [`roofline-and-fabric/PRIMER.md`](roofline-and-fabric/PRIMER.md) §1–§2. These sections are about spec-sheet
    literacy and the roofline.
 2. Run `cd roofline-and-fabric/roofline-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`.
-   The 66 tests take ~30 s. Then open
+   The 71 tests take ~10 s. Then open
    [`01_spec_sheets_and_the_roofline`](roofline-and-fabric/roofline-core/notebooks/01_spec_sheets_and_the_roofline.ipynb).
 3. If you have any GPU, measure the real hardware with
    [`gpu-bench-lab/notebooks/01_measure_your_roofline`](roofline-and-fabric/gpu-bench-lab/notebooks/01_measure_your_roofline.ipynb).
@@ -78,12 +78,12 @@ python3 -m gpubench info            # what is this machine?
 Then run `python3 -m jupyterlab notebooks` in one of the two directories. Or use the Colab links in "Run in Colab"
 at the end of this page.
 
-| Tier | Where | What you do in this topic | Cost (Sep 2026, verify) |
+| Tier | Where | What you do in this topic | Cost (Dec 2026, verify) |
 |---|---|---|---|
 | **T0** | laptop, Colab CPU, CI | Read the primer. Do all four core notebooks. Run the numpy backend of the lab (the roofline and the disk throughput of your CPU). Parse the `nvidia-smi` sample output. | $0 |
-| **T1** | one GPU: Colab/Kaggle T4 (free), a rented 24 GB GPU, GCP L4 Spot | Measure a real GPU roofline by dtype, HBM bandwidth, pinned against pageable copies and how fast the weights load. | free to ~$0.7/hr |
-| **T2** | ≥ 2 GPUs: Kaggle 2×T4 (free, PCIe only), 2–8× A100/H100 SXM on RunPod/Vast/Lambda, GCP `a2-highgpu-2g` | Measure P2P bandwidth over PCIe against NVLink. Run `nvidia-smi topo -m` on a real machine. | ~$0–25 per session |
-| **T3** | Google Cloud, through the lab's Terraform | Run the suite on a Spot L4 VM with auto-stop. The VM uploads the report to a bucket. | pay per use (~$0.1–0.3/hr on Spot) |
+| **T1** | one GPU: Colab/Kaggle T4 (free), a rented 24 GB GPU, GCP L4 Spot | Measure a real GPU roofline by dtype, HBM bandwidth, pinned against pageable copies and how fast the weights load. | free to ~$0.9/hr |
+| **T2** | ≥ 2 GPUs: Kaggle 2×T4 (free, PCIe only), 2–8× A100/H100 SXM on RunPod/Vast/Lambda, GCP `a2-highgpu-2g` | Measure P2P bandwidth over PCIe against NVLink. Run `nvidia-smi topo -m` on a real machine. | \$0 on Kaggle, ~\$2–10 per hour for two NVLink GPUs, ~\$35–37 per hour for 8× H100 SXM |
+| **T3** | Google Cloud, through the lab's Terraform | Run the suite on a Spot L4 VM with auto-stop. The VM uploads the report to a bucket. | pay per use (~$0.42/hr on Spot in us-central1) |
 
 ## How it fits
 
@@ -104,13 +104,20 @@ the engine, each hardware number has a use. The roofline itself needs only 00.
   [FlashAttention](../04-inference-engine/flash-attention/flash-attention-primer.md) and quantization. The roofline
   calculates the benefit of these techniques.
 
+**On Google Cloud.** The [roofline primer](roofline-and-fabric/PRIMER.md#101-on-google-cloud) and the [GPU deployment
+primer](gpu-deployment/gpu-deployment-primer.md#on-google-cloud) map their concepts to Google Cloud products, and
+[`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#01--hardware-and-fabric) has the table for the layer. For a replica larger than
+one machine, A5X (GA, 2026-11-06, verify) puts up to 72 Rubin GPUs in one NVLink domain. It needs an allowlist and a
+reservation. For a cold start, Rapid Bucket (GA, 2026-04-22, verify) gives more than 15 TB/s. Rapid Cache, the new
+name of Anywhere Cache, adds up to 2.5 TB/s of zonal reads to a bucket that you have.
+
 ## Caveats
 
 - Each time that the core prints is a **roofline bound** (ideal overlap, compulsory traffic, peak clocks). Real
   kernels do not reach this bound, and the lab measures the gap. The lab puts one of these labels on its output:
   *measured*, *model*, *assumed*, *spec* or *sample output (illustrative)*.
 - GPU specs, prices and availability are a snapshot from September 2026, with the tag (verify). They change every
-  month.
+  month. The primers also give the results of a second check on 2026-12-27.
 
 <!-- colab-links:start -->
 ## Run in Colab

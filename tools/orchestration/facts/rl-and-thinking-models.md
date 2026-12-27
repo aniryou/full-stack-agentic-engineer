@@ -1,4 +1,17 @@
 # facts-rl-and-thinking-models — verified 2026-09-26 (research agent). Source of truth for `00-foundations/rl-and-thinking-models`.
+
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - verl 0.10.0 (2026-12-03) has only the V1 trainer, with the modes `sync`, `colocate_async` and `separate_async` and
+>   a default staleness limit of 8. The one-step-off-policy and fully asynchronous trainers of section 6 moved to
+>   `verl-recipe`, pinned to verl v0.9.1.
+> - TRL 1.20.0: `AsyncGRPOTrainer` is stable, with score centring on by default. In `GRPOConfig` one default changed,
+>   `pad_to_multiple_of` (to `"auto"`).
+> - vLLM v0.36.0 has 46 reasoning parsers (34 at v0.30.0).
+> - vLLM's default KV block has 64 tokens from v0.34.0; the block counts of this sheet hold for v0.30.0.
+> - OpenRLHF is checked now: 0.12.0 (2026-11-27).
+
 Paths are relative to `$SP/ref/` unless they start with a repo dir (`00-…`, `04-…`, `06-…`, `07-…`). Anything marked **(unverified)** or
 **(verify)** was not found in a source; builders keep the marker in docs. Extends `$SP/FACTS.md` (vLLM metric names, T4/Colab facts are there).
 

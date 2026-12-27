@@ -24,7 +24,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .manifests import GPU, gpu_count
+from .manifests import GPU, gpu_count, tolerates
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "pending"
 EXPECTED_TAINTS = ("node-role.kubernetes.io/control-plane", "node-role.kubernetes.io/master")
@@ -76,6 +76,11 @@ def parse_fit_error(message: str) -> FitError:
 
 
 # ---- classifying reasons ---------------------------------------------------------------------------
+# TaintToleration's reason has two forms. Up to Kubernetes 1.34 it names the taint:
+# ``node(s) had untolerated taint {nvidia.com/gpu: present}``. From 1.35 it is only the next string
+# (kubernetes v1.38.0 plugins/tainttoleration/taint_toleration.go), so ``name_the_taints`` reads the
+# taint from the node objects instead.
+UNNAMED_TAINT = "node(s) had untolerated taint(s)"
 CATEGORIES = [
     # (regex on the reason, category, blocking?, what it means)
     (r"^Insufficient nvidia\.com/gpu$", "insufficient-gpu", True, "not enough free GPUs on the node"),
@@ -92,6 +97,7 @@ CATEGORIES = [
      "queued-provisioning nodes accept only the workload they were provisioned for"),
     (r"^node\(s\) had untolerated taint \{node\.kubernetes\.io/(not-ready|unreachable)", "node-not-ready", True,
      "nodes are not ready (still booting, or failing)"),
+    (r"^node\(s\) had untolerated taint\(s\)$", "other-taint", True, "a taint, not named by this Kubernetes version"),
     (r"^node\(s\) had untolerated taint", "other-taint", True, "a taint the pod does not tolerate"),
     (r"^node\(s\) didn't match Pod's node affinity/selector$", "selector", True,
      "the pod's nodeSelector/affinity matches no (free) node"),
@@ -128,6 +134,32 @@ def free_gpus_per_node(nodes: list[dict], pods: list[dict]) -> dict[str, int]:
         if alloc:
             out[n["metadata"]["name"]] = alloc - used[n["metadata"]["name"]]
     return out
+
+
+def name_the_taints(count: int, pod: dict, nodes: list[dict]) -> dict[str, int]:
+    """Kubernetes 1.35+: which taints stand behind ``count`` x ``node(s) had untolerated taint(s)``?
+
+    Per node, the first NoSchedule/NoExecute taint that the pod does not tolerate, in the 1.34 form
+    of the reason. A cordoned node is skipped: NodeUnschedulable rejects it before TaintToleration.
+    Nodes the objects do not explain keep the unnamed reason. If the objects explain more nodes than
+    the message counts, they are from another moment: nothing is named."""
+    spec = pod.get("spec") or {}
+    tols = spec.get("tolerations") or []
+    cordon = {"key": "node.kubernetes.io/unschedulable", "effect": "NoSchedule"}
+    named: Counter = Counter()
+    for n in nodes:
+        nspec = n.get("spec") or {}
+        if nspec.get("unschedulable") and not tolerates(cordon, tols):
+            continue
+        taint = next((t for t in nspec.get("taints") or []
+                      if t.get("effect") in ("NoSchedule", "NoExecute") and not tolerates(t, tols)), None)
+        if taint:
+            named[f"node(s) had untolerated taint {{{taint['key']}: {taint.get('value') or ''}}}"] += 1
+    if sum(named.values()) > count:
+        named.clear()
+    if sum(named.values()) < count:
+        named[UNNAMED_TAINT] = count - sum(named.values())
+    return dict(named)
 
 
 def is_fragmented(free_per_node: list[int] | dict[str, int], request: int) -> bool:
@@ -361,10 +393,16 @@ def _explain_fit_error(fe: FitError, pod: dict, nodes: list[dict], pods: list[di
         return Diagnosis("kube-scheduler", cat, f"rejected before filtering any node: {fe.prefilter} ({meaning})", [],
                          ["for DRA: check the DeviceClass exists and the claim's CEL selectors match a ResourceSlice"
                           if cat == "dra" else "fix the pod-level problem named above"])
-    blocking = [(r, c, *classify_reason(r)) for r, c in fe.reasons.items()]
+    reasons, from_nodes = dict(fe.reasons), set()
+    if UNNAMED_TAINT in reasons:                       # Kubernetes 1.35+: the message names no taint
+        found = name_the_taints(reasons.pop(UNNAMED_TAINT), pod, nodes)
+        from_nodes = set(found) - {UNNAMED_TAINT}
+        reasons.update(found)
+    blocking = [(r, c, *classify_reason(r)) for r, c in reasons.items()]
     relevant = [b for b in blocking if b[3]]           # drop expected noise (control-plane taint)
     relevant.sort(key=lambda b: -b[1])
-    ev = [f"{c} node(s): {r}  -> {meaning}" for r, c, cat, blk, meaning in blocking]
+    ev = [f"{c} node(s): {r}{' (taint read from the node objects)' if r in from_nodes else ''}  -> {meaning}"
+          for r, c, cat, blk, meaning in blocking]
     fixes: list[str] = []
     cats = {b[2] for b in relevant}
     request = pod_gpus(pod)
@@ -406,6 +444,8 @@ def _explain_fit_error(fe: FitError, pod: dict, nodes: list[dict], pods: list[di
                       "volume": "keep the PV and the GPU pool in the same zone (WaitForFirstConsumer storage class)",
                       "dra": "check ResourceSlices (`kubectl get resourceslices`) against the claim's selectors",
                       "node-not-ready": "check node health; GPU nodes may still be installing the driver",
+                      "other-taint": "read the taints with `kubectl describe nodes`; tolerate the taint only if "
+                                     "the pod belongs on those nodes",
                       }.get(cat, "see the reason above"))
     else:
         head, cat = "only expected rejections (control plane)", "unknown"

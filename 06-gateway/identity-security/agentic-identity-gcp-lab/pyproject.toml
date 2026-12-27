@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Anil" }]
 dependencies = [
-  "google-adk[agent-identity,mcp]>=2.8.0",
+  "google-adk[agent-identity,mcp]>=2.12.0",
   "mcp>=1.27,<2",
   "a2a-sdk>=1.1",
   "PyJWT[crypto]>=2.9",

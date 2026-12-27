@@ -170,7 +170,7 @@ print(f"✅ OLMoE on a T4 with 16K tokens of KV: --cpu-offload-gb {min_offload(o
 # config line. The capacity lines use the words of vLLM v0.30.0. `servelab.sizing` in layer 04 examined
 # these words and found them correct.
 #
-# On a T4 or L4, there is no tuned kernel config. Thus, expect *"Using default MoE config.
+# On a T4 or L4, there is no tuned kernel config for OLMoE. Thus, expect *"Using default MoE config.
 # Performance might be sub-optimal!"*. The two logs here are illustrative. We made them from `offload.fit`,
 # thus they agree with it. On a real GPU, `kv_error_gib` is your calibration.
 

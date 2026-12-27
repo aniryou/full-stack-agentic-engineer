@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Deploy (or re-deploy) the tickets MCP server on Cloud Run *as an MCP server with its own
 # Agent Identity*. Terraform (infra/terraform/cloudrun_mcp.tf) creates the service with a
-# fallback service account because `--functional-type` / `--identity-type` are beta gcloud
-# flags with no Terraform equivalent; this script flips it to Agent Identity, which
+# fallback service account; this script flips it to Agent Identity with the beta gcloud flags
+# `--functional-type` / `--identity-type`. Terraform can also set both now (identity type since
+# google 8.4.0, functional type in google-beta); the lab keeps this script, because nobody
+# applied that Terraform on 2026-12-27 (verify). Agent Identity
 #   * gives the service a SPIFFE identity (principal://<trust domain>/resources/run/...),
 #   * auto-registers it in Agent Registry under /mcpServers,
 #   * keeps the service private (--no-allow-unauthenticated, --ingress=internal).

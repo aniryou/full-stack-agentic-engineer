@@ -120,10 +120,14 @@ def test_group_size_must_divide_in_features():
 
 def test_llmcompressor_script_is_valid_python():
     import ast
+    import re
+    from pathlib import Path
+    pin = re.search(r'"(llmcompressor==[\d.]+)"', (Path(__file__).parents[1] / "pyproject.toml").read_text()).group(1)
     for r in (C.Recipe("FP8_DYNAMIC"), C.Recipe("W4A16", ("gptq",)), C.Recipe("W8A8", ("smoothquant", "gptq")),
               C.Recipe("W4A16_ASYM", ("awq",)), C.Recipe("NVFP4")):
         src = C.llmcompressor_script(r)
         ast.parse(src)
+        assert f'pip install "{pin}"' in src.splitlines()[0]      # 0.16.0 gives other weights: name the pin
         assert "oneshot(" in src and "ignore=['lm_head']" in src and "save_compressed=True" in src
     assert "dataset=" not in C.llmcompressor_script(C.Recipe("FP8_DYNAMIC"))
     ast.parse(C.gptqmodel_script())
