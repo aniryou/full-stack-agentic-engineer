@@ -15,7 +15,9 @@ before pandoc sees it: its headings move one level down under a part heading and
 primer becomes a link inside the book, a link to a notebook, a lab or a repository file becomes plain text, a web link
 stays; Mermaid blocks become images (``tools/orchestration/render_figures.js``); the captions and the prose stay as they
 are. After pandoc has read the chapters, a table that a phone page cannot show becomes cards, one per row
-(``table_cards.py``); a table that fits stays a table.
+(``table_cards.py``); a table that fits stays a table. The book is split into one file for each entry of its
+contents (parts, chapters and their sections), and ``epub_nav.py`` then puts every id on its heading and makes a
+link to the start of a file a plain file link: every entry of the contents opens the start of a small file.
 
     python3 tools/book/build_book.py [--out DIR] [--edition apple|kindle|both] [--no-azw3] [--no-check]
 
@@ -45,6 +47,7 @@ REPO_URL = "https://github.com/aniryou/full-stack-agentic-engineer"
 SITE_URL = "https://aniryou.github.io/full-stack-agentic-engineer/"
 
 sys.path.insert(0, str(HERE))
+import epub_nav     # noqa: E402  (beside this script: ids on the headings, plain links to the start of a file)
 import table_cards  # noqa: E402  (beside this script: a table that a phone page cannot show becomes cards)
 
 TITLE = "The LLM Serving Stack, from GPUs to Agents"
@@ -116,6 +119,10 @@ BOOK = [
 ]
 
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+
+# The contents of the reader application list parts (level 1), chapters (2) and their sections (3). The book is split
+# into files at the same level, so every entry is the start of a file and needs no place inside one (epub_nav.py).
+CONTENTS_DEPTH = 3
 
 # ------------------------------------------------------------------ Markdown helpers
 
@@ -811,7 +818,7 @@ class Build:
                 dst = self.media / "repo-map.png"
                 self.svg_jobs.append((light, dst))
             map_line = f"\n![The repository map: the eight layers from the agents at the top to the hardware at the bottom, with the foundations beneath, and the topic folders of each layer](media/{dst.name})\n\n*The stack, bottom-up: each layer is built on the one below it. The parts of this book follow it.*\n"
-        parts = "\n".join(f"- **Part {ROMAN[i]}: {name}.** {desc}" for i, (name, desc, _) in enumerate(BOOK))
+        parts = "\n".join(f"- **[Part {ROMAN[i]}: {name}](#part-{i + 1}).** {desc}" for i, (name, desc, _) in enumerate(BOOK))
         text = f"""# About this book {{#about}}
 
 This book is the reading half of [full-stack-agentic-engineer]({REPO_URL}), a repository that mirrors the LLM
@@ -840,6 +847,18 @@ The text and the figures are under the MIT licence, like the repository.
 """
         dst = self.work / "00-about.md"
         dst.write_text(text, encoding="utf-8")
+        return dst
+
+    def contents_page(self) -> pathlib.Path:
+        """The contents inside the book: the parts and their chapters. The sections are in the contents of the
+        reader application (the navigation document), which would be some 25 phone pages as a page of the book."""
+        lines = ["# Contents {#contents}", "", "[About this book](#about)", ""]
+        for i, (name, _, paths) in enumerate(BOOK):
+            lines += [f"**[Part {ROMAN[i]}: {name}](#part-{i + 1})**", ""]
+            lines += [f"- [{self.by_path[p].title}](#{self.by_path[p].cid})" for p in paths]
+            lines.append("")
+        dst = self.work / "00-contents.md"
+        dst.write_text("\n".join(lines), encoding="utf-8")
         return dst
 
     def part_page(self, i: int) -> pathlib.Path:
@@ -917,6 +936,8 @@ blockquote { margin: 0.8em 0 0.8em 0.4em; padding: 0.1em 0 0.1em 0.8em; border-l
 hr { border: 0; border-top: 1px solid #999; margin: 1.5em 0; }
 em.caption, p.caption { font-size: 0.9em; color: #333; }
 a { color: #1E6E64; text-decoration: none; }
+section.level1 > ul { padding-left: 1.2em; }
+section.level1 > ul > li { margin: 0.55em 0; }
 sup, sub { line-height: 0; font-size: 0.75em; }
 """
         dst = self.work / "book.css"
@@ -949,7 +970,7 @@ publisher: "{REPO_URL}"
         self.collect()
         if self.edition == "kindle":
             self.math = MathRenderer(self.media)
-        files: list[pathlib.Path] = [self.front_matter()]
+        files: list[pathlib.Path] = [self.contents_page(), self.front_matter()]
         for i, (_, _, paths) in enumerate(BOOK):
             files.append(self.part_page(i))
             for p in paths:
@@ -980,8 +1001,9 @@ publisher: "{REPO_URL}"
         warn = [l for l in r.stderr.splitlines() if "WARNING" in l]
         doc = json.loads(r.stdout)
         doc["blocks"] = table_cards.transform(doc["blocks"], self.stats)
-        cmd = ["pandoc", "--from", "json", "--to", "epub3", "--toc", "--toc-depth=3", "--split-level=2", "--css", str(css), "--metadata-file", str(meta), "--resource-path", str(self.work),
-               "--no-highlight", "-o", str(out)]
+        # no --toc: pandoc then keeps its navigation document out of the reading order (contents_page is the page)
+        cmd = ["pandoc", "--from", "json", "--to", "epub3", f"--toc-depth={CONTENTS_DEPTH}", f"--split-level={CONTENTS_DEPTH}", "--css", str(css),
+               "--metadata-file", str(meta), "--resource-path", str(self.work), "--no-highlight", "-o", str(out)]
         if self.edition == "apple":
             cmd.append("--mathml")
         if cover:
@@ -993,7 +1015,16 @@ publisher: "{REPO_URL}"
         warn += [l for l in r.stderr.splitlines() if "WARNING" in l]
         if warn:
             print(f"  pandoc warnings: {len(warn)} (first: {warn[0][:160]})")
+        moved = epub_nav.rewrite(out)
         self.verify_epub(out)
+        nav, problems = epub_nav.check(out)
+        print(f"  contents: {nav['nav_entries']} entries, each the start of a file; {moved['ids_moved']} ids on their headings, "
+              f"{moved['links_plain']} links to the start of a file made plain, {nav['fragment_links']} links to a place inside a file; "
+              f"the largest document has {nav['largest_kb']} kB")
+        for p in problems[:10]:
+            print("    ", p)
+        if problems:
+            raise SystemExit("the contents of the EPUB do not open the start of a file each")
         if self.check:
             self.epubcheck(out)
         if self.edition == "kindle" and self.azw3:
