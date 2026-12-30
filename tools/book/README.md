@@ -50,8 +50,25 @@ a phone can show it (`table_cards.py`):
 The build log prints the count (the Apple edition of 2026-12-30: 251 of 360 tables as cards; the 109 that stay have
 two to five columns and fit a 340 px page in a wide serif face, measured in headless Chromium, not in Apple Books).
 
-After pandoc the builder opens the EPUB and checks that every internal link resolves and every image exists, runs
-EPUBCheck when the `epubcheck` package is installed and stops on an error, and converts the Kindle EPUB with
+**The contents.** The contents of the reader application (pandoc's navigation document) list the parts, the
+chapters and their sections: 478 entries. The book is split into one file for each of these entries (`CONTENTS_DEPTH`
+in the script: pandoc's `--split-level` equals its `--toc-depth`), so an entry opens the start of a small file (the
+largest has 52 kB) and never a place in the middle of a long one. After pandoc, `epub_nav.py` works on the finished
+EPUB: it moves the id of every section to its heading, and a link to the first heading of a file loses its fragment
+(`ch006.xhtml#id` becomes `ch006.xhtml`). The navigation document is not a page of the book, because 478 entries are
+about 25 phone pages; the page "Contents" at the front lists the parts and the chapters, and each part page lists
+its chapters. A link to a subsection keeps its fragment (54 links); its target is a heading in a small file.
+`tools/ci/tests/test_book_nav.py` holds the rules.
+
+Why: on 2026-12-30 the contents links of the Apple edition were reported not to work in Apple Books. Every link
+resolved (EPUBCheck and the builder's own check). In that edition a chapter was one file of up to 340 kB, and each of
+the 429 section entries pointed to a `<section>` element in the middle of such a file. The build container has no
+Apple Books, so the cause is not confirmed. The build now gives a reader application the least to do: a contents
+entry is a file, and an id is one line of text.
+
+After pandoc and `epub_nav.py` the builder opens the EPUB and checks that every internal link resolves, that every
+image exists and that every entry of the contents opens the start of a file. It runs EPUBCheck when the `epubcheck`
+package is installed and stops on an error, and converts the Kindle EPUB with
 `ebook-convert --output-profile kindle_pw3`.
 
 The book's structure (parts, descriptions, chapter order) is the `BOOK` table at the top of the script; a new primer

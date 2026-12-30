@@ -815,6 +815,29 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   container); a display formula that is wider than a phone page is still cut off (81 of the 109 display formulas are
   wider than 18 em in Chromium's MathML rendering). **Baseline unchanged: 385 notebooks.**
 
+- **2026-12-30 — the book's contents: every entry opens the start of a file (`tools/book/epub_nav.py`).** The
+  owner reported that the links of the table of contents did not work in the Apple edition (Apple Books on a
+  phone). Every link was valid: EPUBCheck passed the book, and the builder's own check resolved every link. What the
+  book asked of a reader application was more than it looked: a chapter was one file of up to 340 kB, each of the
+  429 section entries pointed to a `<section>` element in the middle of such a file (pandoc puts the id of a
+  heading on the section around it), and the navigation document, 477 entries, was also a page of the book, about
+  25 phone pages before the first chapter. The build container has no Apple Books, so **the cause is not
+  confirmed**; the build now gives a reader application the least to do. **The change:** the book is split into
+  one file for each entry of the contents (`CONTENTS_DEPTH = 3`: pandoc's `--split-level` equals its `--toc-depth`),
+  so an entry is a file and never a place inside one; `epub_nav.py` (standard library) then works on the EPUB that
+  pandoc wrote: the id of every section moves to its heading, and a link to the first heading of a file loses its
+  fragment; pandoc runs without `--toc`, which keeps the navigation document out of the reading order, and a page
+  "Contents" at the front lists the parts and the chapters (42 links), with more room between the entries of such a
+  list; the parts in "About this book" are links. **Result** (both editions): 481 documents (were 52), the largest
+  52 kB; 478 contents entries, each the start of a file; 1,106 ids on their headings; 378 links made plain file
+  links; 54 links to a subsection keep a fragment. In headless Chromium, every link of the contents page and every
+  entry of the navigation document opens a file that starts with the heading of the entry's text, and every
+  fragment link scrolls to its heading; EPUBCheck 5.4.0 is clean. The builder stops when a contents entry does not
+  open the start of a file, and `tools/ci/tests/test_book_nav.py` (7 tests, one through pandoc when it is
+  installed) holds the rules. A consequence: every section now starts on a new page. **Not done:** nothing was
+  opened in Apple Books or on a Kindle; if the links still fail there, the cause is not in the structure of the
+  links. **Baseline unchanged: 385 notebooks.**
+
 ## Housekeeping
 - Deduped 2026-09-26: `07-.../long-running-durable/PRIMER.md` is the only copy of the durable-execution primer, and
   `long-running-durable/lra-gcp/docs/primer.md` the only lra primer (the byte-identical twins were removed).

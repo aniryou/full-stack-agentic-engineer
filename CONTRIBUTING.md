@@ -131,8 +131,10 @@ SPEC below is [`tools/orchestration/SPEC.md`](tools/orchestration/SPEC.md), the 
   the tree: links to other primers become links inside the book, links to notebooks and code become text, Mermaid
   blocks and (for Kindle) SVG figures and formulas become images, so a document that renders on the site renders in
   the book; a table that is too wide for a phone page becomes cards there (`tools/book/table_cards.py`), so a wide
-  table needs no second version; a stray tag-like token in prose (`<pid>`) or a bare price pair (`$0.70 … $5`) is
-  handled, but keep code and prices in code spans or with `\$` where you can.
+  table needs no second version; each H2 section of a primer is an entry of the book's contents and a file of its
+  own, so that the entry opens the start of a file (`tools/book/epub_nav.py`); a stray tag-like token in prose
+  (`<pid>`) or a bare price pair (`$0.70 … $5`) is handled, but keep code and prices in code spans or with `\$`
+  where you can.
 - Figures: a mechanism the prose explains over several paragraphs gets a diagram, by
   [`tools/orchestration/FIGURE-STYLE.md`](tools/orchestration/FIGURE-STYLE.md): a Mermaid block (flows, sequences,
   state machines, architectures; no init directive or `classDef`, so GitHub and the site theme it) or a hand-written
