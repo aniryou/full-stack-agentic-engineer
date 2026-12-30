@@ -78,18 +78,25 @@ def plain_starts(text: str, name: str, starts: dict[str, str]) -> tuple[str, int
     return LINK.sub(fix, text), changed
 
 
-def rewrite(path: str | os.PathLike) -> dict[str, int]:
-    """Move the ids and shorten the links of the EPUB at `path`, in place. Returns the counts."""
+def rewrite(path: str | os.PathLike, also=()) -> dict:
+    """Move the ids and shorten the links of the EPUB at `path`, in place. Returns the counts.
+
+    `also` holds more changes for the same pass over the archive: each is a function that takes the text of one
+    XHTML document and returns (text, how many changes). Their totals are the list under "also" in the counts.
+    """
     with zipfile.ZipFile(path) as z:
         infos = z.infolist()
         data = {i.filename: z.read(i.filename) for i in infos}
     docs = [n for n in data if n.endswith(".xhtml")]
     texts: dict[str, str] = {}
     starts: dict[str, str] = {}
-    stats = {"documents": len(docs), "ids_moved": 0, "links_plain": 0}
+    stats = {"documents": len(docs), "ids_moved": 0, "links_plain": 0, "also": [0] * len(also)}
     for n in docs:
         texts[n], moved = ids_to_headings(data[n].decode("utf-8"))
         stats["ids_moved"] += moved
+        for k, change in enumerate(also):
+            texts[n], changed = change(texts[n])
+            stats["also"][k] += changed
         first = first_heading_id(texts[n])
         if first:
             starts[n] = first

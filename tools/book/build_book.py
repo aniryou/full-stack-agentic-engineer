@@ -15,7 +15,9 @@ before pandoc sees it: its headings move one level down under a part heading and
 primer becomes a link inside the book, a link to a notebook, a lab or a repository file becomes plain text, a web link
 stays; Mermaid blocks become images (``tools/orchestration/render_figures.js``); the captions and the prose stay as they
 are. After pandoc has read the chapters, a table that a phone page cannot show becomes cards, one per row
-(``table_cards.py``); a table that fits stays a table. The book is split into one file for each entry of its
+(``table_cards.py``); a table that fits stays a table. In the Apple edition a display formula that is wider than a
+phone page is laid out again on more rows and, if it is still too wide, scaled to the page (``math_fit.py``, with the
+widths that headless Chromium measures through ``mathwidth.js``). The book is split into one file for each entry of its
 contents (parts, chapters and their sections), and ``epub_nav.py`` then puts every id on its heading and makes a
 link to the start of a file a plain file link: every entry of the contents opens the start of a small file.
 
@@ -46,8 +48,11 @@ SVG2PNG = HERE / "svg2png.js"
 REPO_URL = "https://github.com/aniryou/full-stack-agentic-engineer"
 SITE_URL = "https://aniryou.github.io/full-stack-agentic-engineer/"
 
+MATHWIDTH = HERE / "mathwidth.js"
+
 sys.path.insert(0, str(HERE))
 import epub_nav     # noqa: E402  (beside this script: ids on the headings, plain links to the start of a file)
+import math_fit     # noqa: E402  (beside this script: a display formula is laid out and scaled to fit a phone page)
 import table_cards  # noqa: E402  (beside this script: a table that a phone page cannot show becomes cards)
 
 TITLE = "The LLM Serving Stack, from GPUs to Agents"
@@ -927,6 +932,9 @@ pre code { font-size: 1em; overflow-wrap: normal; word-break: normal; }
 table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.8em; width: 100%; }
 th, td { border: 1px solid #999; padding: 0.25em 0.4em; vertical-align: top; text-align: left; }
 th { background: #eee; }
+span.keep { white-space: nowrap; }
+div.eq { container-type: inline-size; margin: 0.8em 0; }
+div.eq p { margin: 0; }
 div.cards { margin: 0.8em 0; }
 div.card { border: 1px solid #bbb; border-left: 3px solid #1E6E64; padding: 0.4em 0.6em 0.15em 0.6em; margin: 0 0 0.55em 0; font-size: 0.9em; }
 div.card p { margin: 0 0 0.3em 0; }
@@ -1001,6 +1009,10 @@ publisher: "{REPO_URL}"
         warn = [l for l in r.stderr.splitlines() if "WARNING" in l]
         doc = json.loads(r.stdout)
         doc["blocks"] = table_cards.transform(doc["blocks"], self.stats)
+        if self.edition == "apple":         # the Kindle edition has its formulas as text and images already
+            self.api_version = doc["pandoc-api-version"]
+            doc["blocks"] = math_fit.transform(doc["blocks"], self.measure_math, self.stats,
+                                               measure_inline=lambda texs: self.measure_math(texs, display=False))
         # no --toc: pandoc then keeps its navigation document out of the reading order (contents_page is the page)
         cmd = ["pandoc", "--from", "json", "--to", "epub3", f"--toc-depth={CONTENTS_DEPTH}", f"--split-level={CONTENTS_DEPTH}", "--css", str(css),
                "--metadata-file", str(meta), "--resource-path", str(self.work), "--no-highlight", "-o", str(out)]
@@ -1015,7 +1027,8 @@ publisher: "{REPO_URL}"
         warn += [l for l in r.stderr.splitlines() if "WARNING" in l]
         if warn:
             print(f"  pandoc warnings: {len(warn)} (first: {warn[0][:160]})")
-        moved = epub_nav.rewrite(out)
+        # the MathML of the book as on the page where math_fit measured the formulas
+        moved = epub_nav.rewrite(out, also=[math_fit.display_rows, math_fit.operator_space] if self.edition == "apple" else [])
         self.verify_epub(out)
         nav, problems = epub_nav.check(out)
         print(f"  contents: {nav['nav_entries']} entries, each the start of a file; {moved['ids_moved']} ids on their headings, "
@@ -1035,7 +1048,37 @@ publisher: "{REPO_URL}"
                 print("    ", f)
         print(f"  links: {self.stats['links_internal']} inside the book, {self.stats['links_dropped']} to notebooks or files made plain, {self.stats['links_web']} web; figures: {self.stats['images']} images, {self.stats['mermaid']} diagrams; "
               f"tables: {self.stats['tables']}, {self.stats['cards']} of them as cards")
+        if self.stats.get("formulas"):
+            print(f"  display formulas: {self.stats['formulas']}, {self.stats.get('formulas_laid_out', 0)} laid out again for a phone page, "
+                  f"{self.stats.get('formulas_scaled', 0)} scaled to the page; the widest is {self.stats.get('formula_widest', 0):.1f} em; "
+                  f"{moved['also'][0]} with their rows in display style")
+            print(f"  formulas in a line of text: {self.stats.get('formulas_inline', 0)}, {self.stats.get('formulas_inline_split', 0)} of them "
+                  f"wider than {math_fit.INLINE_EM:.0f} em ({math_fit.CELL_EM:.0f} em in a cell of a table) and in parts that the line may break between, "
+                  f"{self.stats.get('formulas_inline_kept', 0)} kept on one line with the punctuation beside them; "
+                  f"{moved['also'][1]} operators beside text with their space kept")
         return out
+
+    def measure_math(self, texs: list[str], display: bool = True) -> list[float | None]:
+        """The natural width in em of each formula as the MathML that pandoc writes, set by headless Chromium:
+        as a display formula, or as a formula in a line of text."""
+        self.math_rounds = getattr(self, "math_rounds", 0) + 1
+        kind = {"t": "DisplayMath" if display else "InlineMath"}
+        blocks = [{"t": "Div", "c": [[f"f{i}", [], []], [{"t": "Para", "c": [{"t": "Math", "c": [kind, t]}]}]]}
+                  for i, t in enumerate(texs)]
+        doc = {"pandoc-api-version": self.api_version, "meta": {}, "blocks": blocks}
+        r = subprocess.run(["pandoc", "--from", "json", "--to", "html5", "--mathml", "--standalone", "--metadata", "pagetitle=formulas"],
+                           input=json.dumps(doc), capture_output=True, text=True)
+        if r.returncode != 0:
+            print(r.stderr, file=sys.stderr)
+            raise SystemExit("pandoc failed to write the formulas for measuring")
+        page = self.work / f"mathwidth-{self.math_rounds}.html"
+        page.write_text(math_fit.for_readers(r.stdout)[0], encoding="utf-8")      # as the book will have them
+        r = subprocess.run(["node", str(MATHWIDTH), str(page)], capture_output=True, text=True)
+        if r.returncode != 0:
+            print(r.stdout[-2000:], r.stderr[-2000:], file=sys.stderr)
+            raise SystemExit("the formula measurement failed (tools/book/mathwidth.js)")
+        widths = json.loads(r.stdout)
+        return [widths.get(f"f{i}") for i in range(len(texs))]
 
     def verify_epub(self, out: pathlib.Path) -> None:
         """Every internal link resolves to an id in the book, every image reference to a file in the archive."""

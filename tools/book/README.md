@@ -37,7 +37,7 @@ What the builder does to each chapter before pandoc sees it (`Build.process_chap
   (`MathRenderer`); an `aligned` environment becomes one image per row; what mathtext rejects stays as TeX in code.
 
 Pandoc then runs twice, and between the runs the builder changes the book in pandoc's JSON form, so that a page of
-a phone can show it (`table_cards.py`):
+a phone can show it (`table_cards.py` and, for the Apple edition, `math_fit.py`, which has its own section below):
 
 - a table that a phone page cannot show becomes cards, one for each row: the first cell is the title of the card and
   every other cell a line "column heading: content". An e-book reader does not scroll a table sideways; it cuts off
@@ -49,6 +49,54 @@ a phone can show it (`table_cards.py`):
 
 The build log prints the count (the Apple edition of 2026-12-30: 251 of 360 tables as cards; the 109 that stay have
 two to five columns and fit a 340 px page in a wide serif face, measured in headless Chromium, not in Apple Books).
+
+**Formulas (Apple edition).** MathML does not break a line, and a reader application does not scroll a formula
+sideways: what is wider than the page is cut off. The primers write their formulas for the wide column of the site.
+`math_fit.py` fits them to a phone page of 20 em (340 px at a 17 px font):
+
+- A display formula that is wider than 18.5 em is laid out again, in steps that change more and more. First the
+  annotation column of an `aligned` environment (`&& \text{...}`) and the parts that a `\qquad` separates get rows
+  of their own. Then a row that is still too wide breaks into lines, and the rest continues on an indented row. A
+  line breaks after a comma or a `\quad`, before a relation or a binary operator, or at a space of `\text{}`,
+  outside every bracket where that is possible. Only a part that no line can hold breaks inside its brackets, and a
+  fraction that is wider than a line gets its numerator or its denominator on several rows. The breaks are the best
+  ones for a cost (the number of lines, then the place of each break, then lines of unequal length), not the first
+  ones that fit. The author's layout stays when it fits.
+- Every display formula is in a container that scales its font to the page: `clamp()` with container query units,
+  and a fixed percentage for a reader application that does not know them. On the 20 em page, only a formula that is
+  still wider than 18.5 em gets smaller. On a narrower page or with a larger font more formulas do, and none is cut
+  off.
+- A formula in a line of text that is wider than 12 em (6 em in a cell of a table) becomes several formulas, cut
+  where TeX may break a formula of running text: after a relation, a binary operator or a comma, and between the
+  words of a `\text{}`. The line breaks between them, and only where it has to.
+- A formula stays on one line with the bracket before it and the punctuation after it (`span.keep`; the site has the
+  same rule in `site/javascripts/tables.js`). A browser may break a line on each side of a formula, so a comma
+  could start the next line.
+- Two repairs of the MathML that pandoc writes, in the book and on the page where the widths are measured. The rows
+  of a display formula get `displaystyle="true"`: LaTeX sets every row of `aligned` in display style, and a browser
+  sets a fraction in a plain `mtable` smaller. An operator that has only text beside it gets an empty `<mi>` in
+  front of it: a browser that follows MathML Core takes such a row for one operator and drops the space
+  ("peak×bytes" for "peak × bytes"). The empty element has no width, so a browser without that rule shows the same
+  as before.
+
+The widths come from headless Chromium, which sets the MathML that pandoc writes (`mathwidth.js`), so this step
+needs node and Playwright like the figures. `tools/ci/tests/test_book_math.py` holds the rules with a stand-in for
+the browser.
+
+The build log prints the counts. The Apple edition of 2026-12-30 has 109 display formulas. As pandoc writes them, 74
+are wider than the 20 em page and the widest has 42 em. Now 81 are laid out again; 9 are still wider than 18.5 em
+(the widest has 19.8 em) and get up to 10 % smaller on that page. Of the 1,842 formulas in a line of text, 78 are cut
+into parts, 637 are joined to their punctuation, and 69 operators get their space back. Measured in headless
+Chromium on the finished book, with the book's style sheet: no formula passes the edge of a page of 300, 340 or
+400 px at 17 px, or of 340 px at 20 and 22 px, and no line starts with the punctuation of a formula. Before, 3
+formulas of running text were wider than the 340 px page, and 8 had their punctuation on the next line. At 24 px
+on 340 px, two formulas of running text pass the edge by 12 and 21 px.
+
+What the measurement does not show. Nothing was opened in Apple Books (WebKit); the build container has only
+Chromium, and no Georgia. Chromium sets the rows of a stacked numerator at the left, where the MathML asks for the
+centre (it ignores `columnalign`). A formula in a heading is not cut (the book has none). A display formula that is
+one long fraction or one long word of `\texttt{}` has no place to break; the container makes it smaller, down to
+half the size of the text.
 
 **The contents.** The contents of the reader application (pandoc's navigation document) list the parts, the
 chapters and their sections: 478 entries. The book is split into one file for each of these entries (`CONTENTS_DEPTH`
