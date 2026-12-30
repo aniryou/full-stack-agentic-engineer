@@ -14,7 +14,8 @@ from the hardware up to the agents. Notebooks, exercises, labs, READMEs and code
 before pandoc sees it: its headings move one level down under a part heading and get stable ids; a link to another
 primer becomes a link inside the book, a link to a notebook, a lab or a repository file becomes plain text, a web link
 stays; Mermaid blocks become images (``tools/orchestration/render_figures.js``); the captions and the prose stay as they
-are.
+are. After pandoc has read the chapters, a table that a phone page cannot show becomes cards, one per row
+(``table_cards.py``); a table that fits stays a table.
 
     python3 tools/book/build_book.py [--out DIR] [--edition apple|kindle|both] [--no-azw3] [--no-check]
 
@@ -42,6 +43,9 @@ RENDER = ROOT / "tools" / "orchestration" / "render_figures.js"
 SVG2PNG = HERE / "svg2png.js"
 REPO_URL = "https://github.com/aniryou/full-stack-agentic-engineer"
 SITE_URL = "https://aniryou.github.io/full-stack-agentic-engineer/"
+
+sys.path.insert(0, str(HERE))
+import table_cards  # noqa: E402  (beside this script: a table that a phone page cannot show becomes cards)
 
 TITLE = "The LLM Serving Stack, from GPUs to Agents"
 SUBTITLE = "The primers of full-stack-agentic-engineer"
@@ -599,7 +603,7 @@ class Build:
         self.svg_jobs: list[tuple[pathlib.Path, pathlib.Path]] = []
         self.math: MathRenderer | None = None
         self.stats = {"links_internal": 0, "links_dropped": 0, "links_web": 0, "images": 0, "mermaid": 0,
-                      "math_text": 0, "math_image": 0, "math_fallback": 0}
+                      "math_text": 0, "math_image": 0, "math_fallback": 0, "tables": 0, "cards": 0}
 
     # -- chapters
     def collect(self) -> None:
@@ -889,6 +893,8 @@ h3 { font-size: 1.25em; margin-top: 1.2em; }
 h4 { font-size: 1.1em; }
 h5, h6 { font-size: 1em; }
 p { margin: 0 0 0.75em 0; text-align: left; }
+p, li { overflow-wrap: break-word; }
+p a, li a { overflow-wrap: anywhere; word-break: break-word; }
 img { max-width: 100%; height: auto; }
 p img { display: block; margin: 0.8em auto; }
 p img.mi { display: inline; margin: 0 0.05em; vertical-align: middle; }
@@ -897,11 +903,16 @@ p.math-display img.md { display: block; margin: 0.25em auto; max-width: 94%; max
 span.m { white-space: nowrap; }
 span.m i { font-style: italic; }
 pre { font-family: "Courier New", Courier, monospace; font-size: 0.78em; line-height: 1.3; white-space: pre-wrap; word-wrap: break-word; background: #f3f3f3; padding: 0.5em; margin: 0.6em 0; }
-code { font-family: "Courier New", Courier, monospace; font-size: 0.85em; }
-pre code { font-size: 1em; }
+code { font-family: "Courier New", Courier, monospace; font-size: 0.85em; overflow-wrap: anywhere; word-break: break-word; }
+pre code { font-size: 1em; overflow-wrap: normal; word-break: normal; }
 table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.8em; width: 100%; }
 th, td { border: 1px solid #999; padding: 0.25em 0.4em; vertical-align: top; text-align: left; }
 th { background: #eee; }
+div.cards { margin: 0.8em 0; }
+div.card { border: 1px solid #bbb; border-left: 3px solid #1E6E64; padding: 0.4em 0.6em 0.15em 0.6em; margin: 0 0 0.55em 0; font-size: 0.9em; }
+div.card p { margin: 0 0 0.3em 0; }
+div.card-title p { font-family: Helvetica, Arial, sans-serif; page-break-after: avoid; }
+span.card-label { font-family: Helvetica, Arial, sans-serif; font-size: 0.85em; }
 blockquote { margin: 0.8em 0 0.8em 0.4em; padding: 0.1em 0 0.1em 0.8em; border-left: 3px solid #999; color: #222; }
 hr { border: 0; border-top: 1px solid #999; margin: 1.5em 0; }
 em.caption, p.caption { font-size: 0.9em; color: #333; }
@@ -960,18 +971,26 @@ publisher: "{REPO_URL}"
         meta = self.metadata()
         out = self.out / (f"{slugify(TITLE)}.epub" if self.edition == "apple" else f"{slugify(TITLE)}-kindle.epub")
         fmt = "gfm+attributes+tex_math_dollars" if self.edition == "apple" else "gfm+attributes"
-        cmd = ["pandoc", "--from", fmt, "--to", "epub3", "--toc", "--toc-depth=3", "--split-level=2", "--css", str(css), "--metadata-file", str(meta), "--resource-path", str(self.work),
+        # two pandoc runs with the book as JSON between them, so that table_cards can work on the parsed tables
+        read = ["pandoc", "--from", fmt, "--to", "json"] + [str(f) for f in files]
+        r = subprocess.run(read, capture_output=True, text=True, cwd=self.work)
+        if r.returncode != 0:
+            print(r.stderr, file=sys.stderr)
+            raise SystemExit("pandoc failed to read the chapters")
+        warn = [l for l in r.stderr.splitlines() if "WARNING" in l]
+        doc = json.loads(r.stdout)
+        doc["blocks"] = table_cards.transform(doc["blocks"], self.stats)
+        cmd = ["pandoc", "--from", "json", "--to", "epub3", "--toc", "--toc-depth=3", "--split-level=2", "--css", str(css), "--metadata-file", str(meta), "--resource-path", str(self.work),
                "--no-highlight", "-o", str(out)]
         if self.edition == "apple":
             cmd.append("--mathml")
         if cover:
             cmd += ["--epub-cover-image", str(cover)]
-        cmd += [str(f) for f in files]
-        r = subprocess.run(cmd, capture_output=True, text=True, cwd=self.work)
+        r = subprocess.run(cmd, input=json.dumps(doc), capture_output=True, text=True, cwd=self.work)
         if r.returncode != 0:
             print(r.stderr, file=sys.stderr)
-            raise SystemExit("pandoc failed")
-        warn = [l for l in r.stderr.splitlines() if "WARNING" in l]
+            raise SystemExit("pandoc failed to write the EPUB")
+        warn += [l for l in r.stderr.splitlines() if "WARNING" in l]
         if warn:
             print(f"  pandoc warnings: {len(warn)} (first: {warn[0][:160]})")
         self.verify_epub(out)
@@ -983,7 +1002,8 @@ publisher: "{REPO_URL}"
             print(f"  formulas: {self.stats['math_text']} as text, {self.stats['math_image']} as images, {self.stats['math_fallback']} left as TeX; {len(self.math.failures)} mathtext failures")
             for f in self.math.failures[:12]:
                 print("    ", f)
-        print(f"  links: {self.stats['links_internal']} inside the book, {self.stats['links_dropped']} to notebooks or files made plain, {self.stats['links_web']} web; figures: {self.stats['images']} images, {self.stats['mermaid']} diagrams")
+        print(f"  links: {self.stats['links_internal']} inside the book, {self.stats['links_dropped']} to notebooks or files made plain, {self.stats['links_web']} web; figures: {self.stats['images']} images, {self.stats['mermaid']} diagrams; "
+              f"tables: {self.stats['tables']}, {self.stats['cards']} of them as cards")
         return out
 
     def verify_epub(self, out: pathlib.Path) -> None:
@@ -1021,17 +1041,18 @@ publisher: "{REPO_URL}"
 
     def epubcheck(self, out: pathlib.Path) -> None:
         try:
-            import epubcheck  # noqa: F401
+            from epubcheck import EpubCheck
         except ImportError:
             print("  epubcheck not installed; skipped")
             return
-        r = subprocess.run([sys.executable, "-m", "epubcheck", str(out)], capture_output=True, text=True)
-        tail = (r.stdout + r.stderr).strip().splitlines()
-        summary = [l for l in tail if "ERROR" in l or "FATAL" in l or "WARNING" in l or "Messages" in l or "valid" in l.lower()]
-        print("  epubcheck:", " | ".join(summary[-4:]) if summary else (tail[-1] if tail else "no output"))
-        errors = [l for l in tail if l.startswith(("ERROR", "FATAL"))]
-        for l in errors[:10]:
-            print("    ", l[:200])
+        result = EpubCheck(str(out))
+        c = result.checker
+        print(f"  EPUBCheck {c.checkerVersion}: {c.nFatal} fatals, {c.nError} errors, {c.nWarning} warnings")
+        bad = [m for m in result.messages if m.level in ("FATAL", "ERROR")]
+        for m in bad[:10]:
+            print("    ", m.short[:200])
+        if bad or not result.valid:
+            raise SystemExit("EPUBCheck found errors")
 
     def make_azw3(self, epub: pathlib.Path) -> None:
         exe = shutil.which("ebook-convert")

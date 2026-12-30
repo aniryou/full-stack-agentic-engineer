@@ -790,6 +790,31 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   container, and GitHub's CI runs them. The STE linter over the eight layers: errors 234 before and after (no file
   above its baseline), warnings 3,943 → 3,949 on 243 more sentences. **Baseline unchanged: 385 notebooks.**
 
+- **2026-12-30 — the book on a phone page: wide tables become cards (`tools/book/table_cards.py`).** After the two
+  entries above merged (PR #58), the Apple edition was rebuilt from `main`: 32 chapters, about 366k words (320k on
+  2026-11-09; the difference is the fact check and the Google Cloud maps and callouts), no unresolved link, EPUBCheck
+  5.4.0 clean. The book had never been measured at the width of a phone. Measured in headless Chromium on a page of
+  340 px with a 17 px body: 145 of the 360 tables were wider than the page in a Times-like face and 216 in a wide
+  serif face (the build container has no Georgia, so both stand in for it), among them 17 and 21 of the 21
+  `On Google Cloud` maps; 186 inline code spans and up to 43 links ran past the page edge. An e-book reader does
+  not scroll a table sideways: it cuts off what is wider than the page. **The change:** the builder now runs pandoc
+  twice with the book as pandoc JSON between the runs, and `table_cards.py` (standard library) replaces every table
+  that cannot fit by cards, one for each row: the first cell is the title and every other cell a line "column
+  heading: content", as the site does for record tables (`tools/site/hooks.py`), but by a rule for a phone. The rule
+  emulates the automatic table layout from the text of the cells (the longest line and the longest unbreakable run
+  of each column, in average letters; a capital or a digit counts 1.25): a table stays a table when the unbreakable
+  runs fit in nine tenths of a page of fifty letters and no column gets narrower than 20 letters while its longest
+  cell needs more than five lines. `book.css` lets inline code break anywhere and long links wrap. **Result:** 251
+  of the 360 tables are cards in the Apple edition (248 in the Kindle edition, whose formulas are text or images);
+  the 109 that stay have two to five columns, and none is wider than the page in either face; no code span and no
+  link passes the page edge. The builder's EPUBCheck step printed "no output" for a valid book, which is no
+  evidence; it now uses the package's API, prints the counts and stops the build on an error (checked with a book
+  that lacks one image). `tools/ci/tests/test_book_tables.py` (12 tests, one of them through pandoc when it is
+  installed) holds the rule. **Not done:** nothing was opened in Apple Books or on a Kindle (the measurements are
+  Chromium's); the Kindle EPUB was built and validated as a regression check, without the AZW3 (no Calibre in the
+  container); a display formula that is wider than a phone page is still cut off (81 of the 109 display formulas are
+  wider than 18 em in Chromium's MathML rendering). **Baseline unchanged: 385 notebooks.**
+
 ## Housekeeping
 - Deduped 2026-09-26: `07-.../long-running-durable/PRIMER.md` is the only copy of the durable-execution primer, and
   `long-running-durable/lra-gcp/docs/primer.md` the only lra primer (the byte-identical twins were removed).
