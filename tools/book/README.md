@@ -1,7 +1,7 @@
 # tools/book — the primers as an e-book
 
 `build_book.py` turns the primer-like documents of the repository into one book for offline reading: *The LLM Serving
-Stack, from GPUs to Agents* (32 chapters in nine parts, about 320k words, every figure). Notebooks, exercises, labs,
+Stack, from GPUs to Agents* (32 chapters in nine parts, about 366k words, every figure). Notebooks, exercises, labs,
 READMEs and code stay out; a link to one of them becomes plain text, a link to another primer becomes a link inside
 the book.
 
@@ -36,8 +36,23 @@ What the builder does to each chapter before pandoc sees it (`Build.process_chap
   symbols, upright `\text{}`) when the transliteration is faithful, else a PNG from matplotlib's mathtext
   (`MathRenderer`); an `aligned` environment becomes one image per row; what mathtext rejects stays as TeX in code.
 
+Pandoc then runs twice, and between the runs the builder changes the book in pandoc's JSON form, so that a page of
+a phone can show it (`table_cards.py`):
+
+- a table that a phone page cannot show becomes cards, one for each row: the first cell is the title of the card and
+  every other cell a line "column heading: content". An e-book reader does not scroll a table sideways; it cuts off
+  what is wider than the page. The rule estimates, from the text of the cells, how a browser's automatic table
+  layout shares a page of about 340 px (fifty letters of table text) between the columns. A table stays a table when
+  the longest unbreakable word of every column has room in nine tenths of the page and no column gets so narrow that
+  its longest cell needs more than five lines. `tools/ci/tests/test_book_tables.py` holds the rule;
+- `book.css` lets inline code break anywhere and lets a long link wrap, so neither pushes a line past the page edge.
+
+The build log prints the count (the Apple edition of 2026-12-30: 251 of 360 tables as cards; the 109 that stay have
+two to five columns and fit a 340 px page in a wide serif face, measured in headless Chromium, not in Apple Books).
+
 After pandoc the builder opens the EPUB and checks that every internal link resolves and every image exists, runs
-epubcheck when it is installed, and converts the Kindle EPUB with `ebook-convert --output-profile kindle_pw3`.
+EPUBCheck when the `epubcheck` package is installed and stops on an error, and converts the Kindle EPUB with
+`ebook-convert --output-profile kindle_pw3`.
 
 The book's structure (parts, descriptions, chapter order) is the `BOOK` table at the top of the script; a new primer
 is added there. The cover is drawn by `Build.cover` in the figures' house style.
