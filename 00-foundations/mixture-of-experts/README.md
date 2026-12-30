@@ -13,7 +13,7 @@ You can defend these numbers in a design review.
 ## Start here
 
 1. Read "The one-minute version" in [PRIMER.md](PRIMER.md). Then read §1–§2, why sparsity and the MoE layer (30 min).
-2. Run `cd moe-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 75 tests run in ~30 s.
+2. Run `cd moe-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 83 tests run in ~30 s.
    Then open [`01_the_moe_layer`](moe-core/notebooks/01_the_moe_layer.ipynb).
 3. If torch is installed, train a small MoE in the lab, [`moe-lab/`](moe-lab/README.md). A CPU is sufficient for
    this step. Use the notebook [`01_a_tiny_moe_in_torch`](moe-lab/notebooks/01_a_tiny_moe_in_torch.ipynb). If you have
@@ -59,7 +59,7 @@ Finish with the [design-review walkthrough and drills](PRIMER.md#in-a-design-rev
 ```bash
 cd moe-core
 python3 -m pip install -r requirements.txt   # numpy + notebook/test tooling
-python3 -m pytest -q                          # 75 tests, ~30 s
+python3 -m pytest -q                          # 83 tests, ~30 s
 python3 -m jupyterlab notebooks
 
 cd ../moe-lab                                 # see its README for the GPU paths
@@ -73,8 +73,8 @@ the [layer README](../README.md).
 | Tier | Where | What you do here | Cost |
 |---|---|---|---|
 | **T0** | laptop, Colab CPU, CI | all five core notebooks, the small torch MoE of the lab (CPU) and its labelled fallbacks | $0 |
-| **T1** | Colab/Kaggle T4 (free), a rented 24 GB GPU (L4, RTX 4090) | real router traces, decode step time against batch in vLLM, CPU offload and 4-bit experts | free to ~$0.7/hr |
-| **T2** | Kaggle 2×T4 (free, PCIe), a rented NVLink box | `--enable-expert-parallel` against tensor parallel on two GPUs | ~$0–25 per session |
+| **T1** | Colab/Kaggle T4 (free), a rented 24 GB GPU (L4, RTX 4090) | real router traces, decode step time against batch in vLLM, CPU offload and 4-bit experts | free to ~$0.9/hr |
+| **T2** | Kaggle 2×T4 (free, PCIe), a rented NVLink box | `--enable-expert-parallel` against tensor parallel on two GPUs | free on Kaggle, ~$2–10 per hour rented |
 | **T3** | GCP: the cuda-and-nccl lab's `l4x2` pool (2 × L4) | a vLLM Deployment with EP = 2 on GKE, from the lab's manifests (no new Terraform) | pay per use |
 
 Prices and availability change monthly. See [`COMPUTE.md`](../../COMPUTE.md). The whole learning path is in
@@ -106,4 +106,6 @@ calibration of rarely routed experts.
   torch transformer. Across seeds, both collapse without load balance, and both become balanced with it.
   The exact numbers do not transfer.
 - **Dated facts.** Model configs, the flags of vLLM v0.30.0, DeepEP requirements and all prices are a September 2026
-  snapshot. The snapshot has the mark (verify). See the Verify list of the primer.
+  snapshot. The snapshot has the mark (verify). See the Verify list of the primer. A second check on 2026-12-27 found
+  vLLM v0.36.0 (2026-12-24). The default all-to-all backend is `auto` from v0.35.0. It selects the same exchange on T4, L4, A100 and
+  H100 (verify).

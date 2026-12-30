@@ -84,8 +84,13 @@ Know three things before you deploy the gateway:
 
 The gateway on Cloud Run with `--min-instances 0` costs nothing when idle, and cents per hour of traffic (verify).
 Most of the cost comes from the GPU upstreams. An L4 on Cloud Run has per-second billing while an instance exists.
-The GKE stack of the 05 lab keeps one L4 Spot node up until you uninstall the stack. Its README gives about $0.44/h
+The GKE stack of the 05 lab keeps one L4 Spot node up until you uninstall the stack. Its README gives about $0.58/h
 (verify).
+
+Checked on 2026-12-27 (verify): in us-central1, the `g2-standard-4` node with one L4 costs $0.42/h on Spot, and $0.71/h on
+demand. The managed products changed too. Agent Gateway takes LLM traffic, and Apigee has LLM proxies with token quotas
+([primer §9.3](../../../PRIMER.md#93-on-google-cloud)). This lab uses none of them, and nobody ran these paths on
+Google Cloud on that date.
 
 Clean up each upstream in its own way:
 

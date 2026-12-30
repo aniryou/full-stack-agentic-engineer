@@ -28,7 +28,7 @@ class Settings:
     org_id: str | None = "123456789012"
     location: str = "us-central1"
     agent_engine_id: str = "support-agent"
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.8-flash"
     policy_path: Path = REPO_ROOT / "policies" / "support-agent.yaml"
     mcp_url: str = "http://127.0.0.1:8765/mcp"
     sts_issuer: str = "https://sts.agentsec.local"

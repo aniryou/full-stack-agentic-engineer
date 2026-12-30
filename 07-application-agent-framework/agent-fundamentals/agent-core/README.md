@@ -105,5 +105,6 @@ uses the tool contract of this loop again. This lab is module 07.1 in [`CURRICUL
 - `FakeLLM` uses a script. It shows the mechanics of the loop, not the judgement of a model. Notebook 05's live call is
   the only place where a real model answers. The output of that call is different from run to run.
 - The Mistral model aliases, the prices and the import path of the `mistralai` client change. Their dates in
-  [`docs/MISTRAL.md`](docs/MISTRAL.md) are 2026-09-19 to 2026-09-26 `(verify)`.
+  [`docs/MISTRAL.md`](docs/MISTRAL.md) are 2026-09-19 to 2026-09-26 `(verify)`. On 2026-12-27, the extra also permits
+  `mistralai` 3.x, because the tests of the adapter pass on 3.14.0.
 - MIT licensed.

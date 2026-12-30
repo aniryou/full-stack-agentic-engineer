@@ -1,0 +1,173 @@
+{
+ "_source": "llm-d/llm-d-router v1.1.0 config/crd/bases (commit 16d145f)",
+ "group": "llm-d.ai",
+ "kind": "InferenceObjective",
+ "plural": "inferenceobjectives",
+ "schema": {
+  "properties": {
+   "apiVersion": {
+    "type": "string"
+   },
+   "kind": {
+    "type": "string"
+   },
+   "metadata": {
+    "type": "object"
+   },
+   "spec": {
+    "properties": {
+     "poolRefs": {
+      "items": {
+       "properties": {
+        "group": {
+         "default": "inference.networking.k8s.io",
+         "maxLength": 253,
+         "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+         "type": "string"
+        },
+        "kind": {
+         "default": "InferencePool",
+         "maxLength": 63,
+         "minLength": 1,
+         "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$",
+         "type": "string"
+        },
+        "name": {
+         "maxLength": 253,
+         "minLength": 1,
+         "type": "string"
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "type": "object"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array",
+      "x-kubernetes-list-map-keys": [
+       "name"
+      ],
+      "x-kubernetes-list-type": "map"
+     },
+     "poolSelector": {
+      "properties": {
+       "matchExpressions": {
+        "items": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "operator": {
+           "type": "string"
+          },
+          "values": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          }
+         },
+         "required": [
+          "key",
+          "operator"
+         ],
+         "type": "object"
+        },
+        "type": "array",
+        "x-kubernetes-list-type": "atomic"
+       },
+       "matchLabels": {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       }
+      },
+      "type": "object",
+      "x-kubernetes-map-type": "atomic",
+      "x-kubernetes-validations": [
+       {
+        "message": "poolSelector must not be empty",
+        "rule": "(has(self.matchLabels) && size(self.matchLabels) > 0) || (has(self.matchExpressions) && size(self.matchExpressions) > 0)"
+       }
+      ]
+     },
+     "priority": {
+      "format": "int32",
+      "type": "integer"
+     }
+    },
+    "type": "object",
+    "x-kubernetes-validations": [
+     {
+      "message": "either poolRefs or poolSelector must be set",
+      "rule": "has(self.poolRefs) || has(self.poolSelector)"
+     }
+    ]
+   },
+   "status": {
+    "properties": {
+     "conditions": {
+      "items": {
+       "properties": {
+        "lastTransitionTime": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "message": {
+         "maxLength": 32768,
+         "type": "string"
+        },
+        "observedGeneration": {
+         "format": "int64",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "reason": {
+         "maxLength": 1024,
+         "minLength": 1,
+         "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+         "type": "string"
+        },
+        "status": {
+         "enum": [
+          "True",
+          "False",
+          "Unknown"
+         ],
+         "type": "string"
+        },
+        "type": {
+         "maxLength": 316,
+         "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+         "type": "string"
+        }
+       },
+       "required": [
+        "lastTransitionTime",
+        "message",
+        "reason",
+        "status",
+        "type"
+       ],
+       "type": "object"
+      },
+      "maxItems": 8,
+      "type": "array",
+      "x-kubernetes-list-map-keys": [
+       "type"
+      ],
+      "x-kubernetes-list-type": "map"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "type": "object"
+ },
+ "scope": "Namespaced",
+ "version": "v1"
+}

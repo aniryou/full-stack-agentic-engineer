@@ -124,3 +124,75 @@ def test_live_with_an_empty_pod_name_says_so(capsys):
     from k8sgpu.__main__ import main
     assert main(["pending", "--live", "", "-n", "ml"]) == 2
     assert "--live got an empty pod name" in capsys.readouterr().err
+
+
+# ---- Kubernetes 1.35+: TaintToleration's reason no longer names the taint -----------------------------
+# kubernetes v1.38.0 pkg/scheduler/framework/plugins/tainttoleration/taint_toleration.go
+UNNAMED = "node(s) had untolerated taint(s)"
+
+
+def _pod(message, **spec):
+    return {"metadata": {"name": "p"}, "spec": {"containers": [{"name": "c", "resources": {"limits": {"nvidia.com/gpu": 1}}}],
+                                                **spec},
+            "status": {"phase": "Pending", "conditions": [{"type": "PodScheduled", "status": "False",
+                                                           "reason": "Unschedulable", "message": message}]}}
+
+
+def _node(name, *taints, gpus=0, **spec):
+    return {"metadata": {"name": name, "labels": {}}, "status": {"allocatable": {"nvidia.com/gpu": str(gpus)}},
+            "spec": {"taints": [{"key": k, "value": v, "effect": e} for k, v, e in taints], **spec}}
+
+
+CP_NODE = _node("cp", ("node-role.kubernetes.io/control-plane", "", "NoSchedule"))
+GPU_TAINT = ("nvidia.com/gpu", "present", "NoSchedule")
+
+
+def test_unnamed_taint_message_gets_the_same_verdict_as_the_1_34_form():
+    old, new = (pending.load_fixture(n) for n in ("gpu-taint-not-tolerated", "gpu-taint-k8s-1-35"))
+    assert "{nvidia.com/gpu: present}" not in json.dumps(new)
+    a, b = pending.diagnose(old), pending.diagnose(new)
+    assert (a.gate, a.category, a.headline, a.fixes) == (b.gate, b.category, b.headline, b.fixes)
+    assert any(e.startswith("4 node(s): node(s) had untolerated taint {nvidia.com/gpu: present}") for e in b.evidence)
+    assert any("control-plane nodes never run workloads" in e for e in b.evidence)
+
+
+def test_unnamed_taint_without_node_objects_says_so():
+    d = pending.diagnose({"pod": _pod(f"0/5 nodes are available: 5 {UNNAMED}.")})
+    assert d.category == "other-taint" and "a taint, not named by this Kubernetes version" in d.headline
+    assert pending.classify_reason(UNNAMED) == ("other-taint", True, "a taint, not named by this Kubernetes version")
+
+
+def test_unnamed_control_plane_taint_is_still_ignored():
+    # 1 control plane + 4 busy GPU nodes, and the pod tolerates the GPU taint
+    pod = _pod(f"0/5 nodes are available: 1 {UNNAMED}, 4 Insufficient nvidia.com/gpu.",
+               tolerations=[{"key": "nvidia.com/gpu", "operator": "Exists", "effect": "NoSchedule"}])
+    nodes = [CP_NODE] + [_node(f"g{i}", GPU_TAINT, gpus=1) for i in range(4)]
+    busy = [{"spec": {"nodeName": f"g{i}", "containers": pod["spec"]["containers"]}, "status": {"phase": "Running"}}
+            for i in range(4)]
+    d = pending.diagnose({"pod": pod, "nodes": nodes, "pods": busy})
+    assert d.category == "insufficient-gpu", str(d)
+    assert any("expected, ignore" in e for e in d.evidence)
+
+
+@pytest.mark.parametrize("key,value,category", [
+    ("cloud.google.com/gke-spot", "true", "spot-taint"),
+    ("cloud.google.com/gke-queued", "true", "queued-taint"),
+    ("node.kubernetes.io/not-ready", "", "node-not-ready"),
+    ("example.com/team", "a", "other-taint"),
+])
+def test_unnamed_taint_is_classified_from_the_node_objects(key, value, category):
+    pod = _pod(f"0/2 nodes are available: 2 {UNNAMED}.")
+    nodes = [_node(f"n{i}", ("soft", "x", "PreferNoSchedule"), (key, value, "NoSchedule")) for i in range(2)]
+    d = pending.diagnose({"pod": pod, "nodes": nodes})
+    assert d.category == category, str(d)
+    assert "not named" not in str(d)
+
+
+def test_name_the_taints_skips_cordoned_nodes_and_never_over_explains():
+    pod = _pod("")
+    cordoned = _node("c", GPU_TAINT, unschedulable=True)            # NodeUnschedulable rejects it first
+    gpu = _node("g", GPU_TAINT)
+    named = "node(s) had untolerated taint {nvidia.com/gpu: present}"
+    assert pending.name_the_taints(1, pod, [cordoned, gpu]) == {named: 1}
+    assert pending.name_the_taints(3, pod, [gpu]) == {named: 1, UNNAMED: 2}
+    assert pending.name_the_taints(1, pod, [gpu, gpu]) == {UNNAMED: 1}   # objects from another moment

@@ -173,15 +173,17 @@ print("objectives created by the chart:", values["router"]["inferenceObjectives"
 # %% [markdown]
 # ## Exercise 4.2 — same config, same behaviour?
 #
-# For each situation, compare the EPP on kind (llm-d-router v0.10.0) with the lab router. Give one of
+# For each situation, compare the EPP on kind (llm-d-router v1.1.0) with the lab router. Give one of
 # these answers:
 #
-# - `"same"`: the same plugins, weights and formulas. The two are different only on exact ties and
-#   when the prefix index has no more space.
+# - `"same"`: the same plugins, weights, formulas and tie rule.
 # - `"differs"`: both accept the config, but they behave differently during normal operation.
 # - `"lab-rejects"`: the lab router refuses the config.
 #
-# The README of the lab lists its intentional differences. The modules also state them.
+# The README of the lab lists its intentional differences. The modules also state them. One of them can
+# change each situation: the EPP also uses its saturation detector as a filter. The filter removes an
+# endpoint that has 5 or more requests in its queue, or a KV usage of 0.8 or more. Assume that no endpoint
+# is at these limits in a, c and f.
 #
 # | | situation |
 # |---|---|
@@ -195,12 +197,12 @@ print("objectives created by the chart:", values["router"]["inferenceObjectives"
 # %% exercise
 verdicts = {}          # {"a": ..., "b": ..., ...}
 ### BEGIN SOLUTION
-verdicts = {"a": "same",           # same plugins, weights and formulas (ties: rotation here, random there)
+verdicts = {"a": "same",           # same plugins, weights and formulas, and both rotate ties
             "b": "differs",        # EPP: queues by priority band; lab: warns, keeps shedding priority < 0 with 429
-            "c": "differs",        # lab: exact rotation a, b, c, ...; EPP: uniform random tie-breaks
+            "c": "same",           # both rotate the name-sorted tie: a, b, c, ... (v0.10.0: random)
             "d": "lab-rejects",    # the lab router runs exactly one profile
             "e": "lab-rejects",    # the lab's affinity filter supports prefillThroughput only
-            "f": "differs"}        # EPP reads the first series (rank 0); the lab sums the ranks
+            "f": "same"}           # both sum the ranks' queues (before Router 1.0 the EPP read rank 0 only)
 ### END SOLUTION
 
 # %% check
@@ -209,8 +211,12 @@ from igwlab.promtext import Families
 from igwlab.router import ConfigError, extract_vllm, load_config
 from igwlab.router.plugins import MaxScorePicker
 
-assert verdicts == {"a": "same", "b": "differs", "c": "differs", "d": "lab-rejects", "e": "lab-rejects",
-                    "f": "differs"}, verdicts
+import hashlib
+key = {"a": "71e2e718", "b": "9fca69e4", "c": "db48b0ce",
+       "d": "c2538b4c", "e": "baac69eb", "f": "7e46258c"}      # hashes, not the answers
+assert set(verdicts) == set(key), "give one answer for each of a to f"
+wrong = [k for k in key if hashlib.sha256(f"4.2{k}:{verdicts[k]}".encode()).hexdigest()[:8] != key[k]]
+assert not wrong, f"look again at {wrong}"
 # the evidence, from the lab's own code:
 assert [(s.TYPE, w) for s, w in load_config(epp_config).profile.scorers] == \
        [(s.TYPE, w) for s, w in load_config("default-weighted").profile.scorers]                               # a
@@ -230,7 +236,7 @@ for bad in ({"apiVersion": "llm-d.ai/v1", "kind": "EndpointPickerConfig", "plugi
         pass
 dp = Families.from_text('vllm:num_requests_waiting{engine="0"} 1\nvllm:num_requests_waiting{engine="1"} 6\n')
 assert (extract_vllm(dp).waiting, extract_vllm(dp, aggregate="first").waiting) == (7, 1)                        # f
-print("✅ a: same; b, c, f: the lab differs; d, e: the lab refuses — measure on kind before trusting a lab result there")
+print("✅ all six verdicts are correct. Where the answer is not 'same', measure on kind before you trust a lab result")
 
 # %% [markdown]
 # ## Exercise 4.3 — what an InferencePool selects
@@ -265,20 +271,23 @@ print("✅ one endpoint per ready matching pod per target port (e.g. one vLLM da
 
 # %% [markdown]
 # Exercises 4.2 f and 4.3 fit together. Take a data-parallel pod that serves all ranks behind **one**
-# port. It is one endpoint, and its metrics have several `engine` series. The EPP reads only the
-# first series. Another pod serves each rank on **its own** port, and `targetPorts` lists these ports.
-# That pod gives the EPP one endpoint per rank.
+# port. It is one endpoint, and its metrics have several `engine` series. The EPP adds
+# the queues of the ranks and takes the maximum KV usage. Another pod serves each rank on **its own**
+# port, and `targetPorts` lists these ports. That pod gives the EPP one endpoint per rank.
 #
 # ## Exercise 4.4 — read a data-parallel pod like the EPP does
 #
 # The next cell holds **sample output in the documented vLLM/llm-d-inference-sim format (illustrative)**
 # for a pod with two data-parallel ranks. It does not come from a live pod. Write `epp_view(text)`,
 # which returns `(waiting, running, kv_usage, running_loras)`. Read the text as the
-# `core-metrics-extractor` (v0.10.0) of the EPP reads it:
+# `core-metrics-extractor` of the EPP read it **before Router 1.0**.
 #
-# - For each gauge, it keeps **one** series: the series with the latest timestamp. The vLLM output
+# The check then prints your result beside the v1.1.0 view, which adds `waiting` and `running` over the
+# ranks and takes the maximum KV usage. The two lines show why the rule changed. The rules of v0.10.0:
+#
+# - For each gauge, it kept **one** series: the series with the latest timestamp. The vLLM output
 #   has no timestamp, so the kept series is the first series in the list.
-# - It adds no series together.
+# - It added no series together.
 # - The LoRA adapters come from the `running_lora_adapters` label of the `vllm:lora_requests_info`
 #   series with the **largest value**. The value is a timestamp.
 
@@ -319,8 +328,9 @@ w, r, kv, loras = epp_view(SAMPLE)
 m = extract_vllm(Families.from_text(SAMPLE), aggregate="first")
 assert (w, r, kv, loras) == (m.waiting, m.running, m.kv_usage, m.active_models) == (2, 5, 0.4375, {"sql-lora", "chat-lora"})
 lab = extract_vllm(Families.from_text(SAMPLE))
-print(f"EPP view: waiting {w}, KV {kv} | lab router view (sum ranks, max KV): waiting {lab.waiting}, KV {lab.kv_usage}")
-print("✅ to the EPP this pod looks far less loaded than it is: rank 1 (9 waiting, KV 0.91) is invisible")
+print(f"EPP before 1.0: waiting {w}, KV {kv} | EPP v1.1.0 and the lab router (sum ranks, max KV): "
+      f"waiting {lab.waiting}, KV {lab.kv_usage}")
+print("✅ before Router 1.0 this pod looked far less loaded than it was: rank 1 (9 waiting, KV 0.91) was invisible")
 
 # %% [markdown]
 # ## Measure whatever stack is running (T0, or T0 + Docker)
@@ -473,8 +483,8 @@ else:
 #
 # "The simulator reproduces the TTFT formula and the prefix cache of each request, but not prefill
 # contention. Thus, on the simulator, we compare hit rates and per-replica splits, not TTFT. We also
-# know where the lab router and the EPP are different: how they break exact ties, flow control and
-# data-parallel metrics.
+# know where the lab router and the EPP are different: the saturation filter, flow control and
+# P/D profiles.
 #
 # "On one rented GPU, we then put the same router in front of real vLLM replicas. We calculate the
 # autoscaling targets again from measured numbers. In production, two things change: the model

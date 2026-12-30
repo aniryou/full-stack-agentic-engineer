@@ -10,7 +10,7 @@ After this lab, you can do these things:
 
 ## Start here
 
-1. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. 130 tests pass and 3 skip. Two of
+1. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. 132 tests pass and 3 skip. Two of
    the skipped tests need torch or numba-cuda, and one skips on every run. The run takes 15–30 s and uses only the simulator.
 2. Run `python3 -m gpurt.dist.bench --backend pipes --nranks 2 -e 4M`. This is a real ring all-reduce across two
    OS processes. It prints its result in the layout of nccl-tests, in about a second.
@@ -58,7 +58,7 @@ What each tier adds:
 ```bash
 cd 02-cuda-nccl-runtime/cuda-and-nccl/cuda-nccl-lab
 python3 -m pip install -r requirements.txt      # numpy, numba, pyyaml + notebook/test tooling
-python3 -m pytest -q                            # 130 pass, 3 skip (2 without torch / numba-cuda); ~50 s, simulator only
+python3 -m pytest -q                            # 132 pass, 3 skip (2 without torch / numba-cuda); ~50 s, simulator only
 python3 -m gpurt.env                            # tier, GPUs, numba mode
 python3 -m gpurt.container                      # how this process sees a GPU (on a laptop: it doesn't — and why)
 python3 -m gpurt.dist.bench --backend pipes --nranks 2 -e 4M   # a real ring all-reduce over pipes
@@ -107,7 +107,15 @@ section *The library* names the primer section that it measures. Each notebook l
   generates the nccl-tests samples from a stated α-β model. Replace the samples with your own logs.
 * **(verify)**: datasheet peaks, driver-branch tables, image tags, GKE labels. These are facts with a date. Examine
   them again.
-* **Cost.** T1 is free on Colab or Kaggle, and an hour on a rented NVLink box costs approximately $2–25 (verify).
+* **Pins and current releases (2026-12-27, verify).** Nobody ran the GPU or GKE paths on this date.
+  * dcgm-exporter: the lab pins 4.8.4, and 4.10.0 is current. From 4.9.0, the default file has new names, and
+    the exporter refuses one row of the lab's counters file ([`deploy/any-gpu`](deploy/any-gpu/README.md) §6).
+    `gpurt.dcgm` reads the old and the new names.
+  * nccl-tests: the lab pins v2.20.0, and v2.22.0 is current. The definitions of algbw and busbw and the output columns
+    are the same.
+  * PyTorch: the current wheels on PyPI use CUDA 13 and need driver 580 or later. The package
+    `numba-cuda` has a `cu13` extra beside the `cu12` extra that the lab installs.
+* **Cost.** T1 is free on Colab or Kaggle, and an hour on a rented NVLink box with two GPUs costs approximately $2–10 (verify).
   When the GKE cluster is idle, it costs one e2-standard-4 system node, a few dollars a day. GKE's free-tier credit
   covers the management fee of one zonal cluster (verify). The GPU pools of the cluster cost nothing until a pod asks
   for a GPU.

@@ -1,7 +1,8 @@
 # Orchestrating a fleet of engines: routing, autoscaling, disaggregation and KV-cache tiers
 
-*This is the primer for layer 05 of the stack. The date of the fact check is 26 September 2026. The
-[Verify list](#verify-list) collects the product details that change.*
+*This is the primer for layer 05 of the stack. The date of the fact check is 26 September 2026. A second
+check, on 27 December 2026, examined the versions, the APIs and Google Cloud. The [Verify list](#verify-list) collects the product
+details that change.*
 
 *[`orchestrator-core`](orchestrator-core/) (package `fleetsim`) calculates each number here, or the primer cites a
 source for it. When the core calculates a number, the name of the function is next to the number. The numbers from
@@ -74,6 +75,9 @@ $h_i = H(h_{i-1}, \text{tokens of block } i)$. A later request whose prompt star
 blocks again, and the engine does not compute them again (`fleetsim.replica.BlockPool`). This is the same scheme as
 the automatic prefix caching of vLLM. The engine evicts the freed blocks in LRU order, the tail blocks of a request
 first.
+
+The numbers here use blocks of 16 tokens, the default of vLLM 0.30.0, which the lab pins. From vLLM v0.34.0
+(November 2026), the default is 64 tokens, and `--block-size 16` gives the old unit (verify).
 
 Thus each replica holds a different subset of the reusable state of the fleet, and this subset changes all the
 time. The router decides which subset a request can use.
@@ -179,6 +183,8 @@ a 15-second Prometheus scrape sees much older data. The metric names are those o
 - **Round-robin.** It is fair in count, but it is blind to cost and cache (`fleetsim.routers.RoundRobin`).
 - **Least outstanding.** It selects the argmin of what the router has in flight (`LeastOutstanding`). It is exact
   while one router sees all the traffic. With several router replicas, each replica sees only its share.
+  A regional load balancer of Google Cloud can also use this signal, with the balancing mode `IN_FLIGHT` (in the
+  Terraform provider from 8.6.0, verify).
 - **Power of two choices.** It samples two replicas at random and takes the less loaded one (`PowerOfTwo`).
     - If $n$ requests go to $n$ servers at random, the maximum load is about $\ln n / \ln \ln n$. With two choices,
       it decreases to about $\ln \ln n / \ln 2$ (the papers of Azar, Broder, Karlin and Upfal, and of
@@ -222,7 +228,8 @@ three parts:
 
 - a chain of **filters**, which remove endpoints,
 - weighted **scorers**, each of which returns a score clamped to [0, 1],
-- a **picker** (by default `max-score-picker`), which breaks ties at random.
+- a **picker** (by default `max-score-picker`). In v0.10.0, it breaks ties at random. From v0.11.0, and thus in 1.0
+  and 1.1, it gives equal scores a turn each, in rotation (verify).
 
 `fleetsim.routers.WeightedScorer` copies that shape. Its scorers use the upstream plugin definitions:
 
@@ -256,7 +263,7 @@ schedulingProfiles:
 ```
 
 The 3:2:2 weights are not a random example. They are the default profile that the llm-d-router Helm chart installs
-(`default-plugins.yaml` in v0.10.0, when its latency predictor is off) `(verify)`. The `default-weighted` preset of
+(`default-plugins.yaml` in v0.10.0 and in v1.1.0, when its latency predictor is off) `(verify)`. The `default-weighted` preset of
 the lab has the same weights. A default is a start point, not the result of an adjustment. §2.5 shows that the best weights move with
 the workload.
 
@@ -266,6 +273,10 @@ weight 1.0). In September 2026, the llm-d *optimized baseline* uses a different 
 (`fleetsim.routers.sticky_until_saturated()`). The README of the filter gives the reason. A weighted prefix scorer
 with a max-score picker makes hot spots of popular prefixes. But a filter with an explicit load gate states the
 trade-off in one number, in TTFT seconds.
+
+The optimized baseline of llm-d 1.1 (2026-12-06) has the same composition and the same numbers. From 1.0, each plugin
+also has a stability level: Alpha, Beta or Stable. The core scorers are Stable, and the EPP loads an Alpha plugin only
+with `--allow-experimental-plugins` (verify).
 
 ```mermaid
 flowchart LR
@@ -303,6 +314,21 @@ The KV router of NVIDIA Dynamo gives the same trade-off as a cost in block units
 `cost = prefill_load_scale × (prefill blocks − overlap credit × cached blocks) + decode blocks`. The lowest cost
 wins. As an option, the router samples with a temperature. Both routers arrived at the same idea. They count the
 load in the *same units* as the work that the cache saves, that is, the tokens or blocks still to compute.
+
+Dynamo 1.8.0 (2026-12-18) also has an optional third term: a weight times the number of active requests. The default
+weight is 0 (verify).
+
+**Predicted latency** replaces the weights with a model. A sidecar of the EPP learns TTFT and TPOT from live traffic,
+and it predicts both for each endpoint. When the latency predictor is on, the router chart installs a different
+profile. That profile has two affinity filters (thresholds 0.99 and 0.80), with an `slo-headroom-tier-filter` between
+them. A `latency-scorer` and a `weighted-random-picker` follow (llm-d Router v1.1.0, verify).
+
+The model does not know the hardware of an endpoint. Thus the
+pool must have one GPU type, one model and one serving configuration.
+
+> **New on Google Cloud (Preview, announced 2026-04-22).** GKE Inference Gateway has predicted latency-based routing:
+> the picker uses the predicted latency instead of the weights of the scorers. Google claims up to 70 % lower TTFT. The
+> how-to page of 2026-12-10 gives the stage as Preview. (verify)
 
 ### 2.5 The locality-vs-load tension, in numbers
 
@@ -377,7 +403,7 @@ to see offloaded tiers, or to share one view across router replicas.
 
 When a request is in the wait queue of an engine, it must stay on that replica, even if another replica becomes
 free first. The **flow control** of the llm-d EPP holds requests in the router instead. Its feature gate is
-`flowControl`, which is off by default in v0.10.0 (§3.2 tells what priority does without it). Flow control sends a
+`flowControl`, which is off by default in v0.10.0 and still in v1.1.0 (§3.2 tells what priority does without it). Flow control sends a
 request to an endpoint when a **saturation detector** says that the endpoint has room. This is "no-regret
 scheduling": the router makes the decision with the latest information. A burst waits in one place, where the
 router can put its requests in order, give them priorities and shed them.
@@ -385,8 +411,19 @@ router can put its requests in order, give them priorities and shed them.
 The default detector is `utilization-detector`. To prevent telemetry lag, the flow-control guide recommends
 `concurrency-detector`. This detector is a per-endpoint cap on in-flight requests or tokens. The upstream default
 is `maxConcurrency` 100, and the example of the optimized-baseline guide uses `maxConcurrency: 8`. The values of the
-flow-control guide, adjusted for Qwen3-32B on 16 H100s, use 132. The queue has bounds (`maxRequests`, `maxBytes`), and
-requests expire (`defaultRequestTTL`).
+flow-control guide, adjusted for Qwen3-32B on 16 H100s, use 132. The guide of llm-d 1.1 keeps 132, on two replicas
+with two GPUs each (verify).
+
+The queue has bounds (`maxRequests`, `maxBytes`), and requests expire (`defaultRequestTTL`).
+
+From v0.11.0, `utilization-detector` is also a filter in each scheduling profile, with the gate on or off. By default, it
+removes an endpoint in these cases (verify):
+
+- its metrics are missing, or they are older than 200 ms,
+- its wait queue has 5 requests or more,
+- its KV usage is 0.8 or more.
+
+If this removes all the endpoints, the filter keeps them all.
 
 `fleetsim.FlowControl` models the concurrency-detector path. It sends a request only to an endpoint under its cap.
 If no endpoint is under its cap, it holds the request in the router, highest priority first and FCFS in each
@@ -424,14 +461,20 @@ cost is idle capacity.
 
 ### 3.2 Priorities: `InferenceObjective`
 
-A fairness id and a priority put each request in a flow. The `InferenceObjective` resource (`llm-d.ai/v1alpha2`,
-with `spec.poolRef` and `spec.priority` as an int32) sets the priority for a workload on a pool. A negative value is
-valid, and an unset priority counts as 0. The effect of the number depends on the `flowControl` feature gate:
+A fairness id and a priority put each request in a flow. The `InferenceObjective` resource sets the priority for a
+workload on a pool, in `spec.priority` (an int32). A negative value is valid, and an unset priority counts as 0.
+
+From llm-d Router 1.0 (2026-10-15), the API version is `llm-d.ai/v1`. An objective names its pools in
+`spec.poolRefs` (1 to 16 pools), or it selects them by label in `spec.poolSelector`. The earlier version,
+`llm-d.ai/v1alpha2` with one `spec.poolRef`, still works with a deprecation warning. The project plans to remove it in
+1.2 (verify).
+
+The effect of the priority depends on the `flowControl` feature gate:
 
 - **Gate on (flow control):** requests wait in the router by priority band, and the router always serves a higher
   band first. The router enforces fairness only *inside* a band. Inside a band, the default ordering is global FCFS. The API
   documentation of the resource describes the behaviour with the gate on, and `fleetsim.FlowControl` models it (the table in §3.1).
-- **Gate off (the llm-d-router v0.10.0 default):** there is no router queue and no ordering. The legacy admission
+- **Gate off (the default of llm-d-router v0.10.0 and v1.1.0):** there is no router queue and no ordering. The legacy admission
   check only marks negative-priority objectives as *sheddable*. While the saturation detector reports saturation of
   the pool, the router rejects their requests with HTTP 429. It admits and routes each request at priority 0 or
   above as usual. Strict priority ordering needs the gate on `(verify)`. The router of the lab implements this
@@ -442,11 +485,15 @@ priority is the tool for "the interactive agent before the nightly eval" (in `fl
 the gate off, the only lever is a negative priority for the nightly eval. Thus the router refuses the eval at
 saturation, and does not delay it.
 
+Fairness inside a band has one more policy from v1.1.0: `weighted-fair-share-fairness-policy` gives each tenant a weighted
+share (verify).
+
 ### 3.3 Saturation, shedding and where admission lives
 
 Router-side queues put a limit on latency only if something says no at some time. The router rejects requests after
 their TTL, and a full queue rejects new arrivals. The gateway changes these rejections into `429` or `503` with
-`Retry-After`. The table shows which layer decides what:
+`Retry-After`. In llm-d Router v1.1.0, an expired TTL gives 429 if the pool has endpoints, and 503 if the pool is
+empty (verify). The table shows which layer decides what:
 
 | Question | Layer | Mechanism |
 |---|---|---|
@@ -572,12 +619,21 @@ minus a one-third margin for the cold start. This gives 40 in flight and KV 0.5 
 In-flight requests are the requests that run plus the requests that wait. They also contain the requests that the
 router or the gateway holds. The queue-based KEDA path of llm-d uses this signal: the EPP flow-control queue plus the
 requests that run. That path needs the `flowControl` feature gate (§3.1), which is off
-by default in v0.10.0. With the gate off, the EPP holds no queue, and the router of the lab has no queue either.
+by default in v0.10.0 and in v1.1.0. With the gate off, the EPP holds no queue, and the router of the lab has no queue either.
 Thus requests wait in the engines.
 
 In that case, the same signal is the sum over pods of the engines' own `vllm:num_requests_running` plus
 `vllm:num_requests_waiting`. This sum is an External metric, as in the table. The `hpa_manifest()` of the lab also
 writes the two as one Pods-metric HPA (`extra_metrics`).
+
+In llm-d 1.1 (2026-12-06), the KEDA path has three signals (verify):
+
+- **Requests in flight**, the default and the recommendation. The metric is `llm_d_epp_inflight_requests`, which the
+  EPP of the optimized baseline already exports. It needs no `flowControl` gate.
+- **The depth of the EPP queue.** It needs the gate.
+- **The saturation of the pool.** It needs the gate, and it is experimental.
+
+llm-d no longer recommends the path through the Prometheus Adapter (verify).
 
 In both cases, the signal counts *requests*. It is safe while the requests are alike, and it is incorrect when the
 mix changes. The same 40-per-pod HPA ran on a chat + RAG step with about half the rate of the chat step. The step had
@@ -594,10 +650,14 @@ recommendation (`Autoscaler(..., "backlog_s", ..., also=[("kv", ...)])`):
 One such HPA used 0.25 s of backlog per replica plus KV 0.5. It met both budgets without a new adjustment: 0.94 on
 chat at 1.21 GPU-hours, and 0.91 on the mix.
 
-This path needs no flow-control queue. Thus it is the path to use while the `flowControl` gate is off. The KV usage
-comes from the engines. The backlog comes from `llm_d_epp_inflight_tokens` of the EPP, which its
+This path needs no flow-control queue, and the in-flight path of llm-d 1.1 needs none either. Use the token-aware path
+when the lengths of the prompts are different by a large factor.
+
+The KV usage comes from the engines. The backlog comes from `llm_d_epp_inflight_tokens` of the EPP, which its
 `inflight-load-producer` plugin publishes (llm-d's token-aware guide, fetched 2026-09-26, verify). Latency-driven
 variants scale on the ratio of estimated or measured TTFT to the SLO.
+For a disaggregated pool (§5), llm-d 1.1 adds a path that sizes prefill and decode separately. Prefill scales on the
+uncached prompt tokens per second, and decode scales on the requests in progress (verify).
 
 ### 4.3 Cold start anatomy
 
@@ -613,6 +673,13 @@ terms:
 `ColdStart.estimate()` uses a free node, a 10 GB image at 0.25 GB/s, 16 GB of weights at 0.5 GB/s and 30 s of
 warm-up. It gives 40 + 32 + 30 = **102 s**. These inputs are assumptions to replace with measurements. The Kubernetes-side
 solutions are in layer 03 §8: image streaming, secondary boot disks, GCS FUSE, Hyperdisk ML, startup probes.
+
+Two guides of llm-d 1.1 decrease the last two terms (verify):
+
+- **Pod snapshots** restore a server process that already started, so the pod does not load the weights or do the
+  warm-up again. The guide supports model servers on one GPU only. The node term stays.
+- **Peer-to-peer weight transfer** (ModelExpress) loads one replica from storage. Then it copies the weights from GPU
+  to GPU over RDMA. NVIDIA reports a 7× faster start for DeepSeek-V3 on H200.
 
 The cold start sets how many requests wait in a queue during a step:
 $\text{backlog} = (\text{peak} - \text{capacity now}) \times \text{cold start}$. The `cold_start_backlog` of
@@ -630,10 +697,26 @@ a decision about cost and latency, not a waste line.
 ### 4.4 Scale to zero, and KEDA
 
 There is no pod metric to read from zero pods. Thus `minReplicas: 0` needs an Object or External metric. If the HPA
-has no such metric, the API server rejects the HPA. `minReplicas: 0` also needs the `HPAScaleToZero` feature.
+has no such metric, the API server rejects the HPA. `minReplicas: 0` also needs the `HPAScaleToZero` feature. From
+Kubernetes 1.37, this feature is beta and on by default, so the HPA alone can go to zero and come back. It is still
+beta in 1.38 (verify).
 
-KEDA is the usual route. It does the activation between 0 and 1 itself, and it creates an HPA with External metrics for the range between 1 and N. Its Prometheus scaler can
+On an older cluster, KEDA is the usual route. It is also the route when you want one of its scalers. It does the activation between 0 and 1 itself, and it creates an HPA with External metrics for the range between 1 and N. Its Prometheus scaler can
 read the queue metrics of the EPP directly.
+
+Select the metric with care, because it must exist at zero replicas. `llm_d_epp_inflight_requests` has one series for
+each endpoint. With no endpoint there is no series, and nothing starts the first pod. Thus scale-to-zero in llm-d
+needs the `flowControl` gate: the EPP holds the first request, and `llm_d_epp_flow_control_queue_size` goes above zero
+(llm-d 1.1, verify).
+
+> **New on Google Cloud (announced 2026-09-23).** An `AutoscalingMetric` object (Preview) holds a PromQL query on
+> Managed Service for Prometheus. The HPA reads it as an External metric with no third-party adapter, because GKE runs
+> a managed metrics adapter. From GKE 1.37 (the default version on the Rapid channel only), such an HPA can have
+> `minReplicas: 0`.
+>
+> Google recommends a small capacity buffer, shared by the workloads at zero, to hide the start of the node. For GPU
+> nodes, use an active buffer that you create yourself: a `CapacityBuffer` whose PodTemplate requests GPUs. A standby
+> buffer and a buffer in a ComputeClass do not support GPUs or TPUs. (verify)
 
 The cost is that the first requests of each burst wait for the full cold start. Also, on a GPU node pool, you save
 money only when the *node* goes:
@@ -652,6 +735,9 @@ chat that customers use.
 If you scale only the pod to zero, and the node stays, you save nothing. Per-second serverless GPUs (Cloud Run)
 remove the node term from the bill. But they do not remove the model load from the first request. Sleep/wake mechanisms
 that keep the weights resident (the fast model actuation of llm-d) decrease the cost without a hot replica.
+
+In the llm-d 1.1 guide, an instance in sleep mode starts in seconds. A new instance on a launcher that already runs
+starts in tens of seconds. The resident servers add approximately 2.5 % of CPU memory (verify).
 
 ### 4.5 SLA planners
 
@@ -762,13 +848,23 @@ The decode batch is the number to calculate by hand (the exercise of notebook 04
 
 - **vLLM KV connectors** (`--kv-transfer-config`): the prefill instance is a `kv_producer`, and the decode instance
   is a `kv_consumer`. `NixlConnector` (the NIXL transfer library of NVIDIA, over UCX, RDMA or TCP) is the default of
-  llm-d. It supports different TP on the two sides. `MooncakeConnector` needs equal TP.
+  llm-d. It supports different TP on the two sides. `MooncakeConnector` also supports this, if one TP size is a
+  multiple of the other. For recurrent (SSM) states, it needs equal TP (vLLM 0.30.0 and 0.36.0, verify).
 - **llm-d**: the `disagg-profile-handler` of the EPP runs a decode profile. Then, if the P/D decider says so, it
   runs a prefill profile. A sidecar next to each decode server controls the sequence: prefill, then KV pull, then
-  decode. The llm-d guide deploys `gpt-oss-120b` as 8 TP=1 prefill + 2 TP=4 decode instances. This is
-  heterogeneous parallelism, **xPyD** with x = 8, y = 2. The guide adjusts the x:y ratio to the ISL/OSL mix.
+  decode. In September 2026, the llm-d guide deployed `gpt-oss-120b` as 8 TP=1 prefill + 2 TP=4 decode instances. This is
+  heterogeneous parallelism, **xPyD** with x = 8, y = 2. The guide of llm-d 1.1 starts smaller, with 1 TP=1 prefill +
+  1 TP=4 decode instance on 5 GPUs (verify). You then adjust the x:y ratio to the ISL/OSL mix.
+- **`DisaggregatedSet`** (from the LeaderWorkerSet project) owns the two pools as one object. Thus a rollout moves
+  prefill and decode to a new version as one unit. The P/D guide of llm-d 1.1 uses it (verify).
 - **NVIDIA Dynamo** (1.0 GA March 2026): disaggregated serving across vLLM, SGLang and TensorRT-LLM, NIXL
   transfers, the KV-aware router of §2.4 and the Planner of §4.5.
+
+All these paths need a library that moves KV from one accelerator to another. NIXL does this for GPUs.
+
+> **New on Google Cloud (open source, 2026-11-09).** TPU Sync does on TPUs what NIXL does on GPUs. It moves KV between
+> TPU HBM, host DRAM and other hosts, behind the KV connector interface of vLLM and the cache of SGLang. In Google's
+> tests on TPU v7x, the median P/D transfer for Qwen3 235B took about 230 ms, more than 90 % less than before. (verify)
 
 ---
 
@@ -824,14 +920,26 @@ layer 01 §5–6.)
 |---|---|---|
 | HBM | requests that run + hot prefixes | the engine's prefix cache |
 | host DRAM | recently idle sessions, the default offload tier | vLLM `OffloadingConnector` (llm-d's recommended native path), SGLang HiCache, LMCache |
-| local NVMe / filesystem | larger, slower second tier | vLLM multi-tier offloading, LMCache, Dynamo KVBM (GPU to CPU to SSD to remote) |
+| local NVMe / filesystem | larger, slower second tier | vLLM multi-tier offloading, LMCache |
 | remote / shared store | shared across replicas, survives replica loss | Mooncake Store, LMCache server, llm-d P2P KV sharing (experimental) |
 
 `fleetsim.kvtier.TieredKV` models exclusive LRU tiers, with demotion on eviction. This is a simplification. Offload
 connectors store a copy in the lower tier when the engine computes the KV. Thus real tiers are approximately
 inclusive, and the capacity of each tier is what counts. With a few GB of HBM for idle sessions against tens of GB
-of DRAM, the difference is small. The tiered-prefix-cache guide of llm-d has a default of 100 GB of CPU offload per
-Qwen3-32B replica on H100s (verify for your deployment).
+of DRAM, the difference is small.
+
+The tiered-prefix-cache guide of llm-d has a default for each Qwen3-32B replica on H100s. In September 2026, it was
+100 GiB of CPU offload. In llm-d 1.1, it is 300 GiB for the variant with only a CPU tier. The variant with a second
+tier has 100 GiB of CPU memory plus a shared filesystem. The router configuration of the guide also has a second
+prefix scorer, for the CPU tier (verify for your deployment).
+
+NVIDIA Dynamo had its own tier manager, KVBM, which version 1.8.0 removed. Dynamo now configures the connector of the
+engine, for example LMCache, the `OffloadingConnector` of vLLM or HiCache of SGLang (verify).
+
+> **New on Google Cloud (guide, 2026-07-01).** Google published a recipe in which all vLLM replicas share a KV tier on
+> Managed Lustre, below a CPU tier. For Llama-3.3-70B with 50,000-token prompts on six A3 Mega nodes, it reports about
+> 40 % better TTFT than CPU offload alone. It also reports almost 60 % fewer GPU-hours, at a 95 % cache hit rate. A
+> separate job must delete old KV. (verify)
 
 ### 6.4 Where the KV lives decides where the request can go
 
@@ -866,7 +974,7 @@ load. The recomputed-token floor (~18 % here) is the new tool output that each t
       used 2 req/s of chat and an illustrative 0.2 s per adapter load. Without the filter, the EPP loaded adapters
       265 times and reached a 3.7 s TTFT p95. With the filter, it did 74 loads and reached 0.33 s. But the imbalance
       with the filter was 1.9 instead of 1.2, because a hot adapter pins its replica.
-- **Model rewrite and canaries.** `InferenceModelRewrite` (llm-d Router) rewrites the requested model name. A
+- **Model rewrite and canaries.** `InferenceModelRewrite` (llm-d Router, still `v1alpha2` in 1.1, verify) rewrites the requested model name. A
   stable public name maps to versioned adapters or models. This is how you express A/B tests and canary rollouts.
 - **Model routing proper**, the selection of a lower-cost model for each request, is a gateway decision
   ([06](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md) §1.4). This layer
@@ -883,7 +991,8 @@ layer exchanges tokens with the ranks of the experts in an all-to-all. Layer 02 
 
 If each GPU holds only a few experts, HBM becomes free for KV, and much larger batches become possible. The wide-EP
 guide of llm-d deploys DeepSeek-R1-0528 on 32 H200 or B200 GPUs. It uses 16-way data-parallel prefill plus 16-way
-data-parallel decode, disaggregated with NIXL over InfiniBand or RoCE.
+data-parallel decode, disaggregated with NIXL over InfiniBand or RoCE. The guide of llm-d 1.1 has H200 only, and it
+deploys the two roles as one `DisaggregatedSet` (§5.5, verify).
 
 For the router, each DP rank is an endpoint (a multi-port model server, "DP-aware scheduling"). Thus prefix scores
 and load scores apply to each rank. LeaderWorkerSet makes each multi-host group one unit for the scheduler (layer 03
@@ -894,6 +1003,8 @@ combine, the slowest rank, the EPLB-style rebalance and the selection of a wide-
 ---
 
 ## 9. The Kubernetes-native stack, September 2026
+
+This section describes the stack of September 2026. A second check on 2026-12-27 added the current state.
 
 ```
  client ─► Gateway (Envoy / GKE L7 LB)  ── HTTPRoute ──► InferencePool (GIE v1: selector, targetPorts, endpointPickerRef)
@@ -910,23 +1021,38 @@ combine, the slowest rank, the EPLB-style rebalance and the selection of a wide-
   `endpointPickerRef` has `failureMode` `FailClose` or `FailOpen`. Its `appProtocol` is `http` or
   `kubernetes.io/h2c`. Any Gateway implementation with ext-proc support becomes an inference gateway.
 - **llm-d Router** (repository `llm-d/llm-d-router`) is the "Inference Scheduler" with a new name. It is the EPP
-  plus the request-management APIs that moved out of GIE: `InferenceObjective` (`llm-d.ai/v1alpha2`) and
-  `InferenceModelRewrite`. Its configuration is an `EndpointPickerConfig` (`llm-d.ai/v1`). It runs **standalone**
+  plus the request-management APIs that moved out of GIE: `InferenceObjective` (`llm-d.ai/v1`, before 1.0
+  `v1alpha2`) and `InferenceModelRewrite` (still `v1alpha2`). Its configuration is an `EndpointPickerConfig`:
+  `llm-d.ai/v1` from Router 1.0. Before 1.0, only `v1alpha1` works, and 1.x still loads it with a warning. The lab
+  pins llm-d Router v1.1.0 (v0.10.0 until 2026-12-27). The router runs **standalone**
   (Helm chart, self-managed Envoy as a sidecar or a service) or in **Gateway mode** behind an InferencePool and
   HTTPRoute.
 - **llm-d** (CNCF Sandbox) supplies "well-lit paths": optimized baseline, precise prefix-cache routing, tiered
   prefix cache, P/D disaggregation, wide-EP, flow control, workload autoscaling, agentic serving, batch serving.
+  Version 1.0 is from 2026-10-20, and 1.1 is from 2026-12-06. They add paths for predicted latency, multi-model
+  routing, rollouts, pod snapshots, fast model actuation and P2P weight transfer. P2P KV sharing is experimental. The
+  agentic workloads are now in the guides for each model (verify).
 - **GKE Inference Gateway** is the managed Gateway implementation of the same model in GKE. It has InferencePool v1,
   an EPP, `gke-l7-regional-external-managed` or internal
   GatewayClasses, a proxy-only subnet, and Managed Prometheus for autoscaling metrics. GKE manages the InferencePool v1 CRD from 1.34.0-gke.1626000.
+  You install the `InferenceObjective` CRD yourself.
 - **NVIDIA Dynamo** (1.x) is a full serving stack with its own frontend and KV router, or an EPP behind a GIE
-  gateway.
+  gateway. The release of 2026-12-18 is 1.8.0 (verify).
 - **Ray Serve LLM** serves engines as Ray deployments, with the autoscaling and routing of Ray. It is the choice
   when the platform is Ray. GKE has a Ray operator add-on. **KServe** wraps engines in Kubernetes serving
-  resources, with an LLM-specific resource built on llm-d components (verify versions).
+  resources, with an LLM-specific resource built on llm-d components. In KServe 0.21.0, this resource
+  (`LLMInferenceService`) is still alpha. Ray Serve LLM 2.61.0 has P/D, prefix-aware routing and multi-LoRA (verify).
 
 These parts work together, and they do not compete. The Gateway API routes, the EPP selects endpoints, the engine
 batches, and autoscaling (HPA/KEDA, a planner) sets the size of the pools.
+
+> **New on Google Cloud (llm-d 1.0, 2026-10-20).** Google now describes GKE Inference Gateway as the llm-d router in
+> Gateway mode. Google operates the Gateway, the load balancer and the InferencePool CRD.
+>
+> The documentation says that the EPP is user-managed, and Google's guide and the lab install it with Helm. GKE manages
+> only the v1 InferencePool CRD, and Google's guide installs `InferenceObjective` as the alpha CRD
+> `inference.networking.x-k8s.io/v1alpha2`. The CRD version that GKE installs can be older than the version that the
+> llm-d guides pin. (verify)
 
 ```mermaid
 sequenceDiagram
@@ -948,6 +1074,16 @@ sequenceDiagram
 
 *One request through the stack of §9, in time. The Gateway asks the EPP over ext-proc for an endpoint, then sends the request to that pod, which returns the tokens through the Gateway. The EPP reads the engine metrics again every 50 ms (§2.1).*
 
+**The router is also a component that you size and make redundant.** For large agent prompts (about 100,000 input
+tokens), the llm-d Router needs 0.5 to 1.0 CPU cores for each request per second. There are two ways to run more than
+one EPP (llm-d Router v1.1.0, verify):
+
+- **Active-passive.** The primary EPP serves, and a standby takes over. A standby does not increase the capacity. In
+  GKE Gateway mode, the drain test of the project had a failover of approximately 3 s.
+- **Active-active.** All replicas serve: 2.0, 2.7 and 3.5 times the throughput of one for 2, 3 and 4 replicas. Each
+  replica learns only its own traffic, unless a Redis syncer (Alpha) shares the state. Priority and fairness apply
+  only inside each replica.
+
 ---
 
 ## 10. Where to run it
@@ -962,6 +1098,42 @@ sequenceDiagram
 [`COMPUTE.md`](../../COMPUTE.md) lists low-cost and free GPUs (Colab, Kaggle, RunPod, Vast, Lambda) and the
 availability of GPUs on GCP. [`CURRICULUM.md`](../../CURRICULUM.md) gives the order in which to work through the
 material. The [`inference-gateway-lab`](inference-gateway-lab/) takes these concepts to real servers.
+
+### On Google Cloud
+
+On Google Cloud, this layer is GKE Inference Gateway in front of the engine pods, plus an HPA on Managed Service for
+Prometheus. Google operates the gateway. You operate the endpoint picker, the engines and the policy of the HPA.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Routing signals and the endpoint picker (§2) | GKE Inference Gateway with the llm-d EPP. Predicted latency-based routing is an option (§2.4). | GA. Predicted latency-based routing: Preview. | [`deploy/gke`](inference-gateway-lab/deploy/gke/) on the cluster of [`deploy/gcp/terraform`](inference-gateway-lab/deploy/gcp/terraform/) |
+| Flow control and priorities (§3) | the `flowControl` gate and `InferenceObjective` of the EPP that you run. The concept page of GKE Inference Gateway documents a queue with priorities. The gateway drops requests with a priority below 0 first, with a 429. The page names no `flowControl` gate. | llm-d 1.1, gate off by default | priorities with the gate off in [`deploy/gke`](inference-gateway-lab/deploy/gke/) |
+| Autoscaling signal (§4.2) | HPA on Managed Service for Prometheus: `AutoscalingMetric` with PromQL, or the Custom Metrics Stackdriver Adapter | `AutoscalingMetric`: Preview, announced 2026-09-23 | [`deploy/gke`](inference-gateway-lab/deploy/gke/) uses the adapter |
+| Cold start (§4.3) | GKE Pod snapshots, which restore CPU and GPU memory in GKE Sandbox. Capacity buffers hold spare nodes. | Snapshots: GA, 2026-05-06 (GKE release notes). Buffers: GA, 2026-11-11, from GKE 1.37.1-gke.3020000 (verify). | not in a lab |
+| Scale to zero (§4.4) | HPA with `minReplicas: 0` from GKE 1.37 | beta in Kubernetes 1.37. On 2026-12-27, GKE 1.37 is the default version on the Rapid channel only (verify). | not in a lab. The lab scales only its node pool to zero. |
+| Size before you deploy (§4.5) | GKE Inference Quickstart: measured profiles of model, engine and accelerator, with manifests (`gcloud container ai profiles`) | GA | not in a lab |
+| Prefill/decode disaggregation (§5) | separate vLLM or SGLang pools behind GKE Inference Gateway, on RDMA nodes (A3 Ultra, A4, A4X) with managed DRANET | GA by Google's posts of 2026-04-22 and 2026-04-25. The GKE release notes and the gateway pages do not name it (verify). Managed DRANET: GA, 2026-04-08 (GKE release notes). | not in a lab. The core's [notebook 04](orchestrator-core/notebooks/04_prefill_decode_disaggregation.ipynb) simulates it. |
+| KV cache beyond HBM (§6) | KV tiers on host RAM, Local SSD, Managed Lustre and Cloud Storage | no stage found | not in a lab. The core's [notebook 05](orchestrator-core/notebooks/05_kv_cache_tiers_and_agent_sessions.ipynb) simulates it. |
+| Multi-model and LoRA routing (§7) | body-based routing and LoRA affinity in GKE Inference Gateway | Body-based routing: in the GA note of the gateway (GKE release notes, 2025-12-03). LoRA affinity: a documented feature of the gateway. | not in a lab. The core's [notebook 02](orchestrator-core/notebooks/02_cache_aware_routing_and_the_load_tradeoff.ipynb) simulates adapters. |
+| Wide-EP (§8) | the `gke` overlay of the llm-d guide (32 H200, RoCE). For A4X, Google publishes NVIDIA Dynamo recipes. | guides, not a product | not in a lab |
+| Many clusters: spill-over as in §3, one level up | multi-cluster GKE Inference Gateway: one entry point, with an EPP in each cluster | Preview, 2026-03-17. We found no GA text. | not in a lab |
+
+Three decisions stay with you:
+
+- **Who runs the engines.** Use GKE Inference Gateway when you need your own routing profile, LoRA adapters or P/D. If
+  you do not want a cluster, Cloud Run has GPUs that scale to zero. An endpoint of the Gemini platform (the former
+  Vertex AI) can also scale to zero (Preview).
+- **Which path feeds the HPA.** `AutoscalingMetric` needs no third-party adapter, but its stage is Preview. The HPA
+  goes to zero without KEDA from GKE 1.37. On 2026-12-27, 1.37 is the default version on the Rapid channel only
+  (verify). Thus keep the adapter for a metric in production, and keep KEDA for scale to zero on an older cluster.
+- **Which signal.** Use `llm_d_epp_inflight_requests` if the pool keeps one replica or more. For a pool that goes to
+  zero, turn on the `flowControl` gate and add the queue metric (§4.4). Nobody ran this combination for this
+  repository.
+
+Checked 2026-12-27 (verify). On that date, we read these pages of `docs.cloud.google.com`: the GKE release notes, and
+the pages on GKE Inference Gateway and its routing options. We also read the pages on `AutoscalingMetric`, scale to
+zero with the HPA, capacity buffers, Pod snapshots and DRANET. We did not read other pages of the documentation.
+Examine the stages and the GKE versions there before you rely on them.
 
 ---
 
@@ -1069,6 +1241,9 @@ freely, I use a shared KV store instead."
 - Gateway API Inference Extension: README and `InferencePool` v1 CRD, `github.com/kubernetes-sigs/gateway-api-inference-extension` (fetched 2026-09-26).
 - llm-d Router: README, `docs/architecture.md`, `docs/disaggregation.md` (`disagg-profile-handler`, `prefix-based-pd-decider`), and plugin READMEs (`prefix-cache-scorer`, `queue-scorer`, `kv-cache-utilization-scorer`, `token-load-scorer`, `prefix-cache-affinity-filter`, `active-request-scorer`, `load-aware-scorer`, `concurrency-detector`). Source: `scheduling/scorer/tokenload/token_load.go` (scores in-flight + this request's uncached tokens), `requestcontrol/dataproducer/inflightload/producer.go` (uncached tokens added at dispatch, released at the first streamed chunk), `scheduling/filter/prefixcacheaffinity/plugin.go`. `InferenceObjective` types and CRD, `github.com/llm-d/llm-d-router` (fetched 2026-09-26).
 - llm-d guides, `github.com/llm-d/llm-d/tree/main/guides` (fetched 2026-09-26). The guides cover the optimized baseline, precise prefix-cache routing, tiered prefix cache, P/D disaggregation and flow control (and `router/flow-control.values.yaml`). They also cover workload autoscaling (queue-based, token-aware and SLO-aware KEDA paths), agentic serving and wide-EP.
+- Read again on 2026-12-27: llm-d Router v1.1.0 (CRDs, `docs/architecture.md`, `docs/operations.md`, chart values) and the llm-d v1.1.0 guides. Also vLLM v0.36.0, NVIDIA Dynamo v1.8.0, Kubernetes v1.38.0 (`kube_features.go`, `pkg/controller/podautoscaler`), KServe v0.21.0 and Ray 2.61.0.
+- Google Cloud blog, read 2026-12-27: [llm-d 1.0](https://cloud.google.com/blog/topics/ai-infrastructure/llm-d-1-0-an-open-source-stack-for-distributed-inference), [scale to zero on GKE](https://cloud.google.com/blog/products/containers-kubernetes/gke-adds-native-scale-to-zero-capabilities), [Prometheus metrics for the HPA](https://cloud.google.com/blog/products/containers-kubernetes/native-support-for-prometheus-metrics-in-gke) and [GKE at Next '26](https://cloud.google.com/blog/products/containers-kubernetes/whats-new-in-gke-at-next26). Also [TPU Sync](https://cloud.google.com/blog/topics/ai-infrastructure/introducing-tpu-sync-fast-kv-cache-and-weight-transfer-on-tpu), [KV offload to Managed Lustre](https://cloud.google.com/blog/topics/developers-practitioners/scaling-llm-inference-multi-node-kv-cache-offloading-with-gke-managed-lustre) and [multi-cluster GKE Inference Gateway](https://cloud.google.com/blog/products/containers-kubernetes/multi-cluster-gke-inference-gateway-helps-scale-ai-workloads).
+- Google Cloud documentation (`docs.cloud.google.com`), read 2026-12-27: the GKE release notes and the pages on GKE Inference Gateway. Also the pages on body-based routing, predicted latency-based routing and the multi-cluster set-up of the gateway. Also the pages on metrics for the HPA, scale to zero with the HPA, capacity buffers, Pod snapshots and DRANET.
 - NVIDIA Dynamo: README, router design, planner guide, `github.com/ai-dynamo/dynamo` (fetched 2026-09-26).
 - Kubernetes: Horizontal Pod Autoscaling (algorithm details, behavior, tolerance, scale to zero) and feature-gate pages, `github.com/kubernetes/website` (fetched 2026-09-26). Controller source `kubernetes/kubernetes` `pkg/controller/podautoscaler/replica_calculator.go` (`groupPods`, `calcPlainMetricReplicas`) and `pkg/features/kube_features.go`.
 - vLLM: V1 metrics (`vllm/v1/metrics/loggers.py`), automatic prefix caching design, KV connectors / disaggregated prefill docs.
@@ -1079,19 +1254,25 @@ freely, I use a shared KV store instead."
 
 ## Verify list
 
-The date of the check is 2026-09-26. Examine each item again before you rely on it.
+The date of the check is 2026-09-26. A second check on 2026-12-27 read the source of llm-d Router v1.1.0, llm-d v1.1.0,
+vLLM 0.36.0, Dynamo 1.8.0 and Kubernetes 1.38.0. It found new API versions in llm-d and a new default signal for
+autoscaling. It found the same HPA algorithm, scorer weights, optimized baseline and `vllm:*` metric names. Nobody ran
+these versions on a cluster. Examine each item again before you rely on it.
 
-- GIE is GA. `InferencePool` is `inference.networking.k8s.io/v1`. EPP, `InferenceObjective` (`llm-d.ai/v1alpha2`) and `InferenceModelRewrite` are in `llm-d/llm-d-router`. `EndpointPickerConfig` is `llm-d.ai/v1` (`v1alpha1` deprecated).
+- GIE is GA. `InferencePool` is `inference.networking.k8s.io/v1`. EPP, `InferenceObjective` and `InferenceModelRewrite` are in `llm-d/llm-d-router`. From Router 1.0, `InferenceObjective` is `llm-d.ai/v1` (`v1alpha2` deprecated, planned removal in 1.2). `EndpointPickerConfig` is `llm-d.ai/v1` (`v1alpha1` deprecated). v0.10.0 accepts only `v1alpha2` for the objective and `v1alpha1` for the configuration. `InferenceModelRewrite` is `v1alpha2`.
 - GKE manages the InferencePool v1 CRD from 1.34.0-gke.1626000. The GatewayClass names are `gke-l7-regional-external-managed` and `gke-l7-rilb`. A proxy-only subnet is necessary (verify).
-- llm-d-router Helm chart default profile (`default-plugins.yaml`, v0.10.0, latency predictor off): `prefix-cache-scorer` 3, `queue-scorer` 2, `kv-cache-utilization-scorer` 2.
+- llm-d-router Helm chart default profile (`default-plugins.yaml`, v0.10.0 and v1.1.0, latency predictor off): `prefix-cache-scorer` 3, `queue-scorer` 2, `kv-cache-utilization-scorer` 2.
 - The llm-d optimized baseline is `prefix-cache-affinity-filter` (threshold 0.80, `maxTTFTPenaltyMs` 18,000, `peakPrefillThroughput` 15,928 for Qwen3-32B on 2× H100 TP=2 with vLLM 0.19) + `token-load-scorer` (`queueThresholdTokens` 4,194,304). The EPP metrics refresh every 50 ms.
-- llm-d flow control: the feature gate is `flowControl`, off by default in v0.10.0. With the gate off, the legacy admission check only rejects priority < 0 with 429 at saturation, and there is no priority ordering. With the gate on, the defaults are `global-strict-fairness-policy`, `fcfs-ordering-policy` and `utilization-detector`. The production guidance is `concurrency-detector` (default `maxConcurrency` 100, and 132 in the values of the flow-control guide for Qwen3-32B on 16 H100s).
-- llm-d workload autoscaling: the recommendation is KEDA + EPP metrics. The queue-based path and the saturation-based path both need the `flowControl` gate. The queue-based path uses the flow-control queue + the requests that run. The token-aware path uses EPP in-flight tokens ÷ calibrated `peakPrefillThroughput`, plus KV occupancy. There is also an SLO-aware path. Workload Variant Autoscaler: deprecated (final v0.9.0).
-- llm-d P/D: `disagg-profile-handler` + `prefix-based-pd-decider` (`nonCachedTokens`, `promptTokens`).
+- llm-d flow control: the feature gate is `flowControl`, off by default in v0.10.0 and in v1.1.0. With the gate off, the legacy admission check only rejects priority < 0 with 429 at saturation, and there is no priority ordering. With the gate on, the defaults are `global-strict-fairness-policy`, `fcfs-ordering-policy` and `utilization-detector`. The production guidance is `concurrency-detector` (default `maxConcurrency` 100, and 132 in the values of the flow-control guide for Qwen3-32B on 16 H100s). The guide of llm-d 1.1 has 132 on 4 GPUs. The loader puts the `utilization-detector` in each profile as a filter from v0.11.0. v0.10.0 does not do this. The limits (200 ms, queue 5, KV 0.8) are from v1.1.0.
+- llm-d workload autoscaling: the recommendation is KEDA + EPP metrics. In llm-d 1.1, the default signal is `llm_d_epp_inflight_requests`, with no gate, and scale-to-zero needs a flow-control signal. The queue-based path and the saturation-based path both need the `flowControl` gate. The queue-based path uses the flow-control queue + the requests that run. The token-aware path uses EPP in-flight tokens ÷ calibrated `peakPrefillThroughput`, plus KV occupancy. There is also an SLO-aware path. Workload Variant Autoscaler: deprecated (final v0.9.0).
+- llm-d P/D: `disagg-profile-handler` + `prefix-based-pd-decider` (`nonCachedTokens`, `promptTokens`). The guide of llm-d 1.1 has 1 prefill + 1 decode instance in one `DisaggregatedSet`, which needs LeaderWorkerSet 0.11.1 or later.
 - Cluster autoscaler: `--scale-down-unneeded-time` is 10 min upstream. The managed autoscaler of GKE can use a different value. A GPU node becomes allocatable in ~300 s: this is an assumption from layer 03.
 - Kubernetes HPA: sync 15 s, tolerance 0.1, scale-down window 300 s, default policies as in §4.1. `HPAConfigurableTolerance`: alpha 1.33, beta 1.35, GA 1.37. `HPAScaleToZero`: alpha (off) through 1.36, beta (on by default) from 1.37. Examine the version and the feature gates of your cluster.
-- NVIDIA Dynamo 1.0 GA 2026-03-16. The runtime images were at 1.5.0 at the date of this primer. Planner targets: `throughput`, `latency`, `load`, `sla`.
-- vLLM metric names as in §2.1 (`vllm:kv_cache_usage_perc`, and in older releases `vllm:gpu_cache_usage_perc`). `NixlConnector` is the default P/D connector of llm-d. `MooncakeConnector` needs equal TP.
+- NVIDIA Dynamo 1.0 GA 2026-03-16. The runtime images were at 1.5.0 at the date of this primer, and the release of 2026-12-18 is 1.8.0. KVBM: deprecated in 1.5.0, removed in 1.8.0. Planner targets: `throughput`, `latency`, `load`, `sla`.
+- vLLM metric names as in §2.1 (`vllm:kv_cache_usage_perc`, and in older releases `vllm:gpu_cache_usage_perc`). `NixlConnector` is the default P/D connector of llm-d. `MooncakeConnector` supports different TP sizes when one is a multiple of the other (`_get_tp_ratio`, vLLM 0.30.0 and 0.36.0).
+- vLLM defaults that changed in v0.34.0 (November 2026): a KV block has 64 tokens, not 16. `gpu_memory_utilization` is unset, and on CUDA the engine sizes the KV cache from the memory that it measures after warm-up. The engine model here keeps 16 tokens and 0.9.
 - Spec-sheet inputs to the engine profiles: L4 24 GB, 0.3 TB/s, 121 dense bf16 TFLOP/s. H100 SXM 80 GB, 3.35 TB/s, 989 dense bf16 TFLOP/s. Layer 01 has the dated catalogue.
-- The tier bandwidths in §6 (DRAM 50 GB/s over PCIe, NVMe 6 GB/s, 20 GB/s RDMA store) are assumptions. The L4 price ($0.70/hour on demand, `g2-standard-4`) is approximate.
-- KServe's LLM resource and Ray Serve LLM feature details (P/D, prefix-aware routing): examine the current releases.
+- The tier bandwidths in §6 (DRAM 50 GB/s over PCIe, NVMe 6 GB/s, 20 GB/s RDMA store) are assumptions. The L4 price (\$0.70/hour on demand, `g2-standard-4`) is approximate. The us-central1 price on 2026-12-27 is \$0.71.
+- KServe's LLM resource and Ray Serve LLM feature details (P/D, prefix-aware routing): examine the current releases. On 2026-12-27: KServe 0.21.0 (`LLMInferenceService` in `v1alpha1` and `v1alpha2`) and Ray 2.61.0 (P/D, prefix-aware routing, multi-LoRA).
+- llm-d 1.1: predicted-latency profile, pod snapshots, fast model actuation, ModelExpress and router redundancy. The numbers are from the guides, `docs/operations.md` and the README of Dynamo.
+- Google Cloud, 2026-12-27: the stages, dates and GKE versions of "On Google Cloud" (§10), and the numbers of the callouts, which are Google's own. For prefill/decode disaggregation, Google's posts of Next '26 say GA: the [post on cloud networks](https://cloud.google.com/blog/products/networking/whats-new-in-cloud-networking-at-next26) (2026-04-22) and the [summary](https://cloud.google.com/blog/topics/google-cloud-next/google-cloud-next-2026-wrap-up) (2026-04-25, item 164). The GKE release notes and the pages on GKE Inference Gateway do not name it.

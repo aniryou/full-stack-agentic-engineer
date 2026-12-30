@@ -11,6 +11,13 @@ The line numbers in this file are for that commit. On `main`, they change each d
 for the name of the symbol. To browse the same tree, use this command:
 `git clone --filter=blob:none https://github.com/vllm-project/vllm && git -C vllm checkout 5840d95`.
 
+**Second check, 2026-12-27.** Read this commit, not `main`. `5840d95` is in v0.31.0 and in all later releases. From
+v0.34.0 (November 2026), Model Runner V1 is gone. The 16-token block and the pool sizing of primer §4.7 are no longer
+the default.
+
+The second check compared the line numbers with the source again, and they are correct for `5840d95`. The last section
+lists what moved by v0.36.0.
+
 **Tier:** T0 (you only read the code).
 
 ---
@@ -221,3 +228,62 @@ Tips:
 - The tests under `tests/v1/core/` (for example the prefix caching and scheduler tests) are the fastest executable
   specification of the cache and scheduler behaviour.
 - To see that behaviour live, use the one-process recipe in primer §13.2.
+
+---
+
+## What moved by v0.36.0 (2026-12-24)
+
+Use this section if you read a current release and not `5840d95`. A comparison of the two source trees on 2026-12-27
+looked for 316 symbols of this map `(verify)`:
+
+- 268 symbols are in the same file. Only 19 of them are at the same line, thus search for the name.
+- 16 symbols moved, have a new name or are now part of a different function.
+- 32 symbols do not exist at v0.36.0.
+
+The comparison did not find 9 more names, nested or inherited, in either tree. The 316 symbols do not include them.
+
+You can still do each of the four sittings on v0.36.0. In sitting 1, `Scheduler.schedule` is at lines 802–2033. In
+sitting 3, the two functions of `kv_cache_utils.py` are in the new `kv_cache_planning.py`. After the sittings, the MRV1
+contrast, `get_kv_cache_configs` and the proposers of `spec_decode/` are gone.
+
+**Moved, renamed or merged (16).** The paths are relative to `vllm/v1/` if they do not start with `vllm/`.
+
+| Symbol at `5840d95` | At v0.36.0 (line) |
+|---|---|
+| `Scheduler._try_promote_blocked_waiting_request` | `Scheduler._handle_blocked_waiting_request`, `core/sched/scheduler.py` (4143) |
+| `Scheduler._reserve_prefill_lookahead` | `Scheduler._clip_prefill_chunk_end`, `core/sched/scheduler.py` (772) |
+| `AsyncScheduler._update_request_with_output` | part of `Scheduler._update_request_with_output`, `core/sched/scheduler.py` (3279) |
+| `get_kv_cache_groups` | `core/kv_cache_planning.py` (924) |
+| `get_kv_cache_configs` | `plan_kv_cache`, `core/kv_cache_planning.py` (1300) |
+| `get_kv_cache_config_from_groups` | `core/kv_cache_planning.py` (505), with a plug-in interface in `core/kv_cache_config_builder.py` (55) |
+| `_check_enough_kv_cache_memory` | `core/kv_cache_planning.py` (101) |
+| `_auto_fit_max_model_len` | `core/kv_cache_planning.py` (1143) |
+| `_get_kv_cache_bytes_per_block` | `core/kv_cache_planning.py` (438) |
+| `_get_kv_cache_groups_uniform_page_size` | `core/kv_cache_planning.py` (298) |
+| `unify_kv_cache_spec_page_size` | `core/kv_cache_planning.py` (216) |
+| `AttentionSpec.page_size_bytes` | inherited from `KVCacheSpec.page_size_bytes`, `kv_cache_interface.py` (247) |
+| `SlidingWindowSpec.max_admission_blocks_per_request` | `SlidingWindowManager.max_admission_blocks`, `core/single_type_kv_cache_manager.py` (1130) |
+| `Worker.get_kv_cache_spec` | `Worker.get_kv_cache_layer_configs`, `worker/gpu_worker.py` (982) |
+| `apply_grammar_bitmask` (`structured_output/utils.py`) | `worker/gpu/structured_outputs.py` (20) |
+| `VllmConfig._get_v2_model_runner_unsupported_features` | `VllmConfig._get_model_runner_unsupported_features`, `vllm/config/vllm.py` (3572) |
+
+**Removed (32).** On a current checkout, you cannot find the rows of this map that name these symbols.
+
+| Group | Symbols | First release without them |
+|---|---|---|
+| MRV1 runner (7) | `GPUModelRunner` of `gpu_model_runner.py`, `_update_states`, `_prepare_inputs`, `execute_model`, `sample_tokens`, `profile_run`, `capture_model` | v0.34.0 |
+| MRV1 batch, tables, graphs (6) | `InputBatch`, `condense`, `BlockTable.compute_slot_mapping`, `MultiGroupBlockTable`, `CudagraphDispatcher`, `reorder_batch_to_split_decodes_and_prefills` | v0.34.0 |
+| MRV1 sampling (9) | `Sampler`, `Sampler.forward`, `random_sample`, `MinPLogitsProcessor`, `LogitBiasLogitsProcessor`, `MinTokensLogitsProcessor`, `RejectionSampler`, `rejection_random_sample_kernel`, `sample_recovered_tokens_kernel`. The classes in use are in `worker/gpu/sample/` and `worker/gpu/spec_decode/`. | v0.34.0 |
+| MRV1 proposers (3) | `NgramProposer`, `EagleProposer`, `SpecDecodeBaseProposer`. The drafters in use are in `worker/gpu/spec_decode/`. | v0.34.0 |
+| Selection of the runner (3) | `VllmConfig.use_v2_model_runner`, `ROCM_DEFAULT_MRV1_ARCHITECTURES`, `_get_v1_model_runner_unsupported_features` | v0.34.0 |
+| Legacy Ray (2) | `RayDistributedExecutor`, `_compiled_ray_dag` | v0.33.0 |
+| Cache specs (2) | `FullAttentionSpec`, `SlidingWindowSpec` | v0.35.0 |
+
+**Removed paths (16).** The primer and this map name these files and folders, and v0.36.0 does not have them:
+
+- `vllm/v1/worker/{gpu_model_runner,gpu_input_batch,block_table}.py`, `vllm/v1/worker/gpu/README.md`,
+- `vllm/v1/cudagraph_dispatcher.py`, `vllm/v1/executor/ray_executor.py`,
+- `vllm/v1/sample/{sampler,rejection_sampler}.py`,
+- `vllm/v1/sample/logits_processor/` with the three files that this map names (its `state.py` is also gone),
+- `vllm/v1/spec_decode/{eagle,llm_base_proposer,ngram_proposer}.py`,
+- `vllm/distributed/kv_transfer/kv_connector/v1/nixl/tp_mapping.py`.

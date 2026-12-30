@@ -16,7 +16,7 @@ has about 2,000 lines that you can read in an afternoon. It also has five notebo
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1–§2. These sections tell why a code tool is the most dangerous tool.
    They also describe the isolation ladder.
-2. Run `python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. It runs 100 tests in ~60 s. The tests
+2. Run `python3 -m pip install -e ".[dev]" && python3 -m pytest -q`. It runs 105 tests in ~60 s. The tests
    include these three:
    - "with its own UID every probe is contained except egress"
    - "an undeclared exfiltration leaks through a process sandbox"
@@ -45,7 +45,7 @@ exercises, each with a check that prints ✅. It ends with "In a design review".
 ```bash
 cd sandbox-core
 python3 -m pip install -e ".[dev]"     # the library is stdlib only; dev adds pytest, jupyter, pyyaml, kubernetes-validate
-python3 -m pytest -q                    # 100 tests, ~60 s
+python3 -m pytest -q                    # 105 tests, ~60 s
 python3 tools/build_notebooks.py        # rebuild notebooks/ and solutions/
 python3 -m jupyterlab notebooks         # do the exercises
 ```
@@ -77,7 +77,7 @@ Read the modules in this order. Each module starts with a docstring that states 
 
 ## What the tests prove
 
-`tests/` has one focused test per concept: 92 tests, and also 8 notebook-tooling checks. They run offline, in
+`tests/` has one focused test per concept: 97 tests, and also 8 notebook-tooling checks. They run offline, in
 ~60 s in all.
 
 - **What the process sandbox contains depends on its UID, and the sandbox never contains egress.**

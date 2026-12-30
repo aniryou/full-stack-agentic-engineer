@@ -1,7 +1,7 @@
 """Wire shapes of the Model Context Protocol, 2026-07-28 revision (notebook 05).
 
 Checked against the revision's changelog and schema in the
-modelcontextprotocol/modelcontextprotocol repository on 2026-09-26 (verify);
+modelcontextprotocol/modelcontextprotocol repository on 2026-09-26 and 2026-12-27 (verify);
 ``docs/MCP_REVISIONS.md`` says what differs from the 2025 revisions and where
 this subset departs from the spec. Teaching subset, not a conformant implementation. It keeps exactly the parts an
 architect has to reason about in a design discussion:
@@ -219,7 +219,12 @@ def input_required_result(input_requests: dict[str, Any]) -> dict[str, Any]:
 
 
 def task_result(task: dict[str, Any]) -> dict[str, Any]:
-    return {"resultType": "task", "task": task}
+    """``CreateTaskResult`` of the Tasks extension: the task fields sit at the top level, beside ``resultType``.
+
+    The experimental tasks of the 2025-11-25 revision nested them in a ``task`` object; the 2026-07-28
+    extension is flat (modelcontextprotocol/ext-tasks, schema 2026-07-28, read 2026-12-27 (verify)).
+    """
+    return {"resultType": "task", **task}
 
 
 def accept(**content: Any) -> dict[str, Any]:

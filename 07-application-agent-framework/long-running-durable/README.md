@@ -69,11 +69,13 @@ drills.
 - At T0, the store, the queue and the clock are in-memory twins with the same semantics. A script takes the place of
   the model. Thus the notebooks show simulated costs and latencies. Unit tests run the Google Cloud adapters against
   fake clients. The Terraform passes validation, but no one applied it to a real project during the work on this topic.
+  On 2026-12-27, the validation passed again with Terraform 1.17.3 and the google provider 8.12.0.
 - The ADK 2 path (`pip install -e ".[adk]"`, approximately 220 MB) and the Mistral Workflows path (Python 3.12–3.14,
   `mistralai-workflows`) are optional, and they are off by default. Without them, their tests and notebook 04 skip
   (measured 2026-09-26, verify).
 - The product facts are about ADK 2, the Gemini and Mistral model names, and the limits of Cloud Run, Cloud Tasks,
-  Workflows and Pub/Sub. These facts have the date September 2026 and the tag (verify). At its end, the primer gives a
+  Workflows and Pub/Sub. These facts have the date September 2026 and the tag (verify). A second check on
+  2026-12-27 used ADK 2.17.1 and gcloud 594.0.0. The `adk` extra now needs `google-adk` 2.9 or later. At its end, the primer gives a
   list of facts to examine again.
 - The prose of this topic is in ASD-STE100 (Simplified Technical English). This topic was the first to use the
   style, as an experiment. The other layers followed. The style has short sentences, the active voice and the

@@ -307,7 +307,8 @@ print("removed", WORK)
 # exact scan takes milliseconds and never misses a record. HNSW is worth its cost at tenant scale.
 #
 # Also, pgvector filters *after* the index scan, thus filtered ANN needs partitions or `hnsw.iterative_scan`.
-# With ef_search 40 at 10% selectivity, the filtered scan gives about 4 rows.
+# With ef_search 40 at 10% selectivity, the filtered scan of the pinned 0.8.6 gives about 4 rows. From pgvector 1.0.0
+# (2026-12-08), HNSW iterative scans are on by default (verify). Then the scan continues for more rows, up to a limit.
 #
 # **Drill 2.** *A test shows that search no longer returns the deleted memory. Are we compliant?* No,
 # retrieval is one surface. The text stays in the FTS index segments and in the WAL until a merge/secure-delete

@@ -72,7 +72,7 @@ variable "agent_source_archive" {
 variable "agent_model" {
   description = "Gemini model the support agent uses (AGENTSEC_MODEL)."
   type        = string
-  default     = "gemini-2.5-flash"
+  default     = "gemini-3.8-flash"
 }
 
 variable "agent_max_instances" {
@@ -123,7 +123,7 @@ variable "mcp_sts_issuer" {
 variable "mcp_access_role" {
   description = "IAP role granted to the agent principal on the registered MCP server; enforced by Agent Gateway. The provider docs and the Agent Platform IAM guide use roles/iap.egressor (permission iap.resources.egressViaIAP)."
   type        = string
-  default     = "roles/iap.egressor" # VERIFY: confirm against the current 'Configure IAM agent policies' page before relying on it.
+  default     = "roles/iap.egressor" # confirmed 2026-12-27 in the provider 8.12.0 docs (google_iap_agent_registry_mcp_server_iam_member).
 }
 
 # ------------------------------------------------------------------------------------------

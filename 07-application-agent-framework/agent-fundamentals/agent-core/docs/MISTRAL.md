@@ -6,7 +6,7 @@ lines, and it connects to the same `Agent`. Notebook `05_going_live_on_mistral` 
 through it. All of that notebook runs offline (T0), except the last cell.
 
 ```bash
-pip install -e ".[mistral]"         # the optional extra: the mistralai client (2.x)
+pip install -e ".[mistral]"         # the optional extra: the mistralai client (2.10 to 3.x)
 export MISTRAL_API_KEY=...          # from https://console.mistral.ai; live calls are billed per token
 ```
 
@@ -41,13 +41,16 @@ Mistral's chat API uses the usual function-calling shape. Thus the adapter is sm
 | assistant tool call out | `args` as a **dict** | `function.arguments` as a **JSON string** |
 | reply in | `Response(text, tool_calls)` | `response.choices[0].message.content` / `.tool_calls` |
 
-In the 2.x SDK, the client is `from mistralai.client import Mistral; client = Mistral(api_key=...)`.
+In the 2.x and 3.x SDK, the client is `from mistralai.client import Mistral; client = Mistral(api_key=...)`.
 In 1.x, it is `from mistralai import Mistral`. The adapter tries both. The call is
 `client.chat.complete(model=..., messages=..., tools=..., tool_choice="auto")`.
 `MistralLLM.request(messages, tools)` returns exactly those keyword arguments. It
 sends nothing.
 
+On 2026-12-27, the tests of the adapter passed on `mistralai` 3.14.0 of 2026-12-22 (verify). They make no live call.
+
 `tool_choice` accepts `"auto"`, `"any"` or `"none"`. With `"any"`, the model must call a tool. The
+2.10 and 3.x clients also accept `"required"` (verify). The
 surface of the SDK changes. If a call fails, read https://docs.mistral.ai.
 
 ## Choosing a model (list prices 2026-09-19, verify)

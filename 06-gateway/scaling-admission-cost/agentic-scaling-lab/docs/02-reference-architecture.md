@@ -3,7 +3,8 @@
 This is the production shape that the core concepts of the lab (`scalelab/`) scale up to. It shows what runs where,
 how each part scales, what its limits are, and why the design does not use the alternatives. The scaling reasoning
 is in `01-scaling-primer.md`. The numbers are in `03-capacity-plan.md`. The mapping from each core concept to a
-Google Cloud service is in `04-gcp-mapping.md`. The authors examined the product facts on 5 September 2026.
+Google Cloud service is in `04-gcp-mapping.md`. The authors examined the product facts on 5 September 2026,
+and the models and the prices again on 2026-12-27.
 
 ## 1. Context and requirements
 
@@ -121,11 +122,15 @@ For small non-streaming calls, hedged requests are an option.
 | plan / answer | the turn's main calls | 3.5 Flash, low thinking, 700 tokens | Flash-Lite, low, 400 | Flash-Lite, minimal, 250 |
 | reason | rare hard cases | 3.1 Pro, medium | 3.5 Flash, medium | 3.5 Flash, medium |
 
+The models are those of September 2026. On 2026-12-27, Gemini 4 Hydrogen has the input price of 3.5 Flash and a lower
+output price (\$7.50 against \$9.00 per M tokens). Examine it for the plan / answer route before you deploy (verify).
+
 The specifics of Vertex (see `scalelab/model.py::gemini_generate`):
 
 - `genai.Client(enterprise=True, location="global")`.
 - The PT request-type header and the spill-tier header.
-- Explicit context caches for the stable prefix, when the prefix reaches 4,096 / 6,144 tokens.
+- Explicit context caches for the stable prefix, when the prefix reaches 4,096 / 6,144 tokens. This is for Gemini 3.x.
+  Gemini 4 has only implicit caching.
 - The round trip of thought signatures.
 - A clamp on the thinking level, per model.
 - An error map: 429 maps to `RateLimited`, 5xx to `ServiceUnavailable`, and 408/504 to `ProviderTimeout`.

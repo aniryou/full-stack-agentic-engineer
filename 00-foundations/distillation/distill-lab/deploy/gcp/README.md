@@ -40,6 +40,17 @@ to the 04 lab's cluster (`./cluster.sh`), or to the Terraform clusters of layer 
 and port in that manifest. Then run `kubectl port-forward svc/vllm 8000:8000`. After that, run
 `export DISTILLAB_URL=http://127.0.0.1:8000`.
 
+## Checked on 2026-12-27 (verify)
+
+Nobody ran `terraform apply` or a deployment on this date.
+
+* **Terraform and the image.** This lab uses the Terraform of the 04 lab. `terraform validate` passes with Terraform
+  1.17.3 and the google provider 8.12.0. The image pin is vLLM v0.30.0, and the current release is v0.36.0.
+* **A teacher that you do not serve.** The Batch mode of a Gemini model costs half of its standard price. Compare that
+  bill with the L4 time of this deploy (PRIMER §3 and §10, "On Google Cloud"). You get text, not logits.
+* **A long run.** Cloud Run jobs with a GPU can run for up to 12 hours (Preview, Cloud Run release notes of 2026-10-30).
+  This lab uses a service, not a job.
+
 ## Cost and cleanup
 
 You pay for Cloud Run per second while an instance exists. With `min_instances = 0`, an idle service costs

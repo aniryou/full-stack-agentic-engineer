@@ -266,7 +266,10 @@ print("✅ at batch 1 each of the 8 touched experts gets a 16-row tile for 1 rea
 # %% [markdown]
 # vLLM uses the batch size $M$ as the key of its tuned kernel configs. `E=64,N=1024,device_name=...json` maps
 # $M$ to `BLOCK_SIZE_M/N/K`, `GROUP_SIZE_M`, warps and stages. vLLM uses the nearest $M$. The tree has no
-# tuned files for T4, L4 or A10 (main, Sep 2026). Thus on those GPUs, vLLM logs *"Using default MoE config.
+# tuned files for T4, L4 or A10 (v0.30.0). From v0.35.0, there is one file for the L4, for `E=128,N=384` in FP8, and
+# OLMoE does not have that shape (verify, 2026-12-27).
+#
+# Thus on those GPUs, for OLMoE, vLLM logs *"Using default MoE config.
 # Performance might be sub-optimal!"* (notebook 05 finds that line in a start-up log).
 # `benchmarks/kernels/benchmark_moe.py` generates a tuned file for your GPU (T1).
 #

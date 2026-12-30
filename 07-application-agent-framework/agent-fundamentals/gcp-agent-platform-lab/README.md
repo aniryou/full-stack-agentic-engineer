@@ -6,7 +6,7 @@ of the design and the review of an agent on Google Cloud into code that you writ
 loops, state, identity, MCP, evaluation, tracing, reliability, cost), not the infrastructure code of an API.
 When you have a key, one import puts the real model in place of `FakeLLM`.
 
-    83 exercises · 15 notebooks · 6.5k lines of library · 149 unit tests · every solution notebook executes clean
+    83 exercises · 15 notebooks · 6.5k lines of library · 166 tests in CI, 8 of them with the `[gemini]` extra · every solution notebook executes clean
 
 **Time and tier:** ~20 h. This is module 07.2 in [`CURRICULUM.md`](../../../CURRICULUM.md). T0 is a laptop or a Colab CPU, at no cost. At T0, a scripted `FakeLLM` takes the place of the model, and you need no GPU and no cloud project. A Gemini key is optional. With the key, the real model takes the place of `FakeLLM`.
 
@@ -78,10 +78,16 @@ also applies to ADK. `docs/LAB_TO_ADK.md` gives the mapping. The MCP and OAuth m
 subsets". They are faithful to the concepts and to the shape of the current spec. They are not conformant
 implementations.
 
+> **New on Google Cloud (ADK 2.x, checked 2026-12-27).** `Workflow` is a graph of nodes, and code
+> controls the edges. ADK 2.17.1 deprecates `SequentialAgent`, `ParallelAgent` and `LoopAgent` in favour of
+> `Workflow`. A `Workflow` cannot yet be a sub-agent of an `LlmAgent`. (verify)
+
+The three classes stay in this lab, because each one shows one pattern of control flow in a few lines.
+
 ## Verifying the whole thing
 
 ```bash
-make test        # unit tests (~3 s)
+make test        # unit tests (~25 s)
 make notebooks   # regenerate notebooks/ and solutions/ from notebooks_src/
 make check       # rebuild, unit tests, and execute every solution notebook end to end (~40 s)
 python tools/run_notebooks.py notebooks --expect-fail   # exercise variants stop at the first unsolved cell
@@ -93,23 +99,80 @@ The builder makes `notebooks/` and `solutions/` from `notebooks_src/*.py` (perce
 ## Using a real model
 
 Run `pip install -e ".[gemini]"`. Set `GOOGLE_API_KEY` (or the Vertex environment variables). Then, in any
-notebook, replace `FakeLLM(...)` with `GeminiLLM(model="gemini-3-flash")` (the model string as of
-September 2026, verify). The author wrote the adapter against the `google-genai` 1.x surface. The SDK
-changed to 2.x in May 2026. Thus, *make sure that the adapter works before you trust it*.
+notebook, replace `FakeLLM(...)` with `GeminiLLM(model="gemini-3.8-flash")` (the model string as of
+December 2026, verify). The author wrote the adapter against the `google-genai` 1.x surface. The SDK
+changed to 2.x in May 2026, and 3.12.0 of 2026-12-18 is current (verify). Thus, *make sure that the
+adapter works before you trust it*.
+
+> **New on Google Cloud (GA, 2026-10-13 to 2026-11-18).** Gemini 4 is the current model family: Argon, Carbon, Hydrogen
+> and Neon. Per million input / output tokens, Hydrogen costs \$1.50 / \$7.50, Neon \$3.00 / \$15.00, and Argon and
+> Carbon \$4.00 / \$20.00 on 2026-12-27. A thinking level, for example low or high, controls how much the model
+> thinks. (verify)
+>
+> Gemini Helium is GA from 2026-12-18 for verified enterprise customers in select regions (platform release notes).
 
 The details are in [`docs/GEMINI_ADAPTER.md`](docs/GEMINI_ADAPTER.md). The mapping to Google's Agent
 Development Kit (2.x on PyPI from May 2026, verify) is in [`docs/LAB_TO_ADK.md`](docs/LAB_TO_ADK.md).
 
+## On Google Cloud
+
+On Google Cloud, an agent is code on the Agent Development Kit (ADK). It calls a model on the Gemini
+platform (the former Vertex AI). It runs on Agent Runtime (the former Vertex AI Agent Engine), on Cloud
+Run or on GKE. This lab does not deploy an agent. The table maps its concepts to the products.
+
+| Concept (notebook) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Agent loop (01) | `LlmAgent` and `Runner` of ADK, with a Gemini model | ADK 2: GA, 2026-05-19 | Notebook 01, and [LAB_TO_ADK](docs/LAB_TO_ADK.md) for the names |
+| Workflows (02) | `Workflow` graphs of ADK | GA, with ADK 2 | Notebook 02 has the three deprecated patterns |
+| Remote agents (02) | A2A through ADK, on Agent Runtime, Cloud Run or GKE | Stable in ADK, 2026-11-04. On Agent Runtime: Preview (the A2A pages, 2026-12-23). | [Identity primer](../../../06-gateway/identity-security/agentic-identity-gcp-lab/docs/primer.md) §7. Not in this lab |
+| Sessions and resume (03) | Sessions of Agent Runtime, through `VertexAiSessionService`, and `ResumabilityConfig` | Resume: stable in ADK, 2026-11-04. Sessions: GA. | Notebook 03, and the [durable primer](../../long-running-durable/PRIMER.md) §6 |
+| Long-term memory (04) | Memory Bank of Agent Runtime | GA | `memory_provider` in notebook 04, and [agent memory](../../agent-memory/PRIMER.md) |
+| Tools and MCP (05) | `McpToolset` of ADK, and the remote MCP servers that Google manages | GA, April 2026: Cloud Run, AlloyDB, Bigtable, Cloud SQL, Firestore and Spanner. Preview: Memorystore and others. | Notebook 05 has its own server |
+| Policy gateway and identity (05, 06) | Agent Gateway, Agent Registry, Agent Identity, Model Armor | Skills in Agent Registry: GA, 2026-11-06 (Agent Registry release notes, standalone skills). Agent Gateway on GKE: Preview. | Notebooks 05 and 06, and the [identity lab](../../../06-gateway/identity-security/agentic-identity-gcp-lab/README.md) |
+| Evaluation (08) | `adk eval`, with `--num_runs`, pass@k and pass^k | `--num_runs`: ADK 2.14.0, 2026-11-04. pass@k and pass^k: ADK 2.15.0, 2026-11-19. | Notebook 08 |
+| Tracing (09) | OpenTelemetry spans of ADK, in Cloud Trace | New default span layout: ADK 2.13.0, 2026-10-22 | Notebook 09 |
+| Cost (12) | Standard, Priority (1.8 times the standard price), Batch and Deferred (half the price) | Deferred is GA | Notebook 12, with prices of September 2026 |
+| Deployment (07) | Agent Runtime, Cloud Run, GKE | Agent Runtime: GA, as Vertex AI Agent Engine from 2025-03-04, renamed Agent Runtime on 2026-04-22 | [lra-gcp](../../long-running-durable/lra-gcp/README.md) deploys to Cloud Run |
+
+The main decision is where the agent runs. Agent Runtime is the managed host. It costs \$0.085 for each
+vCPU-hour and \$0.009 for each GiB-hour, and the idle time between turns is free (verify). On Cloud Run
+and on GKE, you operate your own container, and you give its service account each role.
+
+If the agent keeps its state in Sessions or in Memory Bank, give `roles/aiplatform.sessionUser` and
+`roles/aiplatform.memoryUser` to its service account. `roles/aiplatform.user` does not include these
+permissions from 2026-12-07 (platform release notes).
+
+> **New on Google Cloud (SDK, checked 2026-12-27).** The Python SDK has a new namespace, `agentplatform`. Use
+> `agentplatform.Client(...).runtimes.create(...)` in place of `vertexai` and `agent_engines`. The old forms
+> still work in `google-cloud-aiplatform` 2.13.0, with a deprecation warning. (verify)
+
+A person can take hours to answer an approval. Notebook 03 keeps the state in a checkpoint, and it
+continues the run after the answer.
+
+> **New on Google Cloud (stable, ADK 2.14.0, 2026-11-04).** `ResumabilityConfig` lost its experimental mark. ADK
+> can continue an invocation that is paused or that failed. A tool can run a second time after a resume, so
+> make each tool idempotent. (verify)
+
+An agent of a different team or company is a remote agent. Its owner publishes an agent card, and your
+agent sends it a task.
+
+> **New on Google Cloud (stable, ADK 2.14.0, 2026-11-04).** The A2A integration of ADK is stable, and
+> `adk generate_agent_card` writes the card. The default task store is in memory. From ADK 2.16.0, it drops a
+> finished task after 1 hour and holds at most 10,000 tasks. (verify)
+
+Checked 2026-12-27 (verify).
+
 ## Honesty notes
 
 - The prices and model names in `estimation/` and `observability/` are illustrative. Their date is
-  September 2026. Before you quote them, compare them with the official pricing page.
+  September 2026. Before you quote them, compare them with the official pricing page. On 2026-12-27,
+  that page agrees with them, but 3.6 Flash costs half until 2026-12-31 (verify).
 - The `FakeLLM` is not intelligent, by intention. The lab teaches the harness: validation, budgets,
   identity, evaluation and tracing. Agent systems in production succeed or fail in the harness. The
   behaviour of a real model (and its real susceptibility to prompt injection) is out of scope.
 - The MCP of this lab has the shape of the 2026-07-28 revision. That is, it has stateless per-request
   metadata, mirrored headers, embedded server-to-client interactions and the Tasks extension. The author
-  compared this shape with the spec repository on 2026-09-26 (verify). Many deployed servers still use
+  compared this shape with the spec repository on 2026-09-26 and on 2026-12-27 (verify). Many deployed servers still use
   the 2025 revisions. [`docs/MCP_REVISIONS.md`](docs/MCP_REVISIONS.md) tells what is different from
   2025-03-26, 2025-06-18 and 2025-11-25. It also tells where the subset of the lab is different from the
   spec.

@@ -34,6 +34,9 @@ from agentlab.observability import (DEFAULT_PRICES, AlertRule, Price, RedactingE
 # Because the spans use these names, a backend on the same convention version reads the attributes without
 # a mapping.
 #
+# The first release of the conventions in their own repository is v0.1.0 (2026-11-21, verify). All the
+# `gen_ai.*` names in this notebook are valid in it.
+#
 # A tool can add data to its own span through `ctx.span`. `create_case` records the case details in its
 # span. This record is exactly how personal data gets into traces (section 5).
 

@@ -177,6 +177,17 @@ def test_links_into_a_notebook_keep_live_anchors_and_drop_dead_ones(repo):
     assert b.dropped_anchors == ["06-x/lab/README.md -> 06_mcp.ipynb#no-such-heading"]
 
 
+def test_a_root_page_reaches_a_figure_in_the_docs_dir(repo):
+    """GOOGLE-CLOUD.md embeds site/assets/<figure>.svg (GitHub needs the repo path); on the site the same file is
+    assets/<figure>.svg, one level above the guide page. A GitHub blob URL would not render as an image."""
+    (repo / "site" / "assets").mkdir(parents=True)
+    (repo / "site" / "assets" / "map.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    out = b.rewrite_markdown("![The map](site/assets/map.svg)\n", "GOOGLE-CLOUD.md", "guide/google-cloud.md")
+    assert "![The map](../assets/map.svg)" in out
+    gone = b.rewrite_markdown("![x](site/assets/none.svg)\n", "GOOGLE-CLOUD.md", "guide/google-cloud.md")
+    assert "github.com" in gone and b.stats["missing"] == 1          # a missing file is still reported
+
+
 # ---------------------------------------------------------------- titles and nav
 
 def test_humanize_keeps_spelled_acronyms():
@@ -287,16 +298,18 @@ def test_colab_index_groups_notebook_folders_under_their_lab():
 
 
 def test_colab_index_skips_run_outputs_and_checkpoints(tmp_path, monkeypatch):
-    """Executed copies a lab's tests write (_run_outputs/) and checkpoints never get a Colab link."""
+    """Executed copies a lab writes (_run_outputs/ from its tests, build/nb/ from the identity lab's solutions
+    run) and checkpoints never get a Colab link."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     import gen_colab_index as g
     for rel in ("07-x/lab/notebooks/01_a.ipynb", "07-x/lab/_run_outputs/01_a.ipynb",
+                "07-x/lab/build/nb/notebooks/01_a.ipynb", "07-x/lab/build/nb/solutions/01_a.ipynb",
                 "07-x/lab/notebooks/.ipynb_checkpoints/01_a-checkpoint.ipynb"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text("{}")
     monkeypatch.chdir(tmp_path)
     assert g.layer_notebooks("07-x") == ["07-x/lab/notebooks/01_a.ipynb"]
-    assert g.SKIP_DIRS <= b.SKIP_DIRS | {".git"}
+    assert g.SKIP_DIRS <= b.SKIP_DIRS | {".git"} and {"_run_outputs", "build"} <= g.SKIP_DIRS & b.SKIP_DIRS
 
 
 def test_layer_names_match_the_colab_index():

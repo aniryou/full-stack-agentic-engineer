@@ -6,8 +6,8 @@ in a free Colab or Kaggle notebook, a rented container (RunPod, Vast.ai), a rent
 your own machine. Nothing in this folder is specific to GCP.
 
 **Cost:** Colab (one T4) and Kaggle (two T4s, 30 GPU-hours/week) are free. A rented 24 GB GPU costs
-approximately $0.3–0.7/hr. One hour on a multi-GPU NVLink box costs $2–25. Prices change. Read the
-compute guide of the repository. Then examine the prices of the provider (verify).
+approximately \$0.35–0.9/hr. One hour on an NVLink box costs \$2–10 for two GPUs, or \$35–37 for eight H100 GPUs.
+Prices change. Read the compute guide of the repository. Then examine the prices of the provider (verify).
 
 **Cleanup:** after your work, stop or delete the notebook, the pod or the VM. Billing continues
 while the notebook, the pod or the VM exists. If you ran the scripts locally, then delete `out/` (gitignored) and the nccl-tests
@@ -45,6 +45,13 @@ NCCL_DEBUG=INFO torchrun --nproc_per_node=2 -m gpurt.dist.bench --backend nccl -
 bash deploy/any-gpu/run_nccl_tests.sh       # the reference tool, same busbw definition
 python -m gpurt.nccltests out/all_reduce_2gpu.log
 ```
+
+The script pins nccl-tests v2.20.0. On 2026-12-27, v2.22.0 is current, with the same definitions and output columns
+(verify). It can also run on two nodes without MPI, through `NCCL_COMM_ID`, `NCCL_TESTS_COMM_NRANKS` and
+`NCCL_TESTS_COMM_RANK`. To use it, set `NCCL_TESTS_REF=v2.22.0`.
+
+A current `pip install torch` has CUDA 13 and needs driver 580 or later (2026-12-27, verify). On an older driver, install
+a CUDA 12 build of PyTorch. The package `numba-cuda` has a `cu13` extra beside `cu12`.
 
 `ar.log` (our sweep) and `all_reduce_2gpu.log` (nccl-tests) print the same table layout. Thus notebook 04
 reads either log from `out/`. Expect the two logs to agree on the plateau busbw. If our busbw is lower at
@@ -104,7 +111,8 @@ mkdir -p out
 docker run --rm --gpus all -v "$PWD/deploy/any-gpu":/w nvidia/cuda:12.8.1-base-ubuntu24.04 bash /w/probe.sh > out/probe.log
 python -m gpurt.container --log out/probe.log      # bind-mounted libcuda.so.<driver>, nvidia-smi, /dev/nvidia*
 
-# CDI instead of the runtime hook (VERIFY the flags for your Docker/Podman version):
+# CDI instead of the runtime hook (VERIFY the flags for your Docker/Podman version). From toolkit 1.18,
+# nvidia-cdi-refresh.service can write the spec for you (2026-12-27, VERIFY):
 sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 docker run --rm --device nvidia.com/gpu=all -v "$PWD/deploy/any-gpu":/w nvidia/cuda:12.8.1-base-ubuntu24.04 bash /w/probe.sh
 
@@ -147,6 +155,14 @@ sleep 20 && curl -s localhost:9400/metrics > out/dcgm.prom
 python -m gpurt.dcgm < out/dcgm.prom                           # notebook 06 reads out/*.prom too
 docker rm -f dcgm-exporter
 ```
+
+**Keep the 4.8.4 tag with the counters file of the lab.** The current exporter is 4.10.0 (2026-12-27). From 4.9.0, the
+exporter does not accept the row `DCGM_FI_DEV_CLOCKS_EVENT_REASONS`, and it returns an error for the file (read in the
+source, not run, verify). If you move the tag, remove that row. Then use `DCGM_EXP_CLOCK_EVENTS_TOTAL` for clock events.
+The two clock rules of the lab cannot fire without the row.
+
+The default file of 4.9.0 and later has new names, and some units are different: `DCGM_FI_DEV_GPU_UTIL_RATIO` is 0 to 1,
+not a percentage. `gpurt.dcgm` reads a scrape with either set of names. The alert rules of the lab read only the old names.
 
 On a consumer GPU (RTX 4090), the profiling fields can be absent, because DCGM supports
 profiling mainly on data-center GPUs (verify). `gpurt.dcgm.report` tells you which rules then

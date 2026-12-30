@@ -196,7 +196,10 @@ def table(model="llama-3.1-8b-instruct", gpu_name="L4", typical_len: int = 2000,
 
 
 # ---------------------------------------------------------------------------------------------
-# Which attention backend reads which KV dtype (vLLM v0.30.0 / main, Sep 2026 — verify)
+# Which attention backend reads which KV dtype (vLLM v0.30.0 / main, Sep 2026 — verify). Checked 2026-12-27: from
+# v0.32.0 (2026-10-18) FlashInfer also accepts nvfp4 on sm_8x, sm_9x and sm_12x (_nvfp4_kv_on_fa2 in flashinfer.py;
+# vLLM's docs still say SM100), and from v0.36.0 an FP8 KV cache on sm_90 runs on FA4, not FA3, at head sizes 64, 96,
+# 128, 192 and 256 (FA4_SM90_FP8_HEAD_SIZES in fa_utils.py). This table keeps the rule of the pinned v0.30.0.
 # ---------------------------------------------------------------------------------------------
 @dataclass
 class Backend:

@@ -2,6 +2,8 @@
 
 * ``get_fast_api_app`` serves the standard ADK API (sessions, /run, /run_sse)
   and, with ``trigger_sources=["pubsub"]``, a push endpoint for Pub/Sub messages.
+  Since ADK 2.12 the app does not start if a trigger route has no way to
+  authenticate its caller, so the route is on only when TRIGGER_OIDC_AUDIENCE is set.
 * ADK's built-in Pub/Sub trigger starts a *new* session per message. A
   long-running run must wake an *existing* paused session, so ``/wake`` builds
   a ``Runner`` on the same session database and resumes the paused invocation
@@ -9,10 +11,17 @@
   Cloud Scheduler → Pub/Sub → push subscription at ``/wake``.
 
 Run from the lab root: ``python -m examples.adk_ticket_queue.main`` (needs the ``adk`` extra).
-Written against the ADK docs and not run live here (it needs a Cloud SQL or SQLite session store).
+Written against the ADK docs and not run live here (it needs a Cloud SQL or SQLite session store);
+``tests/test_adk_ticket_queue.py`` imports it and calls its routes offline.
 
 Env: SESSION_SERVICE_URI (e.g. postgresql+asyncpg://user:pw@/adk?host=/cloudsql/PROJ:REGION:INST),
-     ARTIFACT_SERVICE_URI (gs://bucket/artifacts), PORT, GOOGLE_CLOUD_PROJECT.
+     ARTIFACT_SERVICE_URI (gs://bucket/artifacts), PORT, GOOGLE_CLOUD_PROJECT,
+     TRIGGER_OIDC_AUDIENCE (the audience of the push subscription, ``--push-auth-token-audience``;
+     without it ADK's Pub/Sub trigger route is off, and ``/wake`` stays),
+     TRIGGER_OIDC_SERVICE_ACCOUNTS (comma-separated: the push identities that may call the route;
+     without it any Google account can get a token for the audience, so always set it too).
+     ADK checks these tokens on its trigger routes only. Every other route (``/wake``, ``/run``, the
+     session routes) has no check in this app and relies on Cloud Run IAM (``--no-allow-unauthenticated``).
 """
 
 from __future__ import annotations
@@ -30,13 +39,17 @@ from google.genai import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SESSION_URI = os.environ.get("SESSION_SERVICE_URI")
+TRIGGER_AUDIENCE = os.environ.get("TRIGGER_OIDC_AUDIENCE", "").strip() or None
+TRIGGER_ACCOUNTS = [a.strip() for a in os.environ.get("TRIGGER_OIDC_SERVICE_ACCOUNTS", "").split(",") if a.strip()]
 
 app = get_fast_api_app(
     agents_dir=os.path.dirname(HERE),                  # the folder that CONTAINS this agent package
     session_service_uri=SESSION_URI,
     artifact_service_uri=os.environ.get("ARTIFACT_SERVICE_URI"),
     web=False,                                         # never ship the dev UI
-    trigger_sources=["pubsub"],
+    trigger_sources=["pubsub"] if TRIGGER_AUDIENCE else None,   # no audience: no unauthenticated trigger route
+    trigger_oidc_audience=TRIGGER_AUDIENCE,
+    trigger_oidc_service_accounts=(TRIGGER_ACCOUNTS or None) if TRIGGER_AUDIENCE else None,
     trace_to_cloud=bool(os.environ.get("GOOGLE_CLOUD_PROJECT")),
 )
 

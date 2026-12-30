@@ -8,7 +8,7 @@ target.
 | Target | Tier | What it does | Cost (verify) | Clean up |
 |---|---|---|---|---|
 | `python -m quantlab fake` | T0 | the emulator behind an OpenAI-style API | $0 | Ctrl-C |
-| [`any-gpu/compress.sh`](any-gpu/) | T1 | llm-compressor in its own virtualenv: FP8_DYNAMIC (no data), W4A16 GPTQ, W8A8, NVFP4 | free (Colab/Kaggle T4) to ~$0.3–0.7/hr for minutes | `rm -rf .venv-llmcompressor` and the checkpoint dir |
+| [`any-gpu/compress.sh`](any-gpu/) | T1 | llm-compressor in its own virtualenv: FP8_DYNAMIC (no data), W4A16 GPTQ, W8A8, NVFP4 | free (Colab/Kaggle T4) to ~$0.35–0.9/hr for minutes | `rm -rf .venv-llmcompressor` and the checkpoint dir |
 | [`any-gpu/serve.sh`](any-gpu/) | T1 | `vllm serve` / `docker run` per scheme, after it compares the scheme with the GPU | same | Ctrl-C. Terminate rented machines. |
 | [`gcp/`](gcp/) | T3 | the serving lab's Cloud Run service (one L4, scale to zero) or GKE Deployment with a quantized model | per second while an instance exists | `terraform destroy` / `./deploy-quantized.sh delete` |
 

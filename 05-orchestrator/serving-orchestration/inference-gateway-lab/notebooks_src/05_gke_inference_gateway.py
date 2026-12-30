@@ -8,7 +8,8 @@
 #
 # ## The one-minute version
 #
-# On GKE, the router of notebooks 01–04 becomes managed infrastructure:
+# On GKE, the router of notebooks 01–04 has two parts. Google manages the Gateway and its load balancer.
+# You install and operate the endpoint picker (EPP):
 #
 # ```
 # client ─HTTP─▶ Gateway (gke-l7-regional-external-managed: a regional external Application LB,
@@ -72,7 +73,8 @@ print("\ncheap defaults:", {k: defaults[k] for k in ("zone", "gpu_machine_type",
 # CRD schemas in `igwlab/crds/`:
 #
 # - InferencePool v1 from GIE v1.6.2,
-# - InferenceObjective v1alpha2 from llm-d-router v0.10.0,
+# - InferenceObjective v1 from llm-d-router v1.1.0, and the deprecated v1alpha2, because the Helm chart
+#   of v1.1.0 still renders it,
 # - Gateway/HTTPRoute v1 from Gateway API v1.6.2,
 # - PodMonitoring v1 from GMP.
 
@@ -249,12 +251,14 @@ print(f"✅ ~{worst_case_s() / 60:.1f} min worst case (assumptions); only {detec
 #   net fee is 0 here.
 #
 # The prices in the next cell are **assumptions to verify** (us-central1, Sep 2026). They are not
-# quotes. Refer to `COMPUTE.md` at the repo root.
+# quotes. Refer to `COMPUTE.md` at the repo root. On 2026-12-27, `g2-standard-4` in us-central1 was
+# \$0.71/h on demand and \$0.42/h as Spot (verify). At these two prices, an hour with one node is ≈ \$0.58,
+# not \$0.44.
 
 # %% exercise
 PRICES = {                         # USD per hour — VERIFY before relying on them
-    "g2-standard-4": 0.70,         # on-demand, ~Sep 2026 (verify); Spot is 60-91% cheaper
-    "spot_discount": 0.60,         # assume the *smallest* Spot discount
+    "g2-standard-4": 0.70,         # on-demand, ~Sep 2026 (verify); 0.71 on 2026-12-27
+    "spot_discount": 0.60,         # assumed; 60-91% in Sep 2026, 41% on 2026-12-27 (verify)
     "e2-standard-4": 0.134,        # system node (verify)
     "lb_forwarding_rule": 0.025,   # regional external ALB, first rule (verify)
     "cluster_fee": 0.10,           # GKE management fee (verify)
@@ -281,7 +285,8 @@ print(f"✅ installed, busy or idle: ≈ ${lab_cost(1, 1):.2f}/h with its one L4
 # **Installed and idle**: `lab_cost(1, 1)` ≈ \$0.44/h. This cost occurs because the
 # `minReplicas: 1` of the HPA keeps one vLLM pod in operation, and thus one L4 Spot node. The GPU pool
 # never gets to 0 while the workloads exist. To bring the pool to 0 with the workloads in place, you
-# need scale-to-zero: KEDA or the alpha `HPAScaleToZero`.
+# need scale-to-zero: KEDA, or an HPA with `minReplicas: 0`. The HPA needs the `HPAScaleToZero` gate, which
+# is beta and on by default from Kubernetes 1.37 (verify).
 #
 # **After `uninstall.sh`**: the pool drains to 0, and at most `lab_cost(1, 0)` ≈ \$0.16/h stays. This cost
 # is for the system node and disks (~\$0.13/h plus disks). It also includes the forwarding rule of the

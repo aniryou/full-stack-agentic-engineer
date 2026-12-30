@@ -44,6 +44,9 @@ print(serve.matrix(gpus=("T4", "L4", "H100-80GB", "B200"), schemes=("bf16", "fp8
 # log shows a different kernel, the plan is incorrect for your version. Do a check of the plan (verify) before you
 # trust a benchmark.
 #
+# These lines are from vLLM v0.30.0. From v0.35.0 (2026-12-08), find the table "Backends selected
+# for ..." (verify). From v0.36.0, it uses new names, for example `CutlassFp8LinearKernel`.
+#
 # ## Worked example: one GEMM on the roofline
 #
 # The `down_proj` of Llama-3.1-8B is $[M, 14{,}336] \times [14{,}336, 4{,}096]$ for `M` tokens in the step. Its

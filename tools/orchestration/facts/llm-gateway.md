@@ -1,4 +1,24 @@
 # Facts — `06-gateway/llm-gateway` (module 06.7), verified 2026-09-26
+
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - DPoP: still in no dated MCP revision. An experimental extension, the DPoP Profile for MCP, was merged on
+>   2026-12-01.
+> - CIMD: revision 2026-07-28 cites draft -00; the MCP draft requires draft -03. OAuth 2.1 is at draft -18 (this sheet
+>   has -16), and is still a draft.
+> - The client-credentials and enterprise-managed authorization extensions of MCP are stable.
+> - The GenAI conventions have a release, v0.1.0 (2026-11-21): `cache_creation` is `cache_write`, and two histograms
+>   replace `gen_ai.client.token.usage`. LiteLLM and Agent Router still emit the older names.
+> - LiteLLM is at 1.115.1. Its exact cache now has a scope too, per key by default.
+> - Envoy AI Gateway is now named **Agent Router** (v1.3.0, 2026-11-18); its API group and charts keep their names.
+> - Kong OSS 3.10.0 is not a release: it is the version string of `master`. The newest tag is 3.9.5.
+> - SPIRE 1.17.0 issues P-384 keys by default; make sure that each peer accepts them before an upgrade (verify).
+> - vLLM: 64-token KV blocks from v0.34.0. The `cache_salt` rules, `reasoning` and the guarded prefixes are the same
+>   at v0.36.0.
+> - Gemini 3.8 Flash in the lab's price table is now \$1.50 / \$7.50 / \$0.15, the price from 2027-01-01. The other
+>   rows are the same.
+
 Source of truth for the primer, `gateway-core` (`gwcore`) and `gateway-lab` (`gwlab`) builders and the three reviewers. Extends `FACTS.md`; does not repeat it. `$REF` = `$SP/ref/` (the scratch clone directory). Every fact names the file it was read from. Anything not read from a source is marked **(unverified)** with the reason; product facts stay `(verify)` in the primer anyway. Repo paths are relative to the repo root at `9e9ab55`.
 Upstream clones (depth 1, read 2026-09-26):
 

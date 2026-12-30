@@ -7,27 +7,33 @@ combined by a *weighted sum*:
     total(e) = sum_s weight_s * clamp(score_s(e), 0, 1)  --picker--> endpoint
 
 Every class here mirrors an llm-d-router plugin of the same `TYPE` and parameter names
-(llm-d-router v0.10.0, the release the deploy/ paths pin), so a config that only uses these
+(llm-d-router v1.1.0, the release the deploy/ paths pin), so a config that only uses these
 plugins can be pasted into the real EPP. Semantics worth knowing by heart (pinned in
 tests/test_plugins.py):
 
 * `prefix-cache-scorer`      w*min(1, matched_tokens/scale)^2 + (1-w)*match_blocks/total_blocks
 * `queue-scorer`             (maxQ - q)/(maxQ - minQ); all equal -> 1.0. Reads the endpoint's current
-                             metrics with no freshness check, as upstream does: a never-scraped
-                             endpoint has all-zero metrics, so it looks *idle* and scores the maximum
-* `kv-cache-utilization-scorer`  1 - kv_usage (never scraped -> 1.0, same reason)
+                             metrics, however old they are. A never-scraped endpoint gets *no*
+                             score (it adds 0 to the total) and stays out of the min-max range.
+                             Before Router 1.0 it counted as queue 0, looked idle and scored 1.0
+* `kv-cache-utilization-scorer`  1 - kv_usage (never scraped -> no score; before 1.0 -> 1.0)
 * `running-requests-size-scorer` like queue-scorer on running requests
 * `active-request-scorer`    <= idleThreshold -> 1.0 else (max - n)/max * maxBusyScore  (router-local counts)
 * `token-load-scorer`        1 - min(1, (inflight_uncached_tokens + this request's uncached tokens on
                              the endpoint) / queueThresholdTokens) -- prefix-aware: the same request
                              costs fewer tokens where more of its prefix is cached
-* `lora-affinity-scorer`     1.0 adapter active | 0.8 room for one more | 0.6 adapter waiting | 0.0
-* `max-score-picker`         highest total. Ties, lab: the candidates are name-sorted and each tie
-                             tier is rotated by a per-request counter, so with *no* scorers the lab
-                             router is exact round-robin (a deliberate lab choice). Ties, llm-d-router
-                             v0.10.0: the candidates are shuffled at random and then stable-sorted by
-                             score, so ties are broken uniformly at random (main, after v0.10.0,
-                             rotates a per-request counter over a map-ordered list instead).
+* `lora-affinity-scorer`     1.0 adapter active | 0.8 room for one more | 0.6 adapter waiting | 0.0.
+                             max_lora not reported yet (0) = unknown capacity = room, not "no room"
+* `max-score-picker`         highest total. The candidates are sorted by score, then by name, and each
+                             tie tier is rotated by a per-request counter that is kept per candidate
+                             set, so with *no* scorers the router is exact round-robin. v0.10.0
+                             shuffled the candidates first, so its ties were uniformly random. The
+                             rotation came in v0.11.0, the name order and the counter per set in v1.1.0
+
+Not modelled: upstream also appends its saturation detector (`utilization-detector`) as a *filter*
+to every profile. It drops endpoints with missing or >200 ms old metrics, queue >= 5 or KV >= 0.8,
+and keeps all of them if none would survive. The lab uses the detector for admission only
+(server.py `pool_saturation`), so that notebooks 01-02 can show what the scorers alone do.
 """
 from __future__ import annotations
 
@@ -35,8 +41,8 @@ import random
 import time
 from dataclasses import dataclass, field
 
-from .prefix import (DEFAULT_LRU_CAPACITY_PER_SERVER, DEFAULT_MAX_PREFIX_BLOCKS, DEFAULT_MAX_PREFIX_TOKENS,
-                     PrefixIndex, PrefixMatch, block_hashes, effective_block_size, max_blocks_for)
+from .prefix import (DEFAULT_BLOCK_SIZE_TOKENS, DEFAULT_LRU_CAPACITY_PER_SERVER, DEFAULT_MAX_PREFIX_BLOCKS,
+                     DEFAULT_MAX_PREFIX_TOKENS, PrefixIndex, PrefixMatch, block_hashes, effective_block_size, max_blocks_for)
 
 __all__ = ["RequestCtx", "InFlightLoad", "Plugin", "REGISTRY", "make_plugin", "clamp", "uncached_input_tokens"]
 
@@ -114,7 +120,7 @@ class Producer(Plugin):
 class ApproxPrefixCacheProducer(Producer):
     """Hashes the request into blocks, looks them up in the index, records the pick afterwards."""
     TYPE = "approx-prefix-cache-producer"
-    PARAMS = {"autoTune": True, "blockSizeTokens": 16, "maxPrefixBlocksToMatch": DEFAULT_MAX_PREFIX_BLOCKS,
+    PARAMS = {"autoTune": True, "blockSizeTokens": DEFAULT_BLOCK_SIZE_TOKENS, "maxPrefixBlocksToMatch": DEFAULT_MAX_PREFIX_BLOCKS,
               "maxPrefixTokensToMatch": DEFAULT_MAX_PREFIX_TOKENS, "lruCapacityPerServer": DEFAULT_LRU_CAPACITY_PER_SERVER,
               "ttlSeconds": None}
     LAB_ONLY = frozenset({"ttlSeconds"})
@@ -131,13 +137,15 @@ class ApproxPrefixCacheProducer(Producer):
         engine_bs = endpoints[0].metrics.block_size if endpoints else None   # upstream reads endpoints[0]
         return effective_block_size(self.params["blockSizeTokens"], engine_bs, self.params["autoTune"])
 
-    def capacity_for(self, ep, index_block_size: int) -> int:
+    def capacity_for(self, ep, index_block_size: int) -> int | None:
         """LRU entries for this endpoint. Auto-tuned from the engine's KV geometry, converted
-        to index blocks (lab: upstream uses the engine's block count directly)."""
+        to index blocks (v0.10.0 used the engine's block count directly). None means "no metrics": a new
+        endpoint starts at `lruCapacityPerServer`, and an endpoint with a measured capacity keeps it, so a
+        scrape that lacks the metric evicts nothing (indexer.go `resizeIfNeeded`, v1.1.0)."""
         m = ep.metrics
         if self.params["autoTune"] and m.num_gpu_blocks > 0 and m.block_size > 0:
             return max(1, m.num_gpu_blocks * m.block_size // index_block_size)
-        return self.params["lruCapacityPerServer"]
+        return None
 
     def produce(self, ctx, endpoints):
         bs = self.block_size(endpoints)
@@ -240,7 +248,10 @@ class PrefixCacheAffinityFilter(Filter):
     """Keep only 'sticky' endpoints (prefix match ratio >= threshold) unless that would make a
     request wait too long: the TTFT gate estimates TTFT = inflight_tokens / peakPrefillThroughput
     and breaks stickiness when the best sticky endpoint is more than maxTTFTPenaltyMs slower
-    than the best non-sticky one ("sticky until saturated")."""
+    than the best non-sticky one ("sticky until saturated"). If the gate has no load figure for
+    any sticky, or for any non-sticky, endpoint, it keeps every endpoint (v0.10.0 stayed sticky).
+    `ttftEstimate`, `maxNumSeqs` and `queueWaitKVCacheThreshold` of v1.1.0 are not implemented:
+    the lab's estimate is upstream's default, `backlog`."""
     TYPE = "prefix-cache-affinity-filter"
     PARAMS = {"affinityThreshold": 0.80, "explorationProbability": 0.0, "maxTTFTPenaltyMs": 18000.0,
               "ttftSource": "prefillThroughput", "peakPrefillThroughput": 15928.0,
@@ -267,13 +278,15 @@ class PrefixCacheAffinityFilter(Filter):
         others = [e for e in endpoints if e not in sticky]
         if p["maxTTFTPenaltyMs"] > 0 and others:
             loads = {e.name: _inflight(ctx, e, p["inFlightLoadProducerName"]) for e in endpoints}
-            if all(v is not None for v in loads.values()):
-                est = {n: v.tokens / p["peakPrefillThroughput"] * 1000.0 for n, v in loads.items()}
-                best_sticky = min(est[e.name] for e in sticky)
-                best_other = min(est[e.name] for e in others)
-                if best_sticky - best_other > p["maxTTFTPenaltyMs"]:
-                    self.last_outcome = "load_override"
-                    return list(endpoints)
+            est = {n: v.tokens / p["peakPrefillThroughput"] * 1000.0 for n, v in loads.items() if v is not None}
+            best_sticky = min((est[e.name] for e in sticky if e.name in est), default=None)
+            best_other = min((est[e.name] for e in others if e.name in est), default=None)
+            if best_sticky is None or best_other is None:
+                self.last_outcome = "missing_signal"
+                return list(endpoints)
+            if best_sticky - best_other > p["maxTTFTPenaltyMs"]:
+                self.last_outcome = "load_override"
+                return list(endpoints)
         self.last_outcome = "sticky"
         return sticky
 
@@ -326,26 +339,27 @@ def _minmax_scores(values: dict) -> dict:
 
 
 class QueueScorer(Scorer):
-    """Min-max over every candidate's current `waiting` (no freshness check, as upstream: an
-    endpoint that has never been scraped reports 0 and looks idle)."""
+    """Min-max over the current `waiting` of every candidate that has been scraped at least once.
+    A never-scraped endpoint gets no score (upstream `Metrics.Updated()`; before Router 1.0 it
+    reported 0 and looked idle)."""
     TYPE = "queue-scorer"
 
     def score(self, ctx, endpoints):
-        return _minmax_scores({e.name: e.metrics.waiting for e in endpoints})
+        return _minmax_scores({e.name: e.metrics.waiting for e in endpoints if e.metrics.fresh})
 
 
 class RunningRequestsSizeScorer(Scorer):
     TYPE = "running-requests-size-scorer"
 
     def score(self, ctx, endpoints):
-        return _minmax_scores({e.name: e.metrics.running for e in endpoints})
+        return _minmax_scores({e.name: e.metrics.running for e in endpoints if e.metrics.fresh})
 
 
 class KVCacheUtilizationScorer(Scorer):
     TYPE = "kv-cache-utilization-scorer"
 
     def score(self, ctx, endpoints):
-        return {e.name: 1.0 - e.metrics.kv_usage for e in endpoints}
+        return {e.name: 1.0 - e.metrics.kv_usage for e in endpoints if e.metrics.fresh}
 
 
 class ActiveRequestScorer(Scorer):
@@ -388,7 +402,7 @@ class LoraAffinityScorer(Scorer):
             union = len(m.active_models | m.waiting_models)
             if ctx.model in m.active_models:
                 out[e.name] = 1.0
-            elif union < m.max_active_models:
+            elif m.max_active_models == 0 or union < m.max_active_models:   # 0 = not reported yet
                 out[e.name] = 0.8
             elif ctx.model in m.waiting_models:
                 out[e.name] = 0.6
@@ -411,20 +425,24 @@ class Picker(Plugin):
 
 
 class MaxScorePicker(Picker):
-    """Sort by score (desc, then name — the lab's deterministic base order) and rotate each tie
-    tier by a per-request counter, so equal totals take turns (no scorers = exact round-robin).
-    llm-d-router v0.10.0 instead shuffles the candidates at random before a stable sort by score:
-    its ties are broken uniformly at random."""
+    """Sort by score (desc, then name) and rotate each tie tier by a per-request counter, so equal
+    totals take turns (no scorers = exact round-robin). The counter belongs to the candidate set,
+    as upstream: a request that a filter narrowed does not advance the turn of the full pool.
+    llm-d-router v0.10.0 shuffled the candidates before a stable sort: its ties were random."""
     TYPE = "max-score-picker"
+    MAX_COUNTERS = 1024
 
     def validate(self):
         super().validate()
-        self.counter = 0
+        self.counters: dict[frozenset, int] = {}      # candidate names -> round-robin position
 
     def pick(self, ctx, scored):
         order = sorted(scored, key=lambda es: (-es[1], es[0].name))
-        c = self.counter
-        self.counter += 1
+        pool = frozenset(e.name for e, _ in scored)
+        c = self.counters.get(pool, 0)
+        if len(self.counters) >= self.MAX_COUNTERS:   # bounded state as pods come and go
+            self.counters.clear()
+        self.counters[pool] = c + 1
         n = self.params["maxNumOfEndpoints"]
         start = 0
         while start < len(order) and start < n:
@@ -449,7 +467,8 @@ class RandomPicker(Picker):
 
 
 class WeightedRandomPicker(Picker):
-    """A-Res weighted sampling: key = U^(1/w); all scores <= 0 -> uniform random."""
+    """A-Res weighted sampling: key = U^(1/w); all scores <= 0 -> uniform random.
+    `temperature` and `explorationBudget` of v1.1.0 are not implemented."""
     TYPE = "weighted-random-picker"
 
     def pick(self, ctx, scored):

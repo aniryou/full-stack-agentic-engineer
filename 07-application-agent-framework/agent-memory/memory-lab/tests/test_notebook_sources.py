@@ -45,3 +45,19 @@ def test_no_emojis_except_the_check_mark():
     for p in SOURCES:
         extra = {c for c in p.read_text() if ord(c) > 0x2700 and c not in "✅"}
         assert not extra, (p.name, extra)
+
+
+def fixed_windows(text):
+    """Lines that give fixed dates to a run, in a source whose records the memory service stamps."""
+    if "MemoryService(" not in text:
+        return []
+    return [line for line in text.splitlines() if ".run(" in line and "ts_of(" in line]
+
+
+def test_a_window_over_records_that_the_service_stamps_follows_the_clock():
+    """The memory service stamps a record with the wall clock. A consolidation window with fixed dates stops
+    matching those records when the calendar passes its end: notebook 05 did, from 2026-12-01."""
+    old = 'svc = MemoryService(store, verifier)\njob.run("acme", "u1", ts_of("2026-09-01"), ts_of("2026-12-01"))'
+    assert fixed_windows(old) and not fixed_windows(old.replace("MemoryService(", "SQLiteMemoryStore("))
+    for p in SOURCES:
+        assert not fixed_windows(p.read_text()), p.name

@@ -99,6 +99,17 @@ kubectl get workloads -n team-a -o jsonpath='{range .items[*]}{.metadata.name}{"
 Between scenarios, clean up with `python3 -m k8sgpu kind reset`. It deletes the Jobs, JobSets and LWS in the lab
 namespaces. The queues stay.
 
+## The versions, checked again on 2026-12-27
+
+The scripts keep the September 2026 set: Kubernetes 1.34, Kueue v0.19.6, JobSet v0.12.0 and LWS v0.11.0. The
+versions agree with each other. Kueue v0.21 is tested only on Kubernetes 1.35 or later. Google's Cluster Toolkit
+v1.111.0 accepts Kueue only up to v0.19.6. Nobody ran this kind path on 2026-12-27.
+
+The current releases are Kueue v0.21.2, JobSet v0.13.1 and LWS v1.1.0. The default node image of kind v0.33.0 is
+Kubernetes v1.37.0 (all verify). Move the node image first. Then move the three controllers together. After the move, the
+taint message of scenario s6 is different from the prediction, because Kubernetes 1.35 and later do not name the taint.
+The [lab README](../../README.md) gives the full order.
+
 ## Troubleshooting
 
 * **Pods Pending with `Insufficient nvidia.com/gpu` everywhere after a restart**: run

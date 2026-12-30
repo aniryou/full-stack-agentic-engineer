@@ -78,12 +78,12 @@ async def say_no(key, params):
 async def test_discover_and_list_in_process():
     client = McpClient(InProcessTransport(make_server()))
     info = await client.discover()
-    assert info["protocolVersions"] == ["2026-07-28"]
+    assert info["supportedVersions"] == ["2026-07-28"] and "protocolVersions" not in info   # the schema's field name
     assert p.TASKS_EXTENSION in info["capabilities"]["extensions"]
     tools = {t["name"]: t for t in await client.list_tools()}
     assert tools["get_order"]["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True}
     assert tools["cancel_order"]["annotations"]["destructiveHint"] is True
-    assert tools["reconcile"]["execution"] == {"taskSupport": "optional"}
+    assert "execution" not in tools["reconcile"]   # 2026-07-28 Tasks: the server decides per request, no per-tool marker
     assert "order_id" in tools["get_order"]["inputSchema"]["properties"]
 
 
@@ -139,7 +139,7 @@ async def test_unsupported_version_and_unknown_method():
     with pytest.raises(McpError) as e:
         await old.discover()
     assert e.value.code == UNSUPPORTED_PROTOCOL_VERSION == -32022 and e.value.http_status == 400
-    assert e.value.data["supportedVersions"] == ["2026-07-28"]
+    assert e.value.data == {"supported": ["2026-07-28"], "requested": "2025-11-25"}
     with pytest.raises(McpError) as e:
         await McpClient(InProcessTransport(server)).request("resources/list")
     assert e.value.code == METHOD_NOT_FOUND and e.value.http_status == 404
@@ -183,7 +183,7 @@ async def test_every_ordinary_result_carries_result_type_complete():
     assert failed["resultType"] == "complete" and failed["isError"]
     raw = await client.request("tools/call", {"name": "reconcile", "arguments": {"batch": "b9"}})
     assert raw["resultType"] == "task"                    # a result that names its kind keeps it
-    t = await client.get_task(raw["task"]["taskId"])
+    t = await client.get_task(raw["taskId"])
     assert t["resultType"] == "complete"
 
 
@@ -196,12 +196,23 @@ async def test_no_task_for_client_without_the_extension():
     assert inline["structuredContent"] == {"batch": "b", "posted": True}
 
 
+async def test_task_result_is_flat_and_resolves_at_once():
+    # ext-tasks schema 2026-07-28: CreateTaskResult = Result & Task. There is no nested ``task`` object,
+    # and a tasks/get for the returned id must resolve as soon as the client has the result.
+    client = McpClient(InProcessTransport(make_server()))
+    raw = await client.request("tools/call", {"name": "reconcile", "arguments": {"batch": "flat"}})
+    assert set(raw) == {"resultType", "taskId", "status", "statusMessage", "createdAt", "lastUpdatedAt", "ttlMs", "pollIntervalMs"}
+    assert raw["resultType"] == "task" and raw["status"] == "working"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", raw["createdAt"]) and raw["lastUpdatedAt"] >= raw["createdAt"]
+    assert (await client.get_task(raw["taskId"]))["taskId"] == raw["taskId"]
+
+
 async def test_task_lifecycle_with_input_required():
     server = make_server()
     client = McpClient(InProcessTransport(server))
     raw = await client.request("tools/call", {"name": "reconcile", "arguments": {"batch": "b1"}})
-    assert raw["resultType"] == "task" and raw["task"]["status"] == "working" and raw["task"]["pollIntervalMs"] == 5
-    task_id = raw["task"]["taskId"]
+    assert raw["resultType"] == "task" and raw["status"] == "working" and raw["pollIntervalMs"] == 5
+    task_id = raw["taskId"]
     for _ in range(200):
         await asyncio.sleep(0.005)
         t = await client.get_task(task_id)
@@ -232,7 +243,7 @@ async def test_client_polls_tasks_transparently():
 async def test_task_cancel_is_cooperative_and_idempotent():
     client = McpClient(InProcessTransport(make_server()))
     raw = await client.request("tools/call", {"name": "slow_export", "arguments": {"rows": 1}})
-    task_id = raw["task"]["taskId"]
+    task_id = raw["taskId"]
     cancelled = await client.cancel_task(task_id)
     assert cancelled["status"] == "cancelled"
     await asyncio.sleep(0.02)

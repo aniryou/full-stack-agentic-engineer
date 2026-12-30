@@ -32,9 +32,9 @@ before it.
 | Tier | Where | What runs | Cost |
 |---|---|---|---|
 | **T0** | laptop, Colab CPU, CI | The numpy backend measures GEMM by size and dtype, STREAM with 1…N threads, fusion, the cache ladder and an α-β fit of a cache-cold `memcpy`. It also loads safetensors cold and warm. The lab parses bundled `nvidia-smi` sample output. | $0 |
-| **T1** | one GPU: Colab/Kaggle T4, an L4, any rented GPU | The torch backend measures fp32/TF32/fp16/bf16 (+FP8 on sm_89+) GEMMs, STREAM on HBM/GDDR and the GPU cache ladder. It does sweeps of copies between host and device, pinned against pageable. It also measures streaming from disk to pinned memory to the GPU. | free to ~$0.7/hr |
-| **T2** | ≥ 2 GPUs: Kaggle 2×T4 (free, PCIe), an NVLink pod, GCP `a2-highgpu-2g` | The P2P bandwidth matrix (uni- and bidirectional) and the α-β of the link. The lab compares the measured values with the values that it predicts from the topology. | ~$0–25 per session |
-| **T3** | GCP through Terraform ([`deploy/gcp/`](deploy/gcp/)) | The full suite runs on a new Spot L4 VM. The VM uploads a JSON + Markdown report to a bucket. Auto-stop is on. | ~$0.1–0.3/hr on Spot (verify) |
+| **T1** | one GPU: Colab/Kaggle T4, an L4, any rented GPU | The torch backend measures fp32/TF32/fp16/bf16 (+FP8 on sm_89+) GEMMs, STREAM on HBM/GDDR and the GPU cache ladder. It does sweeps of copies between host and device, pinned against pageable. It also measures streaming from disk to pinned memory to the GPU. | free to ~$0.9/hr |
+| **T2** | ≥ 2 GPUs: Kaggle 2×T4 (free, PCIe), an NVLink pod, GCP `a2-highgpu-2g` | The P2P bandwidth matrix (uni- and bidirectional) and the α-β of the link. The lab compares the measured values with the values that it predicts from the topology. | \$0 on Kaggle, ~\$2–10 per hour for two NVLink GPUs (2× A100 to 2× H100 SXM). About \$35–37 per hour for 8× H100 SXM on RunPod or Lambda (verify) |
+| **T3** | GCP through Terraform ([`deploy/gcp/`](deploy/gcp/)) | The full suite runs on a new Spot L4 VM. The VM uploads a JSON + Markdown report to a bucket. Auto-stop is on. | ~$0.42/hr on Spot (us-central1, 2026-12-27, verify) |
 
 The notebooks find the hardware that they have. If there is no GPU, the T0 path runs, and the cell prints what to
 run on real hardware. For prices and where to get GPUs, see [`COMPUTE.md`](../../../COMPUTE.md).
@@ -185,7 +185,8 @@ driver behaviour. The "Verify list" at the end of this page has these items.
   The check of its call was against `native_functions.yaml` on main (2026-09). PyPI's PyTorch is a CUDA 13 build from
   2.11 on, and it needs an R580+ driver. `cu126` builds run on R525+, but they have no Blackwell kernels.
 * GCP: the names of the Deep Learning VM image families, `install-nvidia-driver` metadata, disk types for each machine
-  series and L4/A100 Spot availability for each zone. See [`deploy/gcp/README.md`](deploy/gcp/README.md).
+  series and L4/A100 Spot availability for each zone. See [`deploy/gcp/README.md`](deploy/gcp/README.md). On 2026-12-27,
+  the default image family was probably deprecated (verify). That README has the details.
 * The tag `pytorch/pytorch:2.14.0-cuda12.6-cudnn9-runtime` of the Docker base image, and the driver requirement of
   that image. The tag exists on Docker Hub (2026-09). Blackwell GPUs need the `cuda13.0` variant (R580+ driver).
 * Behaviour that only a GPU can confirm:

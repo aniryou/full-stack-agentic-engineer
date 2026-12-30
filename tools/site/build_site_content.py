@@ -5,7 +5,8 @@ Writes, under the MkDocs docs_dir `site/`:
   layers/<layer>/...            every layer's README (as index.md), every Markdown doc, every notebook, and
                                 the images those docs reference, with relative links rewritten for the site
   layers/index.md               the stack diagram + one row per layer
-  guide/curriculum.md, guide/compute.md, guide/colab.md   from CURRICULUM.md, COMPUTE.md, COLAB.md
+  guide/curriculum.md, guide/compute.md, guide/google-cloud.md, guide/colab.md
+                                from CURRICULUM.md, COMPUTE.md, GOOGLE-CLOUD.md, COLAB.md
 and rewrites, in mkdocs.yml, the `nav:` entries between `# nav-layers:start` / `# nav-layers:end` and the
 `not_in_nav:` patterns between `# not-in-nav:start` / `# not-in-nav:end` (deploy targets, fixtures and other
 plumbing keep their pages, reachable from the READMEs that link them, but stay out of the navigation).
@@ -15,6 +16,7 @@ Everything written here is gitignored (site/.gitignore); run it before `mkdocs b
 Link rules: a relative link to something that has a page on the site points at that page (anchors are
 re-slugified the way MkDocs' toc does for Markdown pages and the way mkdocs-jupyter does for notebooks; an anchor
 whose heading cannot be found is dropped: the link keeps its page, and a same-page link becomes plain text);
+a file under `site/` (the docs_dir: a root page's figure in `site/assets/`) points at the site's own copy;
 anything else in the repo (code, Terraform, YAML, folders without a README, LICENSE, ...) points at GitHub;
 absolute URLs are untouched.
 Math: inline TeX written as $...$ becomes \\(...\\), the only inline delimiter the site accepts, so dollar amounts
@@ -62,9 +64,9 @@ LAYER_TITLES = {
     "07": "07 · Agents and applications",
 }
 GUIDE_PAGES = {"CURRICULUM.md": "guide/curriculum.md", "COMPUTE.md": "guide/compute.md",
-               "COLAB.md": "guide/colab.md"}
+               "GOOGLE-CLOUD.md": "guide/google-cloud.md", "COLAB.md": "guide/colab.md"}
 SKIP_DIRS = {".git", "__pycache__", ".ipynb_checkpoints", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-             "node_modules", ".terraform", ".venv", "venv", "_run_outputs", "site_build", ".eggs"}
+             "node_modules", ".terraform", ".venv", "venv", "_run_outputs", "build", "site_build", ".eggs"}
 DATA_DIRS = {"data", "corpus"}          # Markdown under these is data a lab reads, not a document
 IMAGE_EXT = {".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
 # One notebook layout in every lab (tools/ci/nb_layout.py guards it): <lab>/notebooks/ holds what a learner opens --
@@ -335,6 +337,8 @@ def rewrite_target(target: str, src_repo: str, src_site: str, html: bool) -> str
         return out
     if rp in images:
         return relative(images[rp], src_site, html)
+    if rp.startswith("site/") and full.is_file():   # a file of the docs_dir itself (a root page's figure in site/assets/)
+        return relative(rp[len("site/"):], src_site, html)
     if not full.exists():
         stats["missing"] += 1
         missing_examples.append(f"{src_repo} -> {target}")

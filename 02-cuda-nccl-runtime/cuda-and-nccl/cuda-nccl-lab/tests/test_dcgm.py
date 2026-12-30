@@ -120,3 +120,24 @@ def test_scraped_workload_labels_are_read_too():
     text = 'DCGM_FI_DEV_GPU_UTIL{gpu="0",Hostname="n1",namespace="gmp-public",pod="dcgm-x",exported_namespace="serving",exported_pod="vllm-0"} 3\n'
     snap = dcgm.snapshots(dcgm.parse_prometheus(text)[0])[0]
     assert snap.pods == {"serving/vllm-0"}
+
+
+def test_the_default_names_of_exporter_4_9_are_read_in_the_older_units(fixture_text):
+    """From 4.9.0 the default file says GPU_UTIL_RATIO (0-1), FB_USED_BYTES, XID_ERROR: the same readings must come out."""
+    text = fixture_text("dcgm_exporter_4_9_default_sample.prom")
+    a, b = (dcgm.derive(s) for s in dcgm.snapshots(dcgm.parse_prometheus(text)[0]))
+    assert (a.gpu_util, b.gpu_util) == (pytest.approx(0.98), pytest.approx(0.03))  # not 0.0098
+    assert (a.fb_used_frac, a.temp_c, a.power_w) == (pytest.approx(0.9), 71.0, 68.5)
+    assert (a.tensor_active, a.dram_active, a.sm_active) == (0.08, 0.71, None)
+    assert b.xid == 79 and "GpuXidHardware" in {rule for rule, _, _ in dcgm.evaluate(dcgm.snapshots(dcgm.parse_prometheus(text)[0]))}
+    report = dcgm.report(text)
+    assert "XID 79" in report and "dcgm-exporter 4.9.0 or later" in report
+    # the deployed PromQL still reads the older names, so on such an exporter none of the rules can fire
+    names = {s.name for s in dcgm.parse_prometheus(text)[0]}
+    assert dcgm.rules_that_cannot_fire(names) == [r.name for r in dcgm.RULES]
+
+
+def test_an_older_field_name_wins_over_its_new_name():
+    text = 'DCGM_FI_DEV_GPU_UTIL{gpu="0"} 40\nDCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0"} 0.5\n'
+    for order in (text, "\n".join(reversed(text.splitlines()))):
+        assert dcgm.derive(dcgm.snapshots(dcgm.parse_prometheus(order)[0])[0]).gpu_util == pytest.approx(0.4)

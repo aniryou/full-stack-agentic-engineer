@@ -1,5 +1,6 @@
 # What the gateway chart renders from router.inferenceObjectives in ../epp-values.yaml
-# (routerlib/_inferenceobjective.yaml, v0.10). Helm applies them — reference only.
+# (routerlib/_inferenceobjective.yaml, v1.1). Helm applies them — reference only.
+# The v1.1.0 chart still renders the deprecated v1alpha2; the lab's own objects (igwlab/k8s.py) are v1.
 apiVersion: llm-d.ai/v1alpha2
 kind: InferenceObjective
 metadata:

@@ -18,8 +18,9 @@ Then run the workloads in [`../gke`](../gke/README.md).
 free-tier credit covers one zonal cluster (verify). One e2-standard-4 costs a few dollars a day
 (verify).
 
-**GPU pools cost nothing until a pod requests a GPU.** An L4 Spot node costs a fraction of the
-~$0.70/hr on-demand L4 price. Spot discounts are 60–91 % (verify current prices). At the end of a
+**GPU pools cost nothing until a pod requests a GPU.** In us-central1 on 2026-12-27, a `g2-standard-4` node (1 x L4)
+costs \$0.42/hr as Spot and \$0.71/hr on demand. A `g2-standard-24` node (2 x L4) costs \$1.20/hr and \$2.00/hr
+(verify). The Spot price depends on the region and can change each day. At the end of a
 session, always run `terraform destroy`.
 
 **Prerequisites**
@@ -57,6 +58,13 @@ cd ../gcp/terraform && terraform destroy
   you can know what `GPU_UTIL` shows (primer §8, notebook 06).
 * *Time-sharing and MIG pools off by default*: these pools are for one experiment. Set a pool to on for
   the experiment. Then set it to off again.
+
+**Checked 2026-12-27 (verify).** Nobody ran `terraform apply` on this date.
+
+* `terraform validate` passes with Terraform 1.17.3 and the google provider 8.12.0. It prints one deprecation warning,
+  for `remove_default_node_pool` (deprecated from provider 8.9.0). The argument still works.
+* From provider 8.10.0, a change of the driver or the GPU sharing setting updates the node pool in place. Before that
+  version, the change makes a new node pool.
 
 Some items in the `.tf` files have the mark `# VERIFY:`. Examples are the zones that offer L4/A100 and
 the MIG partition sizes that GKE supports. These items are product facts. Examine them again before you

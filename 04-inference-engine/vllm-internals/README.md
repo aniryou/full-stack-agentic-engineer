@@ -8,7 +8,8 @@ After this topic, you can open the code of vLLM and explain these things:
 - which flag changes which number.
 
 For each mechanism, the topic gives a citation to a file and a function in vLLM `main` at commit `5840d95`
-(2026-09-25, fetched 2026-09-26). The latest PyPI release at that time was 0.30.0.
+(2026-09-25, fetched 2026-09-26). The latest PyPI release at that time was 0.30.0. A second check on 2026-12-27
+compared the text with v0.36.0 (2026-12-24). Where that release is different, the primer says so at the mechanism.
 
 ## Start here
 
@@ -37,6 +38,10 @@ python3 -m pip install -e ../serving-engine/vllm-serving-lab   # the notebook's 
 python3 -m jupyterlab notebooks
 git clone https://github.com/vllm-project/vllm && git -C vllm checkout 5840d95   # the source the line numbers refer to
 ```
+
+Check out this commit, not `main`. From v0.34.0 (November 2026), the V1 model runner is gone. The 16-token block and the
+sizing formula of primer §4.7 are no longer the default. If you read a newer release, use the last section of
+[`source-map.md`](source-map.md): it lists what moved by v0.36.0.
 
 | Part | Tier | Needs |
 |---|---|---|
@@ -68,6 +73,8 @@ For kernels, the FlashAttention [deep dive](../flash-attention/flash-attention-d
   the source did not confirm has the tag `(verify)`.
 - The KV-budget checks of the notebook use the estimate of the vLLM defaults from the serving lab. This estimate is
   not a measurement. The measurement is the `Available KV cache memory` line in the startup log.
+- The serving lab pins v0.30.0, and the current release on 2026-12-27 is v0.36.0. From v0.34.0, the default block has 64
+  tokens, and the line to read is `Memory after warmup` `(verify)`.
 
 ## What you should be able to explain afterwards
 

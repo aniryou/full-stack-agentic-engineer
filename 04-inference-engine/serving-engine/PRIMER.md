@@ -1,6 +1,7 @@
 # Inside an inference engine: the step loop, scheduling, batching, caching, speculation and quantization
 
-*This is a primer for layer 04. Snapshot: September 2026. Product facts carry a date and the mark (verify). Each
+*This is a primer for layer 04. Snapshot: September 2026, with a second check of the engines, the defaults
+and the Google Cloud facts on 2026-12-27. Product facts carry a date and the mark (verify). Each
 formula has a worked number and the name of the function in [`mini-engine-core/`](mini-engine-core/) (package
 `minengine`) that calculates it. Each number from `minengine.perf` is a **simulated** number from a roofline model.
 It is not a measurement.*
@@ -166,6 +167,8 @@ defaults as of Sep 2026 (verify):
 - 8,192 and 1,024 on H100/H200-class GPUs,
 - 16,384 and 1,024 at 160 GB and above.
 
+These defaults are the same in v0.36.0 of 2026-12-24 (verify).
+
 The policy is `fcfs` (default) or `priority`. With `priority`, a lower value goes first. In that case, the victim
 of a preemption is the least important, newest request.
 
@@ -281,7 +284,8 @@ that decode at 2,000 tokens of context, and a p99 ITL target of 25 ms. 512 token
 
 vLLM adds finer knobs. `long_prefill_token_threshold` sets a limit on the chunk of a long prompt, so that several
 prompts progress together (0 = off by default). It has an `_adaptive` variant. `max_num_active_seqs` sets a limit on
-RUNNING below `max_num_seqs`. The last two are on `main` after 0.30.0, not in the 0.30.0 wheel (verify).
+RUNNING below `max_num_seqs`. The last two are not in the 0.30.0 wheel. They are in the releases from v0.31.0
+(October 2026, verify).
 
 **When chunking is not sufficient.** Each chunk still shares its step with decodes. Thus a prefill-heavy mix makes ITL and TTFT
 compete for the same GPUs. Examples of such a mix are RAG and agents that read long contexts again. Disaggregation runs prefill and
@@ -336,8 +340,30 @@ two 2K-token sessions of an 8B model on an L4.
 Neither column is a measurement. The measurement is the `Available KV cache memory` line that vLLM prints at
 start-up. The lab's notebook 01 calibrates its estimate against that line (exercise 1.5).
 
+**From v0.34.0 (November 2026), vLLM measures the pool and does not estimate it (verify).** This is the default on CUDA
+and ROCm. vLLM first reserves only a range of addresses for the KV cache. Then it warms up, captures the CUDA graphs
+and measures the memory that is free. Last, it commits the KV pages. The result is in the log line
+`Memory after warmup`. The `Available KV cache memory` line stays, but it is only the estimate before the warm-up.
+
+In this mode, `gpu_memory_utilization` is unset by default, and its value becomes 1.0. Where vLLM still estimates, the
+value becomes 0.92. A lower value takes blocks away. Set it only for memory that vLLM cannot see, for example the
+memory of another process on the GPU.
+
+With the lab's overhead estimates, this rule gives the bf16 model on the L4 approximately 5.8 GB of KV, against
+4.96 GB. This figure is arithmetic from the source of vLLM, not a measurement. The CUDA context makes it smaller.
+
 `block_size` is 16 in both. If one `max_model_len` sequence cannot fit, vLLM does not start. Without this check,
 such a request never finishes. The core raises the same error in `Scheduler.__init__`.
+
+**The default block is larger from v0.34.0: 64 tokens, not 16 (verify).** A request then has a quarter of the table
+entries and of the block hashes. But the unit to share is coarser, and the last block can have up to 63 slots that
+nobody uses. With the inputs of the right column and 64-token blocks, the L4 has 590 blocks and holds 18.4 sessions.
+Set `--block-size 16` to get the old unit. This primer, the core and the lab keep 16, the default of the pinned
+v0.30.0.
+
+> **New on Google Cloud (Preview, 2026-11-18).** A **Cloud Run** service can request half of an RTX PRO 6000, with
+> 48 GB of GPU memory (Cloud Run release notes and GPU page). That is two times the memory of an L4, thus a much
+> larger KV pool for a small model. The price page does not list the fraction. (verify)
 
 The choice of model changes this number more than any knob. Per token, Qwen2.5-1.5B needs 28 KiB of KV (2 KV
 heads), Qwen3-0.6B needs 112 KiB (8 KV heads of 128), and Llama-3.1-8B needs 128 KiB. The GQA width sets the number,
@@ -484,7 +510,8 @@ separately (`preempted_queries` / `preempted_hits`, not exported). Thus a victim
 not make the hit rate too high (`CacheStats`).
 
 Take three requests that share a 183-token system prompt. The second and third requests hit 176 tokens (the 11 full
-blocks of the system prompt) of their 205–210 prompt tokens.
+blocks of the system prompt) of their 205–210 prompt tokens. With the 64-token blocks of v0.34.0, they hit 128
+tokens (two full blocks).
 
 The gain is in TTFT and prefill compute. Notebook 03, worked example 6, shows it with
 `perf.Workload(n_requests=60, rate=6, prompt_len=(2000, 2200), output_len=(40, 80), shared_prefix=1800)`
@@ -499,6 +526,9 @@ block per request over block hashing (notebook 03, exercise 3.5).
 
 Thus the difference is not the hit rate. The difference is which operations the structure makes low-cost. A tree
 answers "which cached prefix does this request extend?", and SGLang uses this answer to schedule for cache locality.
+From v0.34.0, vLLM has a limited form of this idea, `cache_aware_admission_window` (off by default, verify). Inside
+a window at the front of the queue, the scheduler admits the requests with a cached prefix first.
+
 A flat dictionary of block names is easy to offload, to share across processes and to publish as events. KV-aware
 routers use those events (05).
 
@@ -527,7 +557,8 @@ layout and caching.
 ## 6. Sampling and structured output
 
 The forward pass ends in logits, one per vocabulary entry. The sampler turns them into a token. vLLM V1's `Sampler`
-(verify) and `sampler.process_logits()` use this order:
+(verify) and `sampler.process_logits()` use this order. The sampler of v0.36.0 keeps the order, in new files
+(see Sources):
 
 ```
 allowed-token / grammar mask  →  penalties  →  greedy if T < 1e-5  →  ÷ temperature
@@ -590,9 +621,9 @@ multi-character merges). The results are:
 - The text `{"n": 0}` comes out as 19 different token sequences in 300 samples (the re-tokenization trap of §5).
 - A `max_tokens` cap leaves a legal prefix that does not parse. Examine `finish_reason`.
 
-The backends optimise that precomputation (vLLM: `xgrammar`, `guidance`/llguidance, `outlines`,
-`lm-format-enforcer`, `auto`, verify). SGLang adds "jump-forward" decoding through parts of the output that the
-grammar fully decides.
+The backends optimise that precomputation (vLLM: `xgrammar`, `guidance`/llguidance, `outlines`, `auto`, verify).
+The pinned v0.30.0 also has `lm-format-enforcer`, and v0.35.0 (December 2026) removed it (verify). SGLang adds
+"jump-forward" decoding through parts of the output that the grammar fully decides.
 
 The guarantee is **syntax, not sense**. In notebook 04, the core's small model produces a valid `{"answer": "yes"}` or
 `{"answer": "no"}` every time. But its own log-probability of that text is about −123 nats. The grammar forced every
@@ -668,12 +699,12 @@ full $q$.
 Exactness holds for the `standard` rejection method and for `block` (block verification, Sun et al. 2024). `block`
 decides how many of the $k$ drafts to accept from all $k$ together, not one draft at a time. It still keeps the distribution, and in expectation it accepts at least as many
 tokens. The `synthetic` method of vLLM accepts with a calibrated probability to benchmark speed, and it does not
-keep the distribution (verify).
+keep the distribution (verify). From v0.33.0, vLLM also has `fly`, a lossy method that does not keep it (verify).
 
 ### Proposers and when speculation pays
 
-**Proposers** (vLLM's methods include `ngram`, `suffix`, `draft_model`, `eagle`, `eagle3`, `medusa`,
-`mlp_speculator` and model-specific MTP, verify):
+**Proposers** (vLLM's methods include `ngram`, `suffix`, `draft_model`, `eagle`, `eagle3` and model-specific MTP,
+verify):
 
 | Proposer | How it drafts | Cost $c$ | When it wins |
 |---|---|---|---|
@@ -681,6 +712,11 @@ keep the distribution (verify).
 | n-gram / prompt lookup | copy what followed the last occurrence of the current n-gram in the context | ~0 | outputs quote the input: code edits, tool results, RAG answers |
 | EAGLE / EAGLE-3 | a light head on the target's own hidden states makes draft features, then draft tokens | a few % | general chat, the common production choice |
 | MTP | extra prediction heads, trained with the model (for example DeepSeek-V3) | a few % | models that ship them |
+
+**What the releases changed (verify).** The pinned v0.30.0 also has `medusa` and `mlp_speculator`. Release v0.33.0
+(November 2026) removed the two. Release v0.34.0 removed `use_heterogeneous_vocab`, so a draft model must have the
+vocabulary of its target. A newer family is the block drafters, which draft several tokens in one forward pass:
+`dflash` and `dspark`, and `dfly` from v0.35.0.
 
 Training a draft model is distillation with acceptance as the metric. $\alpha$ is $1 - \operatorname{TV}$ between the
 pair on the target's own text. Thus, for a fine-tuned target, a draft trained on the target's outputs or logits is
@@ -718,7 +754,9 @@ Measure $c$
 on your stack before you quote a number. An EAGLE-like head at $c$ = 0.05 gives 2.31× in the same simulation.
 
 Treat speculation as a per-workload setting. Turn it on for latency-sensitive, low-concurrency or copy-heavy traffic.
-Monitor the acceptance rate and ITL.
+Monitor the acceptance rate and ITL. vLLM can also decrease the cost of the verify pass. With
+`enable_adaptive_verification` (off by default, verify), it verifies only the draft tokens that are likely to survive.
+At v0.36.0, this option supports the model-based drafters and `suffix` (verify).
 
 **Inside the engine**, the verify pass is only a ($k$ + 1)-token chunk. The scheduler reserves "lookahead" slots for
 the draft tokens. It rolls back rejected positions: it decreases `num_computed_tokens`. The next step writes over
@@ -799,6 +837,13 @@ Decode is the weight read, so INT4 weight-only is ~3× faster at batch 1. This s
 linear layers suggest. The cause is that the 16-bit LM head (1.05 GB, read every step), the KV read and the per-step
 overhead do not decrease. Prefill is compute-bound, so only FP8 W8A8 makes it faster, and only on FP8 hardware. The
 core does not accept FP8 compute on a T4 or A100.
+
+The last column is for v0.30.0. With the 64-token blocks of v0.34.0 and the same memory, the six rows give 18.4,
+44.4, 56.9, 44.4, 88.9 and 113.9 sessions. The order of the schemes does not change.
+
+**The flag for FP8 weights.** `--quantization fp8_per_tensor` quantizes a bf16 checkpoint when vLLM loads it. In
+v0.30.0, `--quantization fp8` does the same. From v0.31.0, `fp8` is only for a checkpoint that is already in FP8, and
+it raises an error for a bf16 checkpoint (verify).
 
 The engine quantizes the **KV cache** separately (`--kv-cache-dtype fp8`, e4m3 or e5m2, per-tensor scales that
 default to 1.0 unless calibrated, verify). This gives half the bytes and two times the sessions. The core's FP8 KV
@@ -925,6 +970,9 @@ The engine manages these things:
 | throughput | output (and input) tokens per second | `vllm:generation_tokens`, `vllm:prompt_tokens` |
 | **goodput** | requests per second that met *every* SLO (DistServe's definition) | the load generator computes it |
 
+These names are the same in v0.36.0. From v0.32.0, vLLM also has `vllm:prompt_tokens_cached_by_source`, which divides the
+prefix hits by tier: GPU memory, host memory, disk or another instance (verify).
+
 Report percentiles (p50, p90, p99), never averages. Users feel the tail, and SLOs bind the tail. Goodput is the honest
 summary. A throughput that you measure at a TTFT of ten seconds is not capacity (`SimResult.goodput()`). In
 notebook 02 (SIMULATED), a saturated engine produces 1,700–2,300 tok/s. But it serves at most 0.5 requests/s that meet a
@@ -983,6 +1031,9 @@ flowchart LR
 | `block_size` (16) | fewer table entries per request | coarser units to share, and more waste per request |
 | scheduling `policy` | per-request priority | fairness, starvation of low priority |
 
+The defaults in the table are those of v0.30.0. From v0.34.0, `block_size` is 64, and `gpu_memory_utilization` is
+unset on CUDA, because vLLM measures the memory (§4, verify).
+
 **Simulate before you measure.** `perf.simulate()` runs the scheduler and KV manager of this package under Poisson
 load, with the step-time model of §3. It reproduces the *shape* of every trade-off in the knob table of this
 section in seconds on a laptop. Thus the measurements of the lab become predictions that you examine.
@@ -1001,9 +1052,21 @@ Calibrate them against one real measurement before you trust absolute values.
 | **TensorRT-LLM** | NVIDIA's engine: optimized kernels, in-flight batching, paged KV, FP8/FP4 on Hopper and Blackwell. Triton or Dynamo serves it | to get the most out of NVIDIA hardware at scale |
 | **llama.cpp** | C/C++ inference with GGUF quantization (2–8 bit) on CPUs, Apple silicon and consumer GPUs. `llama-server` batches a few parallel slots | laptops, edge, single-user, a real small model at T0 |
 
+**The engines on 2026-12-27** (verify):
+
+- vLLM is at v0.36.0 (2026-12-24). The lab pins v0.30.0. The vLLM-Metal plugin runs `vllm serve` on Apple silicon.
+- SGLang is at 1.0.1 (2026-12-19), after 1.0.0 on 2026-12-01.
+- TensorRT-LLM is at 1.3.0 (2026-11-20). PyTorch is now its only back end. The TensorRT engine and the
+  `trtllm-build` compile step are gone, thus the name is historical.
+- Text Generation Inference (TGI) is in maintenance mode. Its README recommends vLLM and SGLang.
+
 The concepts in this primer do not depend on the engine. The flags and metric names are different. vLLM is the
 reference in the lab for two reasons. Its scheduler and KV manager are readable Python. Its metrics are the metrics
 that layer 05's routers use.
+
+> **New on Google Cloud (open source, 2026-10-19).** The vLLM plugin `vllm-torchtpu` runs vLLM's own PyTorch models on
+> TPUs, with the same command line and the same server. Its README recommends TPU v7x (Ironwood), which its CI tests.
+> Trillium (v6e) also works but has no CI tests, and v5e and v5p are experimental. (verify)
 
 **Where to run it**, concept by concept, on GCP and elsewhere (prices and obtainability in
 [`COMPUTE.md`](../../COMPUTE.md)):
@@ -1011,16 +1074,56 @@ that layer 05's routers use.
 | To learn | T0 (laptop / Colab CPU) | Non-GCP GPU (T1/T2) | GCP (T3) |
 |---|---|---|---|
 | §1–8 mechanics | `mini-engine-core` notebooks, the lab's fake server | — | — |
-| real TTFT/ITL, knobs, prefix caching | the lab's T0 fake server (labelled) | Colab / Kaggle T4 (free, fp16 only, no bf16 on Turing), RunPod / Vast.ai 24 GB GPU (containers, ~$0.3–0.4/hr), Lambda (VMs) | a `g2-standard-4` L4 VM (Spot) |
+| real TTFT/ITL, knobs, prefix caching | the lab's T0 fake server (labelled) | Colab / Kaggle T4 (free, fp16 only, no bf16 on Turing), RunPod / Vast.ai 24 GB GPU (containers, ~\$0.35–0.9/hr on 2026-12-27, verify), Lambda (VMs) | a `g2-standard-4` L4 VM (Spot) |
 | FP8 (sm_89+) | FP8 emulation in `quant.py` | an RTX 4090 / L4 / H100 rental | L4 (G2) or H100 (A3) |
 | tensor parallelism (§9) | notebook 01 exercise 1.6 (a column/row-parallel MLP in numpy), `perf.tp_allreduces()` | Kaggle 2×T4 (PCIe, the lab's exercise 3.6), a rented 2–8× NVLink box | A2/A3 multi-GPU shapes |
-| serve an endpoint | — | `docker run vllm/vllm-openai` on any GPU box | **Cloud Run with GPUs** (L4 or RTX PRO 6000, per-second billing, scale to zero). **GKE** (vLLM Deployment on an L4 node pool, autoscaling and routing in 05). **Vertex AI** (Model Garden deploys open models on managed endpoints with vLLM-based containers, verify) |
-| TPUs | — | — | GKE with TPU v5e/v6e or v7 "Ironwood" (GA 2026-04-22). vLLM's TPU backend (verify name and status) |
+| serve an endpoint | — | `docker run vllm/vllm-openai` on any GPU box | **Cloud Run with GPUs** (L4 or RTX PRO 6000, per-second billing, scale to zero). **GKE** (vLLM Deployment on an L4 node pool, autoscaling and routing in 05). **Gemini platform**, the former Vertex AI (Model Garden deploys open models on managed endpoints with Google's own vLLM container, verify) |
+| TPUs | — | — | GKE with TPU v5e/v6e or v7 "Ironwood". Ironwood is GA from 2026-03-31 (TPU release notes), and the announcement post is of 2026-04-22. vLLM's TPU backend is `vllm-torchtpu` (see "On Google Cloud", verify) |
 
 A 0.5–2B model (Qwen2.5-0.5B/1.5B, Llama-3.2-1B) is sufficient to see every effect in this primer on a single T4 or
 L4. An 8B model in bf16 needs a 24 GB GPU. There, it holds 17–19 concurrent 2K-token sessions: 17 with the core's
 memory inputs, and 18.9 at vLLM's defaults (§4 and §8). The lab's [`deploy/`](vllm-serving-lab/deploy/) has the
 any-GPU recipe, the Cloud Run GPU Terraform and the GKE manifests.
+
+### On Google Cloud
+
+On Google Cloud, the engine is the same `vllm serve`. The products are different in what they operate for you: one
+container (Cloud Run), a cluster (GKE) or a managed endpoint (Model Garden).
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| KV pool size (§4) | the memory of the GPU: 24 GB on an L4, 96 GB on an RTX PRO 6000 | GA | [`servelab size`](vllm-serving-lab/README.md#run-it) and [notebook 01](vllm-serving-lab/notebooks/01_size_before_you_serve.ipynb) (L4) |
+| Batch limit (§2, §11) | the Cloud Run `concurrency` setting, matched to `max_num_seqs` | GA | [Cloud Run Terraform](vllm-serving-lab/deploy/gcp/cloud-run/) and [notebook 06](vllm-serving-lab/notebooks/06_deploy_on_cloud_run_gpu.ipynb) |
+| Prefix cache in host memory (§5) | upstream vLLM has `--kv-offloading-size`. An older image of Google's vLLM container has a flag of its own, `--host-prefix-kv-cache-utilization-target` | in the containers | not in a lab |
+| FP8 weights and KV (§8) | L4 and H100 have FP8 | GA | `extra_args` in the [Terraform](vllm-serving-lab/deploy/gcp/cloud-run/) |
+| Tensor parallelism (§9) | multi-GPU machines on GKE or Compute Engine. A Cloud Run instance has one GPU | GA | not in this lab |
+| Multi-LoRA (§10) | the flags of vLLM, the same on each product | — | not in a lab |
+| Measurement and knobs (§11) | GKE Inference Quickstart: latency, throughput and cost that Google measured for a model, an engine and an accelerator, with a manifest for a target | GA | not in a lab |
+| Engine metrics (§11) | Google Cloud Managed Service for Prometheus | GA | [`podmonitoring.yaml`](vllm-serving-lab/deploy/gcp/gke/podmonitoring.yaml) |
+| One endpoint, scale to zero (§12) | Cloud Run with an L4 or an RTX PRO 6000 | GA | [`deploy/gcp/cloud-run/terraform`](vllm-serving-lab/deploy/gcp/cloud-run/terraform/) (L4) |
+| Engine in a cluster (§12) | GKE with a GPU node pool | GA | [`deploy/gcp/gke`](vllm-serving-lab/deploy/gcp/gke/) (L4 Spot) |
+| Managed endpoint (§12) | Model Garden with Google's vLLM container | GA. Scale to zero is Preview | not in a lab |
+| TPU serving (§9, §12) | `vllm-torchtpu`. The older JAX plugin (`vllm-tpu`) now has the name vLLM JAX | open source, 2026-10-19 | not in a lab |
+
+**Which product.** Use Cloud Run for one GPU per instance and traffic with long idle periods. The lab's service (an
+L4, 8 vCPU, 32 GiB) costs approximately \$1.42 per hour while an instance exists. Cloud Run also bills an idle GPU
+instance for up to 10 minutes after the last request. Use GKE for tensor parallelism, Spot capacity or several
+replicas behind an engine-aware router ([layer 05](../../05-orchestrator/serving-orchestration/PRIMER.md)). Use Model
+Garden when you do not want to operate the engine.
+
+For offline batches, Cloud Run GPU jobs up to 12 hours are in Preview from 2026-10-30 (Cloud Run release notes).
+
+**How the weights load.** The read of the weights is a large part of a cold start. The Cloud Storage FUSE mount of the
+lab is the easiest path, but it does not make the first download parallel. The Run:ai Model Streamer reads tensors
+from the bucket in parallel and streams them to the GPU, with no local copy:
+`vllm serve gs://bucket/model --load-format runai_streamer`. The image of the pinned v0.30.0 contains the streamer.
+Nobody tested this path on Cloud Run here.
+
+On GKE, you can add Rapid Cache (the former Anywhere Cache) in front of the bucket. GKE Pod snapshots (GA,
+2026-05-06, GKE release notes, verify) save the CPU and GPU memory of a pod that runs, and restore it. Google reports
+15 s for the start of an 8B model with a snapshot.
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -1157,10 +1260,21 @@ Code and documentation:
   `vllm/v1/core/kv_cache_manager.py`, `vllm/v1/core/block_pool.py`, `vllm/v1/core/kv_cache_utils.py`,
   `vllm/v1/sample/sampler.py`, `vllm/v1/sample/rejection_sampler.py`,
   `vllm/config/{cache,scheduler,speculative,structured_outputs}.py`, `vllm/engine/arg_utils.py`,
-  `vllm/v1/metrics/loggers.py`. The docs are at docs.vllm.ai.
+  `vllm/v1/metrics/loggers.py`. The docs are at docs.vllm.ai. At v0.36.0 (read 2026-12-27), the two files of
+  `vllm/v1/sample/` are gone with Model Runner V1, which v0.34.0 removed. The current paths are
+  `vllm/v1/worker/gpu/sample/sampler.py` and `vllm/v1/worker/gpu/spec_decode/rejection_sampler.py`. The measured KV
+  pool of §4 is in `vllm/v1/worker/extensible_kv_cache.py`.
 - SGLang `github.com/sgl-project/sglang`, TensorRT-LLM `github.com/NVIDIA/TensorRT-LLM`, llama.cpp
   `github.com/ggml-org/llama.cpp`.
 - Google Cloud documentation: Cloud Run GPUs, GKE GPUs and TPUs, Vertex AI Model Garden.
+- Read on 2026-12-27:
+    - the [Cloud Run price page](https://cloud.google.com/run/pricing),
+    - the release notes of Cloud Run, of the TPUs and of GKE on `docs.cloud.google.com`,
+    - the Cloud Run documentation pages on GPUs and on instance autoscaling,
+    - the guide to [cold starts on Cloud Run](https://cloud.google.com/blog/topics/developers-practitioners/a-guide-to-ai-cold-starts-on-cloud-run),
+    - the posts on the [GKE Inference Quickstart](https://cloud.google.com/blog/products/ai-machine-learning/gke-inference-gateway-and-quickstart-are-ga)
+      and on [GKE Pod snapshots](https://cloud.google.com/blog/products/containers-kubernetes/gke-pod-snapshots),
+    - the README of `github.com/vllm-project/vllm-torchtpu`.
 - In this repo: the [kv-cache](../kv-cache/kv-cache-primer.md),
   [paged-attention](../paged-attention/paged-attention-primer.md) and
   [flash-attention](../flash-attention/flash-attention-primer.md) primers,
@@ -1175,8 +1289,9 @@ Code and documentation:
 ## Verify list
 
 This list holds the product facts in this primer, `minengine/perf.py` and the notebooks, as of 2026-09-26. The vLLM
-items come from the source of the main branch, as read on that date. Examine them again against the release that you
-pin.
+items come from the source of the main branch, as read on that date. A second check on 2026-12-27 compared them with
+the source of vLLM v0.36.0 and ran no engine. The items are the same, except the ones in the list "Changed after
+v0.30.0". Examine them again against the release that you pin.
 
 - **vLLM defaults and behaviour:**
     - V1 as the architecture (separate API-server and engine-core processes, async scheduling),
@@ -1193,8 +1308,8 @@ pin.
       8,192/1,024 H100/H200-class, 16,384/1,024 at ≥160 GB),
     - chunked prefill on by default, and `max_num_batched_tokens ≥ max_model_len` necessary without it,
     - `long_prefill_token_threshold` (default 0 = off), `long_prefill_token_threshold_adaptive` and
-      `max_num_active_seqs` in `SchedulerConfig` on main after 0.30.0, absent at the v0.30.0 tag (no partial-prefill
-      cap on main),
+      `max_num_active_seqs` in `SchedulerConfig` from v0.31.0, absent at the v0.30.0 tag (no partial-prefill
+      cap on main in September 2026),
     - preemption by recompute only in V1, and `kv_offloading_size` for CPU offload,
     - `max_cache_hit_length = num_tokens − 1`,
     - blocks cached inside `KVCacheManager.allocate_slots` (scheduling time),
@@ -1221,6 +1336,17 @@ pin.
     - `kv_cache_dtype` values (`fp8` = `fp8_e4m3`, `fp8_e5m2`) and default KV scales of 1.0,
     - LoRA flags `max_loras`, `max_cpu_loras`, `max_lora_rank`,
     - parallelism flags.
+- **Changed after v0.30.0** (from the source of v0.36.0, 2026-12-27):
+    - `block_size` 64 from v0.34.0,
+    - `gpu_memory_utilization` unset from v0.34.0: 1.0 with the measured KV pool (CUDA, ROCm), 0.92 elsewhere,
+    - `medusa` and `mlp_speculator` removed in v0.33.0, `use_heterogeneous_vocab` in v0.34.0, and `lm-format-enforcer`
+      in v0.35.0,
+    - Model Runner V1 removed in v0.34.0, with its sampler files,
+    - `--quantization fp8` on a bf16 checkpoint: an error from v0.31.0,
+    - new and off by default: `cache_aware_admission_window`, from v0.34.0,
+    - new: `vllm:prompt_tokens_cached_by_source` from v0.32.0, the `fly` rejection method from v0.33.0, and `dfly` from
+      v0.35.0,
+    - the GB10 (DGX Spark) gets the 2,048/256 defaults from v0.33.0.
 - **vLLM metric names** (FACTS, from `vllm/v1/metrics/loggers.py`), and `vllm:e2e_request_latency_seconds`, read
   from the same file.
 - **GPU figures in `perf.GPUS`** (dense 16-bit tensor FLOP/s, memory bandwidth, capacity, FP8 support):
@@ -1245,8 +1371,13 @@ pin.
 - **Transfer rates:** ~50 GB/s effective per direction for PCIe Gen5 x16 (~25 GB/s Gen4) in the swap arithmetic.
 - **Where to run:**
     - Cloud Run GPU types (L4, RTX PRO 6000 Blackwell), per-second billing and scale to zero (FACTS),
-    - Vertex AI Model Garden's vLLM-based serving,
-    - TPU v7 "Ironwood" GA 2026-04-22 (FACTS), and the name and status of vLLM's TPU backend,
+    - the rate of the lab's Cloud Run service on 2026-12-27: \$0.672 (GPU), \$0.518 (8 vCPU) and \$0.230 (32 GiB)
+      per hour,
+    - on Cloud Run: up to 10 idle minutes, one GPU per instance, the half RTX PRO 6000 and the 12-hour GPU jobs,
+    - Model Garden's vLLM container, and its scale to zero in Preview,
+    - GKE Pod snapshots and their 15 s for an 8B model,
+    - the GA date of TPU v7 "Ironwood" (2026-03-31 in the TPU release notes, announced on 2026-04-22), and `vllm-torchtpu` 0.34.0 (2026-12-04) as vLLM's TPU backend,
+    - the `runai_streamer` load format with `gs://` paths,
     - T4 has no bf16 and no FP8, and L4 and H100 have FP8,
     - Colab/Kaggle/RunPod/Vast.ai/Lambda offers and prices ([`COMPUTE.md`](../../COMPUTE.md) keeps them).
-- **Engine summaries in §12:** SGLang, TensorRT-LLM and llama.cpp feature claims.
+- **Engine summaries in §12:** SGLang, TensorRT-LLM and llama.cpp feature claims, and the releases of 2026-12-27.

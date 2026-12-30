@@ -14,7 +14,7 @@ You can explain them because you fill in the code that makes these decisions. Th
 ## Start here
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1–§2 (anatomy of an engine, continuous batching).
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 75 tests run in about 50 s. They
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 90 tests (and 1 skipped) run in about 50 s. They
    include "paged attention equals dense attention to 1e-10".
 3. Open [`notebooks/01_the_step_loop_and_continuous_batching.ipynb`](notebooks/01_the_step_loop_and_continuous_batching.ipynb).
    Then take one engine step apart.
@@ -45,7 +45,7 @@ names. `tests/test_perf.py` and `tests/test_kv.py` pin them.
 ```bash
 cd mini-engine-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 75 tests, ~50 s
+python3 -m pytest -q                           # 90 passed, 1 skipped, ~50 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -79,7 +79,7 @@ Read the modules in this order. Each module starts with a docstring that states 
 
 ## What the tests prove
 
-`tests/` has one focused test per concept (67, plus 8 checks of the notebook tools). They run offline, in ~50 s in all. The tests in the list that follows carry the correctness claims:
+`tests/` has one focused test per concept (67, plus 16 checks of the figures and 8 of the notebook tools). They run offline, in ~50 s in all. The tests in the list that follows carry the correctness claims:
 
 - **Paged == dense.** `forward` over scattered block tables, random chunk sizes and several sequences per batch
   equals `forward_dense` to 1e-10. The greedy tokens of the engine equal `generate_dense`, also under preemption
@@ -149,6 +149,9 @@ Every latency and throughput that `minengine.perf` prints is **simulated**, and 
 model drives the real scheduler of this package on a virtual clock. `minengine.perf` sizes KV with round
 inputs (0.9 of the datasheet memory of the GPU minus a flat 1 GB). [`../PRIMER.md`](../PRIMER.md) §4 compares these
 inputs with the defaults of vLLM v0.30.0.
+
+The core keeps 16-token blocks, the default of vLLM v0.30.0. From v0.34.0, the default is 64 tokens (checked
+2026-12-27, verify).
 
 ## Regenerating notebooks
 

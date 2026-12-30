@@ -57,7 +57,7 @@ For prices and where to get GPUs, see [`COMPUTE.md`](../../../COMPUTE.md).
 ```bash
 cd quant-lab
 python3 -m pip install -e ".[dev]"            # numpy; dev: pytest, jupyter, pyyaml
-python3 -m pytest -q                          # 94 tests (one needs Terraform), ~35 s, offline, no GPU
+python3 -m pytest -q                          # 94 tests (six need Terraform or optional packages), ~35 s, offline, no GPU
 python3 -m quantlab plan --gpu L4             # every scheme on an L4: runs? kernel? flags?
 python3 -m quantlab compress --scheme W4A16 --algo gptq --out out/tiny-W4A16   # a compressed-tensors checkpoint
 python3 -m quantlab kv --model llama-3.1-8b-instruct --gpu L4                   # blocks and sessions per weight/KV dtype
@@ -156,6 +156,30 @@ make check                                              # tests + notebooks + ba
   planted outlier columns (notebook 01), not from group size.
 - **The scheme table is read from source, not run.** Kernel names, capability floors and backend rules
   come from vLLM v0.30.0 / main (Sep 2026). On your version, the startup log is the ground truth.
+- **When you move the pins.** The lab pins vLLM 0.30.0, llm-compressor 0.14.0 and compressed-tensors 0.19.0. On
+  2026-12-27, the current releases are 0.36.0, 0.16.0 and 0.21.0 (verify). Nobody ran the T1 paths on them. These
+  things change:
+  - **The kernel lines in the log.** From 0.35.0, vLLM prints one table, "Backends selected for …", at the INFO level. The
+    `Selected <kernel>` lines and the attention-backend line need `VLLM_LOGGING_LEVEL=DEBUG`. Thus
+    `serve.parse_startup_log` finds no kernels and no attention backend in an INFO log of these releases. It still reads the
+    KV dtype, the memory and the capacity.
+  - **The kernel names.** From 0.36.0, `CutlassFP8ScaledMMLinearKernel` is `CutlassFp8LinearKernel`. The FlashInfer and Marlin
+    FP8 kernels and the CUTLASS INT8 kernel changed in the same way. The Marlin INT4, Machete and NVFP4 names did not
+    change.
+  - **The kernel list.** 0.36.0 has no ExLlama kernel, and it tries Humming before TritonW4A16 for INT4. For a weight-only FP8
+    checkpoint, 0.30.0 and 0.36.0 try Humming before Marlin. `serve.plan` names only Marlin.
+  - **The weight-only fallback.** From 0.35.0, vLLM logs a warning when it runs W8A8 or W4A4 weight-only. Set
+    `VLLM_STRICT_QUANT_SCHEME=1` to forbid the fallback.
+  - **The NVFP4 KV cache.** From 0.32.0, FlashInfer also accepts it on compute capability 8.x, 9.x and 12.x. The vLLM
+    documents still say SM100. `quantlab/kv.py` has the rule of 0.30.0.
+  - **The FP8 KV cache on an H100.** 0.30.0 selects FlashAttention 3. 0.36.0 selects FlashAttention 4 for head sizes
+    64, 96, 128, 192 and 256. `quantlab/kv.py` prints `FLASH_ATTN (FA3)`, the rule of 0.30.0.
+  - **The KV block.** From 0.34.0, a block has 64 tokens, not 16, and vLLM sizes the KV cache after the warm-up on
+    CUDA. The block counts of this lab are for 0.30.0.
+  - **The weights of a recipe.** llm-compressor 0.16.0 has another default weight observer for W4A16, W8A8 and NVFP4.
+    Thus the same recipe gives different weights. Set `observer` to compare the two versions.
+  - **The install.** llm-compressor 0.16.0 needs Python 3.11 or newer and compressed-tensors 0.21.0. Its examples load
+    the model in `with load_context():`.
 - **T1 paths are written, not executed here** (no GPU in this environment). The checks for
   llm-compressor, vLLM, lm-eval, Docker and the GCP wrapper are `bash -n`, `DRY_RUN=1` and `ast.parse` of
   the generated scripts. Also, a Kubernetes schema validation examines the serving lab's Deployment with
@@ -164,8 +188,9 @@ make check                                              # tests + notebooks + ba
 ## Verify list (dated 2026-09-26; re-check when you move the pins)
 
 - Versions: vLLM **0.30.0** (`vllm/vllm-openai:v0.30.0`), llm-compressor **0.14.0**, compressed-tensors
-  **0.19.0**, lm-eval **0.4.13**, GPTQModel **7.5.0** (PyPI, 2026-09-26).
-- `--quantization fp8` on a bf16 checkpoint works in v0.30.0 and raises an error on main.
+  **0.19.0**, lm-eval **0.4.13**, GPTQModel **7.5.0** (PyPI, 2026-09-26). On 2026-12-27, lm-eval is the same and
+  GPTQModel is at 7.15.0. The caveat "When you move the pins" has the other three.
+- `--quantization fp8` on a bf16 checkpoint works in v0.30.0 and raises an error from v0.31.0.
   `fp8_per_tensor` works in both. bitsandbytes and GGUF moved to out-of-tree plugins (`vllm-bnb-plugin`, `vllm-gguf-plugin`).
 - Capability floors:
   - Marlin sm_75.
@@ -177,7 +202,7 @@ make check                                              # tests + notebooks + ba
   - No support for INT8 W8A8 on compute capability ≥ 10.0 (vLLM docs).
 - FP8 KV:
   - No backend on sm_75.
-  - FlashAttention reads FP8 KV only as FA3 (sm_90) / FA4 (sm_10x).
+  - At v0.30.0, FlashAttention reads FP8 KV only as FA3 (sm_90) / FA4 (sm_10x). From v0.36.0, sm_90 also uses FA4.
   - FlashInfer from sm_80.
   - The default `k_scale`/`v_scale` is 1.0.
   - The words of the attention-backend line in the log.

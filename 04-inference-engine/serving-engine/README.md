@@ -8,7 +8,7 @@ vLLM server against an SLO.
 ## Start here
 
 1. Read [PRIMER.md](PRIMER.md). Start with "The one-minute version". Then read §1 Anatomy of an engine and §2 Continuous batching.
-2. Run `cd mini-engine-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 75 tests run in
+2. Run `cd mini-engine-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 90 tests (and 1 skipped) run in
    about 50 s. Then open [`01_the_step_loop_and_continuous_batching`](mini-engine-core/notebooks/01_the_step_loop_and_continuous_batching.ipynb).
 3. Size a real model before you serve it. This step also runs on a laptop:
    [`vllm-serving-lab/notebooks/01_size_before_you_serve.ipynb`](vllm-serving-lab/notebooks/01_size_before_you_serve.ipynb).
@@ -48,12 +48,12 @@ design-review section of the primer covers the whole topic.
 ```bash
 cd mini-engine-core
 python3 -m pip install -r requirements.txt     # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 75 tests, ~50 s
+python3 -m pytest -q                           # 90 passed, 1 skipped, ~50 s
 python3 -m jupyterlab notebooks                # the exercises; finished versions are in solutions/
 
 cd ../vllm-serving-lab
 python3 -m pip install -e ".[dev]"
-python3 -m pytest -q                           # 74 tests, ~30 s, offline
+python3 -m pytest -q                           # 81 passed, 1 skipped, ~30 s, offline
 python3 -m jupyterlab notebooks
 ```
 
@@ -63,7 +63,7 @@ On Colab, the first cell of every notebook clones the repo and installs its lab.
 | Tier | What you run in this topic | Hardware and cost |
 |---|---|---|
 | **T0** | Every core notebook, the sizing notebook of the lab, and the measurement notebooks of the lab against its bundled fake server (with a clear label). Every latency from `minengine.perf` is **simulated**. | laptop, Colab CPU or CI, $0 |
-| **T1** | The lab against a real vLLM server with a 0.5–2B model: TTFT/ITL, knob sweeps, prefix caching, n-gram speculation and quantized checkpoints. | Colab/Kaggle T4 (free, fp16 only), any 24 GB GPU (~$0.3–0.7/hr, verify), GCP L4 Spot |
+| **T1** | The lab against a real vLLM server with a 0.5–2B model: TTFT/ITL, knob sweeps, prefix caching, n-gram speculation and quantized checkpoints. | Colab/Kaggle T4 (free, fp16 only), any 24 GB GPU (~\$0.35–0.9/hr on 2026-12-27, verify), GCP L4 Spot |
 | **T2** | Optional: tensor parallelism across two GPUs (§9, exercise 3.6 of the lab). | Kaggle 2×T4 (PCIe) or a rented NVLink pair |
 | **T3** | The Cloud Run GPU deployment of the lab (scale to zero) and its GKE Deployment. | GCP, pay per use. For cleanup, see the `deploy/` READMEs of the lab. |
 
@@ -92,8 +92,12 @@ Prices, free tiers and how to get GPUs on GCP and in other places: [`COMPUTE.md`
   models the defaults of vLLM v0.30.0 (0.92 of the driver-reported total minus profiled overheads). PRIMER §4 sets
   them side by side: 2,164 against 2,363 blocks for Llama-3.1-8B on an L4. The value `Available KV cache memory` in
   the startup log is the measurement.
+- **The pin is behind upstream.** The lab pins vLLM v0.30.0. The current release on 2026-12-27 is v0.36.0 (verify).
+  From v0.34.0, the default block has 64 tokens, not 16. On CUDA, vLLM sizes the KV cache from the memory that it
+  measures after the warm-up. PRIMER §4 gives the two changes with their numbers.
 - **Examined, not run.** The repository examines the GPU, Cloud Run and GKE paths with `bash -n`, `DRY_RUN=1`,
   Terraform `validate` and Kubernetes schema checks. It does not run them on real infrastructure. Expect to adjust
   quotas and regions when you use them for the first time.
 - **Dated facts.** The defaults of vLLM v0.30.0, the GPU prices and the Cloud Run details are as of September 2026.
-  Each has the tag `(verify)`. The [Verify list](PRIMER.md#verify-list) of the primer collects them.
+  Each has the tag `(verify)`. A second check on 2026-12-27 used the source of vLLM v0.36.0 and pages of Google
+  Cloud. Nobody ran a GPU path on that date. The [Verify list](PRIMER.md#verify-list) of the primer collects them.

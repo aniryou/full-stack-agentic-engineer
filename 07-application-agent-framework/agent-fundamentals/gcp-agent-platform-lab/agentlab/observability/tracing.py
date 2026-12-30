@@ -47,7 +47,8 @@ from ..llm.types import Usage
 
 # --------------------------------------------------------------- attribute names
 # OpenTelemetry GenAI semantic conventions (the ones the loop and the metrics use).
-# Checked against open-telemetry/semantic-conventions-genai, September 2026 (verify).
+# Checked against open-telemetry/semantic-conventions-genai, September 2026 (verify); every gen_ai name
+# below is still valid in its first release, v0.1.0 of 2026-11-21 (checked 2026-12-27).
 GEN_AI_OPERATION_NAME = "gen_ai.operation.name"
 GEN_AI_REQUEST_MODEL = "gen_ai.request.model"
 GEN_AI_INPUT_TOKENS = "gen_ai.usage.input_tokens"               # includes the cached ones

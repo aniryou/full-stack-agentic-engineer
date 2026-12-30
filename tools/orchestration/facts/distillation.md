@@ -1,4 +1,20 @@
 # facts-distillation — verified 2026-09-27 (research agent). Source of truth for `00-foundations/distillation` (module 00.6).
+
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - `medusa` and `mlp_speculator` exist in vLLM up to v0.32.0 and are gone from v0.33.0. `use_heterogeneous_vocab` and
+>   the method `custom_class` exist up to v0.33.0 and are gone from v0.34.0.
+> - The later statement that vLLM 0.32.0 added `suffix`, `ngram_gpu`, `dflash`, `dspark` and the draft
+>   `kv_cache_dtype` is wrong: v0.30.0 has all of them, as section 3 of this sheet lists for the methods. `dfly` is
+>   new in v0.35.0, with two counters of verified draft tokens.
+> - TRL is at 1.20.0 (2026-12-09). The GKD defaults are the same; in `DistillationConfig` only `pad_to_multiple_of`
+>   changed (to `"auto"`). It accepts vLLM below 0.36.0. `DistillationTrainer` also takes several teachers and
+>   environments.
+> - The tinker recipe: its student, Qwen3.5-9B-Base, was retired on 2026-12-14. The commands now use an
+>   Inkling-2-Mini-Base student with an Inkling-2-Small teacher. The published 76.7 % belongs to the retired pair.
+> - Gemini 3.8 Flash at \$0.75 / \$3.75 is introductory through 2026-12-31; from 2027-01-01 it is \$1.50 / \$7.50.
+
 Paths are relative to `$SP/ref/` (`$SP` = this scratch `orch/` dir) unless they start with a repo dir (`00-…`, `01-…`, `04-…`, `06-…`, `07-…`,
 `COMPUTE.md`). PDFs were extracted to `$SP/txt/qwen3.txt` and `$SP/txt/r1.txt` (pypdf needs `sys.modules['cryptography']=None` first here —
 the system cryptography wheel is broken). **(verify)** = found but version/product-sensitive; **(unverified)** = not in any source here;

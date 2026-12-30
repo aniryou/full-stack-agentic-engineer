@@ -112,6 +112,8 @@ class Session:
                 m: Message = {"role": "assistant", "content": ev.payload.get("content", "") or ""}
                 if ev.payload.get("tool_calls"):
                     m["tool_calls"] = ev.payload["tool_calls"]
+                if ev.payload.get("provider_parts"):
+                    m["provider_parts"] = ev.payload["provider_parts"]   # opaque; only the model adapter reads it
                 out.append(m)
             elif ev.kind == "tool_result":
                 out.append({

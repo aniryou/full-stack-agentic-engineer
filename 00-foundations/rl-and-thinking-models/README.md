@@ -12,8 +12,8 @@ After this topic, you can do these things:
 
 1. Read "The one-minute version" in [PRIMER.md](PRIMER.md). Then read §1 From pretraining to post-training and §2
    Policy gradients over token sequences (40 min).
-2. Run `cd rl-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 65 tests run in
-   approximately 50 s. Then open
+2. Run `cd rl-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The tests run in
+   approximately 50 s (74 passed, 1 skipped). Then open
    [`01_policy_gradients_on_a_toy_task`](rl-core/notebooks/01_policy_gradients_on_a_toy_task.ipynb). See how RL
    exploits a verifier that has a bug.
 3. Use any GPU. A free Colab T4 is sufficient. Serve a real thinking model. Then turn its thinking on and off:
@@ -51,7 +51,7 @@ design-review section of the primer covers the whole topic.
 ```bash
 cd rl-core
 python3 -m pip install -r requirements.txt     # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 65 tests, ~50 s
+python3 -m pytest -q                           # 74 passed, 1 skipped, ~50 s
 python3 -m jupyterlab notebooks                # the exercises; finished versions are in solutions/
 
 cd ../thinking-lab
@@ -66,7 +66,7 @@ On Colab, the first cell of each notebook clones the repo and installs its lab. 
 | Tier | What you run in this topic | Hardware and cost |
 |---|---|---|
 | **T0** | All core notebooks. From the lab: the GRPO on a small transformer on CPU (torch), the fake OpenAI-compatible server (labelled simulated) and the bundled model outputs (labelled illustrative). The fake server sends reasoning with heavy-tailed lengths. | laptop, Colab CPU or CI, $0 |
-| **T1** | Qwen3-0.6B or DeepSeek-R1-Distill-Qwen-1.5B in vLLM on a T4 with `--dtype half`. Qwen3-4B on a 24 GB card. Best-of-n and votes on real outputs. One GRPO step in which vLLM generates the rollouts. | Colab/Kaggle T4 (free, fp16 only), any 24 GB GPU (~$0.3–0.7/hr, verify) |
+| **T1** | Qwen3-0.6B or DeepSeek-R1-Distill-Qwen-1.5B in vLLM on a T4 with `--dtype half`. Qwen3-4B on a 24 GB card. Best-of-n and votes on real outputs. One GRPO step in which vLLM generates the rollouts. | Colab/Kaggle T4 (free, fp16 only), any 24 GB GPU (~$0.35–0.9/hr, verify) |
 | **T3** | A thinking model behind the Cloud Run GPU deploy or the GKE deploy of the 04 serving lab. This topic adds no new Terraform. | GCP, pay per use. For cleanup, see the `deploy/` READMEs of that lab. |
 
 For prices, free tiers and how to get GPUs on GCP and on other platforms, see [`COMPUTE.md`](../../COMPUTE.md).
@@ -93,3 +93,6 @@ For prices, free tiers and how to get GPUs on GCP and on other platforms, see [`
   as of September 2026. The `GRPOConfig` defaults of TRL 1.14.0, the Qwen3 and DeepSeek-R1 facts and all prices are
   also as of September 2026. All of these facts have the mark `(verify)`. The [Verify list](PRIMER.md#verify-list) of
   the primer collects them.
+- **The pins are behind upstream.** On 2026-12-27, the current releases are TRL 1.20.0 and vLLM 0.36.0 (verify). TRL
+  1.20.0 accepts vLLM only up to 0.35.x, so change the two versions together. From vLLM 0.34.0, a KV block has 64
+  tokens by default, not 16. Thus the block counts and the prefix hits of this topic change.

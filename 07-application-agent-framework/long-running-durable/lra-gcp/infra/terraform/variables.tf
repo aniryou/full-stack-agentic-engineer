@@ -24,7 +24,7 @@ variable "firestore_location" {
 
 variable "gemini_model" {
   type    = string
-  default = "gemini-3.1-flash-lite" # pin to what your project has enabled
+  default = "gemini-3.8-flash" # pin to what your project has enabled
 }
 
 variable "gemini_location" {

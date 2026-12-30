@@ -28,7 +28,7 @@ The PagedAttention paper measured that only about 20–40% of KV cache memory in
 
 PagedAttention (Kwon et al., SOSP 2023, the paper that introduced vLLM) applies the method of operating systems. In an operating system, each process sees a contiguous virtual address space. The operating system divides physical memory into fixed-size frames. A page table maps the virtual addresses to the frames. The observation is that nothing in attention needs the KV cache to be physically contiguous. Contiguity made the implementation easier, and it came from dense tensor frameworks.
 
-In detail, the engine divides the KV cache into fixed-size **KV blocks**. Each block holds the keys and values for a small, constant number of tokens (16 by default in vLLM). A sequence sees an ordered list of logical blocks. Each sequence has a **block table** that maps each logical block to a physical block in a large pre-allocated pool on the GPU.
+In detail, the engine divides the KV cache into fixed-size **KV blocks**. Each block holds the keys and values for a small, constant number of tokens (16 by default in vLLM). From v0.34.0 (November 2026), the default is 64 (verify). A sequence sees an ordered list of logical blocks. Each sequence has a **block table** that maps each logical block to a physical block in a large pre-allocated pool on the GPU.
 
 A physical block can be at any position in the pool. The engine allocates physical blocks on demand. It takes a new physical block only when the current block is full.
 
@@ -53,6 +53,8 @@ Without contiguity, there is a cost: the attention kernel can no longer read K a
 - It combines the partial results with an online-softmax accumulation.
 
 This accumulation is the same numerically stable method that FlashAttention uses for tiling: it keeps the maximum so far and rescales. Here, the kernel applies it to an access pattern that gathers from blocks. In the paper's microbenchmarks, the paged layout costs approximately 20–26% more latency on the attention kernel alone, relative to a contiguous layout. But attention is only a fraction of the end-to-end step time. The batching gains that paging makes possible are larger than this cost by a wide margin.
+
+These steps describe the kernel of the paper. That kernel, `csrc/attention/attention_kernels.cu`, is no longer in vLLM: it is absent at v0.30.0 and at v0.36.0. In current vLLM, the attention backends (FlashAttention, FlashInfer and Triton) read the block table themselves. The method is the same, but the 20–26% belongs to the old kernel (verify).
 
 ![The PagedAttention kernel takes the block table, visits the physical blocks of the sequence one at a time in logical order, and folds each block into a running max, denominator and weighted sum.](figures/paged-kernel-blockwise.svg)
 
@@ -80,7 +82,7 @@ The engine allocates memory block by block as sequences grow. Thus the scheduler
 
 Paging combines with continuous (iteration-level) batching from Orca. In continuous batching, finished sequences leave the batch immediately, and sequences that wait can join at any step. Together, the two increase the effective batch size by a large factor. For example, vLLM reported 2–4× throughput over FasterTransformer and Orca at equivalent latency. The gains were larger for long sequences, large models and complex decoding.
 
-A design question of interest is this: what occurs when no free blocks stay in the pool while requests are in progress? The engine promised the blocks optimistically, so this situation can occur. vLLM preempts victim sequences with one of two mechanisms.
+A design question of interest is this: what occurs when no free blocks stay in the pool while requests are in progress? The engine promised the blocks optimistically, so this situation can occur. The vLLM of the paper preempts victim sequences with one of two mechanisms. The current engine uses only the second one, recomputation.
 
 ```mermaid
 flowchart LR
@@ -91,21 +93,27 @@ flowchart LR
     P --> RC["Recomputation:<br/>free blocks, later<br/>a single prefill"]
 ```
 
-*When the pool has no free block, follow the "no" edge: vLLM preempts a victim sequence and evicts all of its blocks. It uses one of two mechanisms. Which is better depends on block size and hardware: small blocks favor recomputation, and large blocks favor swapping.*
+*When the pool has no free block, follow the "no" edge. The vLLM of the paper preempts a victim sequence and evicts all of its blocks. It uses one of two mechanisms. Which is better depends on block size and hardware: small blocks favor recomputation, and large blocks favor swapping.*
 
 Swapping copies the blocks of a sequence out to CPU RAM, and later back. PCIe bandwidth sets the limit on its speed. Recomputation frees the blocks. When the scheduler schedules the sequence again, the engine replays its full prompt-plus-generated-so-far as a single prefill. Recomputation often takes less time than swapping. The reason is that prefill is one large parallel pass, but swapping moves many small blocks over a slow bus.
 
 Eviction is all-or-nothing per sequence. Each step uses every block of a sequence. Thus partial residency is of no use. Which mechanism is better depends on block size and hardware. Small blocks favor recomputation, and large blocks favor swapping.
 
+The scheduler of vLLM v0.30.0 and v0.36.0 has no swap path: a preempted request always recomputes. A copy of KV blocks in CPU RAM is still possible, but it is a separate cache tier behind a KV connector. The [internals primer](../vllm-internals/vllm-internals-primer.md) describes the two in its §3.7 and §10.3 (verify).
+
 ## Design trade-offs worth knowing
 
-Block size is the central parameter to adjust. With smaller blocks, sequences can share memory at a finer granularity, and each sequence has less internal waste. But smaller blocks also give larger block tables, more gather overhead and worse memory coalescing in the kernel. Larger blocks give the opposite of all of these. Sixteen tokens is the empirical middle point. It has stayed the default for a long time, and it is still the default.
+Block size is the central parameter to adjust. With smaller blocks, sequences can share memory at a finer granularity, and each sequence has less internal waste. But smaller blocks also give larger block tables, more gather overhead and worse memory coalescing in the kernel. Larger blocks give the opposite of all of these. Sixteen tokens is the empirical middle point of the paper, and it was the default of vLLM until v0.33.0. From v0.34.0 (November 2026), the default is 64 tokens (verify).
+
+With 64-token blocks, a sequence has a quarter of the block-table entries, but up to 63 empty slots in its last block.
 
 Paging is also orthogonal to all the methods that make the cache itself smaller, and the effects multiply. GQA and MQA decrease `n_kv_heads`. DeepSeek-style MLA compresses K and V into a low-rank latent. FP8/INT8 KV quantization divides the bytes per element by two or by four. All of these methods decrease the size of the contents of each block. But paging controls how the engine places, shares and evicts the blocks.
 
 The strongest critique came from vAttention (2024). vAttention says that PagedAttention implements virtual memory again in user space, with software block tables and rewritten kernels. But, as vAttention says, CUDA's virtual memory management APIs can keep the cache virtually contiguous, with physical pages under it. With those APIs, unmodified kernels can run.
 
-The critique from vAttention is a fair architectural point, but in practice the paged model won. TensorRT-LLM, HF TGI, SGLang, and LMDeploy all started to use paged KV caches. Newer KV-centric architectures also build directly on block-managed caches as the unit of transfer. Disaggregated prefill/decode systems like Mooncake and DistServe are examples. These systems send KV blocks between prefill and decode workers.
+From v0.34.0, vLLM uses a part of this idea for the pool. On CUDA, it reserves a range of virtual addresses, and it commits physical memory for the pool after the warm-up. The block table for each sequence stays (verify).
+
+The critique from vAttention is a fair architectural point, but in practice the paged model won. TensorRT-LLM, HF TGI (in maintenance mode on 2026-12-27, verify), SGLang, and LMDeploy all started to use paged KV caches. Newer KV-centric architectures also build directly on block-managed caches as the unit of transfer. Disaggregated prefill/decode systems like Mooncake and DistServe are examples. These systems send KV blocks between prefill and decode workers.
 
 ## Numbers to keep in your pocket
 
@@ -113,7 +121,7 @@ Remember these numbers:
 
 - A 13B FP16 model costs 800 KiB of KV cache per token, so ~1.56 GiB (1.68 GB) per 2K-token sequence.
 - Systems before paging got only 20–40% KV memory utilization, against >96% with paging.
-- The default block holds 16 tokens.
+- The default block held 16 tokens until vLLM v0.33.0. It holds 64 tokens from v0.34.0 (verify).
 - The kernel pays ~20–26% overhead on attention in isolation.
 - The headline result is 2–4× the throughput of FasterTransformer and Orca at matched latency.
 
@@ -125,7 +133,7 @@ The primary source is Kwon et al., "Efficient Memory Management for Large Langua
 
 ## Verify list (dated 2026-09-26)
 
-This table lists the paper and product facts that this primer states. This primer did not measure any of them again.
+This table lists the paper and product facts that this primer states. This primer did not measure any of them again. A second check on 2026-12-27 compared the vLLM facts with the source of v0.36.0 (2026-12-24). Three facts changed: the default block, the kernel, and the swap mechanism.
 
 | Item | Value used | Why it needs checking |
 |---|---|---|
@@ -134,5 +142,7 @@ This table lists the paper and product facts that this primer states. This prime
 | Kernel overhead | 20–26% extra attention-kernel latency, relative to a contiguous layout | paper microbenchmark, on the paper's GPUs and kernel |
 | Savings from shared blocks | ~6–10% for parallel sampling, up to ~55% for wide beam search | paper figures |
 | Throughput | 2–4× over FasterTransformer and Orca at matched latency | paper figure, and engines have changed a lot since then |
-| Default block size | 16 tokens in vLLM | engine default, and attention backends can select another size |
+| Default block size | 16 tokens in vLLM until v0.33.0, 64 from v0.34.0 | engine default, and attention backends can select another size |
+| Preemption | swapping or recomputation in the paper, only recomputation in vLLM v0.30.0 and v0.36.0 | read in the source of vLLM, not run |
+| Kernel | `attention_kernels.cu` in the paper's vLLM, the attention backends today | the design page of vLLM v0.36.0 calls its own description of that kernel "a historical document" |
 | Adoption | TensorRT-LLM, HF TGI, SGLang and LMDeploy use paged KV caches. FlashAttention-2/3 and FlashInfer accept paged layouts. | project docs at the release in use |

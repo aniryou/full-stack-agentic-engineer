@@ -4,7 +4,7 @@
 Then it uploads the JSON and Markdown report to a private bucket and powers itself off. `bench-on-gcp.sh` does the
 whole cycle in one script: apply, wait, download, destroy.
 
-**Cost.** The VM costs approximately $0.07–0.28/hr on Spot (us-central1, September 2026, verify). The disk adds some
+**Cost.** The VM costs approximately $0.42/hr on Spot (us-central1, 2026-12-27, verify). The disk adds some
 cents. A short run takes much less than one hour. The details are in
 [Cost](#cost-approximate-us-central1-september-2026--verify).
 
@@ -36,7 +36,9 @@ bandwidth and PCIe Gen4 copies between host and device. For the boot disk, it me
 
 ## Cost (approximate, us-central1, September 2026 — verify)
 
-`g2-standard-4` costs about $0.70/hr on demand. Spot usually costs 60–91% less, thus approximately $0.07–0.28/hr.
+`g2-standard-4` costs about \$0.71/hr on demand and \$0.42/hr on Spot, approximately 40% less (2026-12-27, verify). In
+September 2026, this page gave a lower Spot range (\$0.07–0.28/hr). The Spot price depends on the region and can change
+one time per day, so read [the Spot price page](https://cloud.google.com/spot-vms/pricing) before a long run.
 There is also a 100 GB pd-balanced boot disk (cents per day) and an ephemeral external IP.
 
 A short run takes much less than one hour, and then the VM powers itself off. The GPU billing stops at that time.
@@ -46,8 +48,8 @@ you work by hand, run `terraform destroy` yourself.
 `max_run_duration` is the safety net for a *hung* run. It deletes a VM after one hour in the RUNNING state. It
 counts only the time in the RUNNING state. Thus it does not clean up a VM that already stopped itself (verify).
 
-`a2-highgpu-2g` (2× A100 40GB with NVLink, for the P2P notebook) costs about $7/hr on demand. If the capacity
-permits it, use Spot. Keep the duration short.
+`a2-highgpu-2g` (2× A100 40GB with NVLink, for the P2P notebook) costs about \$7.35/hr on demand and \$4.41/hr on Spot
+(2026-12-27, verify). If the capacity permits it, use Spot. Keep the duration short.
 
 ## Run it
 
@@ -86,8 +88,11 @@ terraform destroy                                 # removes the VM, network, ser
 
 You get H100 and newer shapes mostly through reservations, DWS flex-start or calendar mode. `a3-highgpu-8g` is
 available on demand at approximately $88/hr. The smaller A3 shapes are available only through Spot or flex-start.
-A3 Ultra (H200) and A4 (B200) are mostly for reservations (verify). Several of these shapes need Hyperdisk boot
-disks. Layer 03 covers how to get that capacity.
+A3 Ultra (H200) and A4 (B200) also have Spot and flex-start prices, but Google lists no on-demand price for A4
+(2026-12-27, verify). Several of these shapes need Hyperdisk boot disks. Layer 03 covers how to get that capacity.
+
+The T4 reaches its end of support on Google Cloud on 2027-08-01 (Compute Engine release notes, 2026-09-22). Use the T4
+row only to measure a Turing GPU.
 
 ## Troubleshooting
 
@@ -105,8 +110,12 @@ disks. Layer 03 covers how to get that capacity.
   CUDA and driver releases. After some time, an older family gets no more images. Make sure that this family is
   still current before you rely on it. List the current families with
   `gcloud compute images list --project deeplearning-platform-release --no-standard-images --format='value(family)' | sort -u`.
-  A family with an `nvidia-580` driver (for example `common-cu129-ubuntu-2404-nvidia-580`, if it is in the list,
-  verify) also runs CUDA 13 PyTorch wheels. These wheels need R580+.
+  A family with an `nvidia-580` driver (for example `common-cu129-ubuntu-2404-nvidia-580`) also runs CUDA 13 PyTorch
+  wheels. These wheels need R580+. Google deprecated the images with the 570 driver on 2026-04-13 (Deep Learning VM
+  release notes). The page "Choose an image" (2026-12-16) gives 2027-04-13 as the last day of availability of the
+  default family. It lists two `common-cu129` families with the 580 driver, with support until 2028-08-04. Nobody ran
+  this path on 2026-12-27, so the Terraform keeps its default. If `terraform apply` does not find an image, set
+  `image_family` to a family from the list.
 * The metadata `install-nvidia-driver = True` installs the driver at the first boot on DLVM images that do
   not have a preinstalled driver.
 * `boot_disk_type = pd-balanced` is correct for G2/A2/N1. Newer shapes (A3 Ultra, A4, ...) can need
@@ -117,6 +126,8 @@ disks. Layer 03 covers how to get that capacity.
   PyTorch than the Docker path.
 * `max_run_duration` counts only the time in the RUNNING state. It does not delete a VM that powered itself off.
 * L4 availability in `us-central1-a`, Spot pricing and discounts.
+* The Terraform provider: `terraform validate` passed on 2026-12-27 with Terraform 1.17.3 and the google provider 8.12.0,
+  with no warning. The check in September 2026 used 1.13.3 and 8.4.0. Nobody ran `terraform apply` on 2026-12-27.
 
 The topic primer, [`../../../PRIMER.md`](../../../PRIMER.md), explains the concepts behind the numbers. The primer's
 §10 "Getting hardware" covers the GCP families and how to get them.

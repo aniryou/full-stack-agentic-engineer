@@ -54,8 +54,9 @@ The correct signals for an autoscaler are `vllm:num_requests_waiting` and
 
 ## Cost and cleanup
 
-A `g2-standard-8` (1 × L4, 8 vCPU, 32 GB) on Spot costs a fraction of the ~$0.7-1/hr on-demand
-L4 VM price. Spot is 60-91% off (verify: the current prices are in
+A `g2-standard-8` (1 × L4, 8 vCPU, 32 GB) on Spot costs a fraction of the ~\$0.7-1/hr on-demand
+L4 VM price. On 2026-12-27 in us-central1, the smaller `g2-standard-4` costs \$0.71 per hour on demand and \$0.42 on
+Spot, approximately 40 % less. The Spot price changes with the region and the day (verify: the current prices are in
 [`COMPUTE.md`](../../../../../../COMPUTE.md)). You also pay for the cluster: one
 `e2-standard-4` system node and the GKE cluster fee. The free tier covers one zonal cluster per
 billing account (verify).
@@ -70,3 +71,8 @@ PROJECT_ID=my-project ./cluster.sh delete
 
 Spot capacity can be unavailable. GCP can also take it back with a ~30 s warning. For a steady demo,
 remove the `cloud.google.com/gke-spot` selector. Then create the pool without `--spot`.
+
+**Checked 2026-12-27 (verify).** Nobody ran this path on a cluster on that date. The manifest pins vLLM v0.30.0, and the
+current release is v0.36.0. From v0.34.0, remove `--gpu-memory-utilization=0.92`, because vLLM measures the memory
+(PRIMER §4). GKE Inference Quickstart (GA) gives measured latency and cost for a model, an engine and an accelerator,
+with a manifest for a target.

@@ -5,12 +5,17 @@
 # by principals we name — the agent — and only over Agent Gateway / PSC when the gateway is on.
 #
 # NOTE on Agent Platform flags: `--functional-type=mcp-server --identity-type=agent-identity`
-# are beta gcloud flags with no Terraform equivalent in google 8.1.0. Terraform creates the
-# service with the fallback service account; infra/scripts/deploy_mcp_cloud_run.sh then runs
+# are beta gcloud flags. Terraform can also set them now: the identity type since google 8.4.0
+# (template.workload_identity_config.identity_type = "IDENTITY_TYPE_AGENT_IDENTITY"), the
+# functional type with the google-beta provider (functional_type = "FUNCTIONAL_TYPE_MCP_SERVER").
+# You cannot change or unset either field later. This lab does not use them, because nobody applied that
+# Terraform on 2026-12-27 (verify). Terraform creates the service with the fallback service
+# account; infra/scripts/deploy_mcp_cloud_run.sh then runs
 #   gcloud beta run deploy <SERVICE> --image=... --functional-type=mcp-server \
 #     --identity-type=agent-identity --no-allow-unauthenticated --ingress=internal --region=...
 # which also auto-registers the service in Agent Registry under /mcpServers. The lifecycle
-# block below keeps Terraform from reverting what that script sets.
+# block below keeps Terraform from reverting what that script sets, the
+# identity type included (template[0].workload_identity_config, hence google >= 8.4).
 
 resource "google_cloud_run_v2_service" "mcp" {
   project             = var.project_id
@@ -96,8 +101,9 @@ resource "google_cloud_run_v2_service" "mcp" {
 
   lifecycle {
     ignore_changes = [
-      template[0].containers[0].image, # CI / deploy_mcp_cloud_run.sh roll images
-      template[0].service_account,     # replaced by Agent Identity after the gcloud switch
+      template[0].containers[0].image,      # CI / deploy_mcp_cloud_run.sh roll images
+      template[0].service_account,          # replaced by Agent Identity after the gcloud switch
+      template[0].workload_identity_config, # set by the same switch (--identity-type=agent-identity)
       template[0].annotations,
       annotations,
       client,

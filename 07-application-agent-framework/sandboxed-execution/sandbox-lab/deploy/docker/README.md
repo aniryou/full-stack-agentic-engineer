@@ -21,8 +21,8 @@ network, one route out, and no key.
 and stub on exit. It leaves only `/tmp/sandboxlab-egress/`, which holds a token file that you can read. To remove
 the directory, run `rm -rf /tmp/sandboxlab-egress`.
 
-**Needs.** You need Docker Engine or Docker Desktop. For gVisor (`install-gvisor.sh`), you need Linux 5.6+,
-x86_64 or arm64, and Debian/Ubuntu with systemd and sudo. The gVisor runtime does not operate
+**Needs.** You need Docker Engine or Docker Desktop. For gVisor (`install-gvisor.sh`), you need Linux 5.9+
+(checked 2026-12-27, verify), x86_64 or arm64, and Debian/Ubuntu with systemd and sudo. The gVisor runtime does not operate
 in the VM of Docker Desktop or on Colab.
 
 ## Run it

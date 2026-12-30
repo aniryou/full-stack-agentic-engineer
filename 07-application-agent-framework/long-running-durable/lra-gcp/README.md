@@ -42,7 +42,7 @@ in [`CURRICULUM.md`](../../../CURRICULUM.md) gives 10 h to the primer, the core 
 | [`docs/`](docs/) | [`primer.md`](docs/primer.md): the design notes of the engine, with 13 patterns and their GCP mappings, a reference architecture, scale and cost, security, tests. [`code-evaluation-drills.md`](docs/code-evaluation-drills.md). [`runbook.md`](docs/runbook.md). [`gcp-cheatsheet.md`](docs/gcp-cheatsheet.md): delivery semantics, limits, short CLI and SDK examples, IAM. [`mistral.md`](docs/mistral.md). | 2 h | T0 |
 | `src/lra/` | The package has `core/` (engine, models, workflow DSL, ports) and three adapters: `adapters/memory`, `adapters/gcp` (Firestore, Cloud Tasks, Pub/Sub, Gemini) and `adapters/mistral` (optional). It also has `patterns/` (hitl, reflection, orchestrator_worker, saga, scheduled, async_tool) and `examples/` (research pipeline, procurement saga, tool agent). | — | T0 |
 | `services/`, `workflows/`, `infra/terraform/` | the Cloud Run `api` and `worker`, the same flow in Cloud Workflows (`parallel`, callbacks, compensation), Terraform for all of these. | 1 h to read, deploy ~15 min | T3 |
-| `examples/adk_agent_engine/`, `examples/adk_ticket_queue/` | ADK 2 `Workflow` graphs, an agent that uses a model and has a long-running tool, a Cloud Run `/wake` endpoint, an Agent Engine deploy. | 1 h | T0 with the `adk` extra, T3 |
+| `examples/adk_agent_engine/`, `examples/adk_ticket_queue/` | ADK 2 `Workflow` graphs, an agent that uses a model and has a long-running tool, a Cloud Run `/wake` endpoint, an Agent Runtime deploy. | 1 h | T0 with the `adk` extra, T3 |
 
 ## Run it
 
@@ -63,7 +63,7 @@ The optional extras add paths. They never add requirements:
   [`docs/mistral.md`](docs/mistral.md)). The five tests of Mistral Workflows start a local Temporal dev server. When the
   tests use the server for the first time, they download it from `temporal.download`.
 
-With all the extras (`gcp`, `adk`, `mistral`) on Python 3.12, and with access to that download, 81 tests run.
+With all the extras (`gcp`, `adk`, `mistral`) on Python 3.12, and with access to that download, 83 tests run.
 
 ## The engine in one picture
 
@@ -129,11 +129,25 @@ trust the values of `cost_usd`.
 - The engine, the adapters, the services, the patterns, the examples and the notebooks have local tests. The Google
   Cloud adapters have unit tests against fake clients. The Terraform passes validation, but no one applied it
   to a real project during the work on this lab. Before you run `terraform apply`, examine the names, the quotas and the
-  org policies.
-- The ADK and Agent Engine code had offline checks. The ticket-queue graph and its grader had a check against
-  `google-adk` 2.10, and the Agent Engine example had a check against 2.8. The deploy surface of Agent Engine changes between
-  releases. Thus, compare `AdkApp` and `agent_engines.create` with the current docs (verify).
-  `examples/adk_ticket_queue/main.py` and `agent.py` use the ADK docs as their reference. No one ran them live during
-  the work on this lab.
+  org policies. On 2026-12-27, `terraform validate` passed with Terraform 1.17.3 and the google provider 8.12.0, with
+  no warning.
+- The ADK and Agent Runtime (the former Vertex AI Agent Engine) code had offline checks. The first checks used
+  `google-adk` 2.10 for the ticket-queue graph and its grader, and 2.8 for the Agent Runtime example. On 2026-12-27, the
+  two examples passed on 2.17.1. The deploy call of the example uses the old SDK names. See
+  [its README](examples/adk_agent_engine/README.md) for the current form.
+- `examples/adk_ticket_queue/main.py` and `agent.py` use the ADK docs as their reference. No one ran them live during
+  the work on this lab. From ADK 2.12, a trigger route must authenticate its caller. Thus `main.py` turns on the
+  Pub/Sub trigger route of ADK only if you set `TRIGGER_OIDC_AUDIENCE`. Without it, the route is off and `/wake` still
+  operates. Set `TRIGGER_OIDC_SERVICE_ACCOUNTS` also, because any Google account can get a token for the audience.
+  The other routes (`/wake`, `/run`, the session routes) have no check in the app. Deploy the service with
+  `--no-allow-unauthenticated`.
+- The default model is `gemini-3.8-flash` from 2026-12-27. Before that date, it was `gemini-3.1-flash-lite`, which has a
+  retirement date of 2027-05-07 or later (the lifecycle page, 2026-12-25). The Gemini 4 family (Argon, Carbon,
+  Hydrogen, Neon) is current, and Hydrogen is its model for high-volume agent steps (verify). Gemini Helium
+  (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in select regions. It is the fifth of the
+  latest models. The model is a setting, `LRA_GEMINI_MODEL`. No one called the API on 2026-12-27, but the tests of the
+  Google Cloud adapters passed against fake clients with `google-genai` 3.12.0.
+- The `mistral` extra has no upper limit. On 2026-12-27, a new installation gets `mistralai-workflows` 4.4.0 (verify). The
+  five workflow tests did not run on that version. See [`docs/mistral.md`](docs/mistral.md) for the earlier version.
 - The notebooks show simulated costs. `FakeLLM`, `GeminiLLM` and `MistralLLM` use illustrative prices for each
   token. Set real prices in place of these prices before you trust the values of `cost_usd`.

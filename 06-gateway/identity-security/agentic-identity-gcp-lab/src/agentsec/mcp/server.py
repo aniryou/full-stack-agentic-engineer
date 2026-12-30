@@ -11,7 +11,7 @@ What "proper" means here (MCP authorization spec, 2025-11-25 / 2026-07-28):
   are rejected even though they are signed by the same issuer.
 * **Scopes → tools**: ``tickets:read`` for read-only tools, ``tickets:write`` for
   ``refund_ticket``; tool annotations (``readOnlyHint``/``destructiveHint``) tell clients and
-  gateways the same thing (VPC-SC's ``mcp.tool.isReadOnly`` conditions key off this).
+  gateways the same thing (VPC-SC's ``mcp.tool.is_read_only`` conditions key off this).
 * **No token passthrough**: when the server calls an upstream API it obtains a *separate*
   token for that audience; the inbound token never leaves this process.
 * **Delegation-aware**: if the inbound token is delegated (``act`` claim), tools scope their

@@ -1,6 +1,6 @@
 # deploy/any-gpu — a teacher, a student and a draft on whatever NVIDIA GPU you have (T1)
 
-**Tier:** T1, one small GPU: a Colab or Kaggle T4 for free, or a rented 24 GB card for about $0.3–0.7/hr
+**Tier:** T1, one small GPU: a Colab or Kaggle T4 for free, or a rented 24 GB card for about $0.35–0.9/hr
 (verify). T1 replaces the *simulated* teacher of the lab with a real one. Point `DISTILLAB_URL` at the server.
 Then the notebooks run the same code against it.
 
@@ -15,6 +15,9 @@ the repo uses. On 2026-09-27, a check compared the flags and field names with th
 2026-10-30 found the same flags and fields in vLLM v0.32.0 and TRL 1.17.0. The lab also built its
 `SFTConfig`, `GKDConfig` and `DistillationConfig` arguments against TRL 1.14.0 with transformers 5.17.0. Transformers
 5.17.0 is the version that pip resolves for the `transformers>=4.56.2` requirement of TRL. That build was a CPU check, not a training run (verify when you move).
+
+On 2026-12-27, the current releases are vLLM v0.36.0 and TRL 1.20.0. TRL 1.20.0 accepts vLLM only up to 0.35.x, so move
+the two pins together (verify). If you move them, read the third check in the [Verify list](../../README.md) of the lab.
 
 ## Which models on which card
 
@@ -70,7 +73,7 @@ python -m distillab.hf.gkd --data _run_outputs/teacher_msgs.jsonl --out _run_out
 
 * **RunPod and Vast.ai** give you a container. Select `vllm/vllm-openai:v0.30.0`. Put the model and flags from
   `serve_teacher.sh` (or `serve_with_draft.sh`) in the container arguments. Expose port 8000. Set `--api-key`,
-  because the endpoint is public. A 24 GB RTX 4090 costs approximately $0.3–0.4/hr (verify in
+  because the endpoint is public. A 24 GB RTX 4090 costs approximately $0.35–0.9/hr (verify in
   [`COMPUTE.md`](../../../../../COMPUTE.md)).
 
   Train in a second container with the TRL stack, or on the same one after you stop vLLM.

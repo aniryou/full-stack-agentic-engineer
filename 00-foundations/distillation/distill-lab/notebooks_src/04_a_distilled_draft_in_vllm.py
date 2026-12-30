@@ -29,7 +29,8 @@
 #   $\text{accepted} / \text{drafted} = (E - 1)/k$, not $\alpha$. $\alpha$ is the per-position rate at position 0. The
 #   mean acceptance length $1 + \text{accepted}/\text{drafts}$ is $E$.
 # * **Same vocabulary or nothing:** vLLM's `draft_model` method compares `vocab_size`. A Qwen3-0.6B draft for Qwen3-4B
-#   passes (151,936 both). A Qwen2.5-0.5B draft for Qwen2.5-7B fails (151,936 against 152,064).
+#   passes (151,936 both). A Qwen2.5-0.5B draft for Qwen2.5-7B fails (151,936 against 152,064). The pinned v0.30.0 has an
+#   exception for greedy drafts, `use_heterogeneous_vocab`, but v0.34.0 (November 2026) removed it (verify).
 
 # %%
 import math, shlex, statistics
@@ -253,6 +254,9 @@ if env.server_url():
 # soft-target cross-entropy to the frozen target's distribution, from the target's hidden states. The training code is
 # in the `eagle` repository. SpecForge trains these heads for vLLM and SGLang. The quoted speedups of EAGLE-3 heads are
 # for 13B targets on 2× RTX 3090 (verify before you quote them for your setup).
+#
+# The list of drafters in vLLM changes. The pinned v0.30.0 also has Medusa, but v0.33.0 removed it. On 2026-12-27, v0.36.0
+# has draft models, EAGLE, EAGLE-3 and MTP heads, and the block drafters DFlash, DSpark and DFly (verify).
 #
 # ## In a design review
 #

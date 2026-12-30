@@ -1,5 +1,5 @@
 # Helm values for the llm-d Router *gateway* chart on GKE (Gateway mode).
-#   helm install vllm-qwen oci://ghcr.io/llm-d/charts/llm-d-router-gateway --version v0.10.0 -f epp-values.yaml
+#   helm install vllm-qwen oci://ghcr.io/llm-d/charts/llm-d-router-gateway --version v1.1.0 -f epp-values.yaml
 # The chart creates: the EPP Deployment/Service (vllm-qwen-epp, ext-proc :9002), the InferencePool
 # `vllm-qwen` and the InferenceObjectives below (see rendered/ for exactly what), plus GKE's
 # HealthCheckPolicy and GCPBackendPolicy (provider.name=gke) and a PodMonitoring for EPP metrics.
@@ -29,7 +29,7 @@ router:
     image:
       registry: ghcr.io/llm-d
       repository: llm-d-router-endpoint-picker
-      tag: v0.10.0                 # (verify) release tag; the chart default is the moving `main`
+      tag: v1.1.0                  # (verify) release tag; the chart default is the moving `main`
       pullPolicy: IfNotPresent
     resources:                     # chart default requests 8 CPU / 8 GiB; one small system node is enough here
       requests:
@@ -41,7 +41,7 @@ router:
     pluginsCustomConfig:
       # The lab preset `default-weighted` (igwlab/configs/default-weighted.yaml), verbatim.
       igw-lab.yaml: |
-        # The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v0.10):
+        # The llm-d router Helm chart's default-plugins.yaml (routerlib/_config.yaml, v1.1):
         # prefix affinity weighted 3 against two load signals weighted 2 each.
         apiVersion: llm-d.ai/v1
         kind: EndpointPickerConfig
@@ -60,6 +60,6 @@ router:
             weight: 3
   monitoring:
     provider:
-      name: gmp
+      name: gmp                    # say it: in chart v1.x `provider.name: gke` no longer implies gmp
     prometheus:
       enabled: true

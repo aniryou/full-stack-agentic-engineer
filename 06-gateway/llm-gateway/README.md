@@ -15,7 +15,7 @@ providers. You can also defend each decision in it with a number:
 
 1. Read [PRIMER.md](PRIMER.md) §1–§2 (45 min). They are about one front door and one API, and about routing and
    fallback chains.
-2. Run `cd gateway-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 109 tests run in
+2. Run `cd gateway-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 116 tests run in
    approximately 16 s, at no cost, on any laptop. Then open
    [`gateway-core/notebooks/01_one_front_door.ipynb`](gateway-core/notebooks/01_one_front_door.ipynb). See how a
    request goes to the next target during a provider outage, before its first byte.
@@ -52,7 +52,7 @@ The modules, one for each pair of notebooks:
 ```bash
 cd 06-gateway/llm-gateway/gateway-core
 python3 -m pip install -r requirements.txt          # numpy + pytest + Jupyter
-python3 -m pytest -q                                 # 109 tests (+1 skipped), ~16 s
+python3 -m pytest -q                                 # 116 tests (+1 skipped), ~16 s
 python3 tools/run_notebooks.py solutions             # the five finished notebooks, ~10 s
 python3 -m jupyterlab notebooks                      # do the exercises
 ```
@@ -92,6 +92,7 @@ output tails that break per-request limits. The learning path is in [`CURRICULUM
 - The DPoP signer of the core is an HMAC stand-in that RFC 9449 forbids. The core uses it because the standard library
   has no asymmetric keys. The core labels it. When you install `cryptography`, the lab signs with real keys.
 - Prices, context windows, product features and spec revisions have the date 2026-09-26. The Verify list of the primer
-  marks them `(verify)`. [`COMPUTE.md`](../../COMPUTE.md) gives GPU prices and tells how easy it is to get each GPU. The T1 paths
-  cost nothing on Colab or Kaggle, or approximately $0.3–0.7 an hour on a rented 24 GB GPU (verify). The T3 path uses the same GCP
+  marks them `(verify)`. A second check has the date 2026-12-27, and the primer gives its changes at the place of each
+  fact. The labs keep their pin, vLLM v0.30.0. The current release is v0.36.0 (2026-12-24). [`COMPUTE.md`](../../COMPUTE.md) gives GPU prices and tells how easy it is to get each GPU. The T1 paths
+  cost nothing on Colab or Kaggle, or approximately $0.35–0.9 an hour on a rented 24 GB GPU (verify). The T3 path uses the same GCP
   deploys as the 04 and 05 labs, and it bills what they bill.

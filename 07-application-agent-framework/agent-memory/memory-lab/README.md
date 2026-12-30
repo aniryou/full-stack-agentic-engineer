@@ -60,7 +60,7 @@ output in the documented format (illustrative).
 ```bash
 cd memory-lab
 python3 -m pip install -e ".[dev]"                 # numpy + aiohttp; dev: pytest, jupyter, pyyaml, pglast
-python3 -m pytest -q                               # 175 tests, ~20 s, offline, no GPU (1 skip by design: the Colab injector)
+python3 -m pytest -q                               # 176 tests, ~20 s, offline, no GPU (1 skip by design: the Colab injector)
 python3 -m memlab env                              # which tier this machine can measure
 python3 -m memlab demo                             # write, recall, forget, count the bytes on disk
 python3 -m memlab cachebench                       # the three memory layouts against the fake server (simulated)
@@ -175,11 +175,14 @@ make check                                              # all of the above + tes
 - vLLM **v0.30.0**: `--enable-auto-tool-choice --tool-call-parser hermes` for Qwen2.5.
   `--enable-prompt-tokens-details` for `usage.prompt_tokens_details.cached_tokens`. `--runner pooling` for
   embeddings (no `--task`). `cache_salt` has at most 128 characters and no `@ / \`, and it applies to the first
-  block only. The default block size is 16. `/reset_prefix_cache` needs dev mode (`VLLM_SERVER_DEV_MODE=1`). It
+  block only. The default block size is 16. From v0.34.0 (November 2026) it is 64, and `--block-size 16` gives the
+  numbers of this lab. The current release is v0.36.0 (2026-12-24). `/reset_prefix_cache` needs dev mode (`VLLM_SERVER_DEV_MODE=1`). It
   resets the whole cache, for every tenant, and answers `{"success": bool}`. There is no eviction by salt.
 - pgvector **0.8.6** (`pgvector/pgvector:0.8.6-pg17`): `vector` indexes up to 2,000 dimensions. HNSW `m = 16`,
   `ef_construction = 64`, `hnsw.ef_search = 40`. `hnsw.iterative_scan` from 0.8.0. Filters apply after the index
-  scan.
+  scan. The current release is 1.0.0 (2026-12-08). It sets `hnsw.iterative_scan` to `strict_order` by default, thus a
+  filtered HNSW query continues until it has sufficient rows or gets to a scan limit. The `SET` statement of this lab
+  (`relaxed_order`) is valid on both versions. Nobody ran the Docker path on 1.0.0.
 - SQLite: FTS5 `secure-delete` from 3.42.0. `bm25()` k1 = 1.2, b = 0.75, with the IDF floor at 1e-6. `PRAGMA
   secure_delete` is off by default, unless a compile-time option of the SQLite build sets it on.
 - Cloud Run jobs and Cloud Scheduler: the v2 `jobs/<job>:run` URI with OAuth. `--task-timeout`, `--set-secrets`,
@@ -188,6 +191,10 @@ make check                                              # all of the above + tes
   `CLOUD_RUN_TASK_COUNT`.
 - Model and embedder ids, sizes and licences (`Qwen/Qwen2.5-1.5B-Instruct`, `BAAI/bge-small-en-v1.5`). Prices in
   `cachebench.PRICES` (scalelab's, 5 Sep 2026), and the 4,096-token caching minimum on Gemini 3.x (scaling primer
-  §5.5, request or prefix?). The OpenTelemetry GenAI memory attributes (status *development*).
+  §5.5). `cachebench` puts the minimum on the request. Google's pages (read 2026-12-27) give it as a cache token
+  count and, for Gemini 4, as a shared prompt prefix. The OpenTelemetry GenAI memory attributes (in the tagged
+  v0.1.0, status *development*).
+
+A second check on 2026-12-27 found the newer releases in this list. The lab keeps its pins.
 
 MIT licensed.

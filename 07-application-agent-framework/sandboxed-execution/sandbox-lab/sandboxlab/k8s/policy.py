@@ -315,8 +315,10 @@ def gvisor_in_kind() -> list[dict]:
 def agent_sandbox_objects(p: SandboxPolicy) -> list[dict]:
     """The same warm pod as a kubernetes-sigs/agent-sandbox SandboxTemplate + SandboxWarmPool, and a
     claim. The controller adopts a warm pod per claim; the namespace's own NetworkPolicies still apply
-    (``networkPolicyManagement: Unmanaged``)."""
+    (``networkPolicyManagement: Unmanaged``). The template sets the pool's nodeSelector and toleration
+    itself: GKE's ``secure-sandbox-policy`` reads the Sandbox object, before the RuntimeClass merge (verify)."""
     warm = warm_pool_deployment(p)["spec"]["template"]
+    warm["spec"].update(nodeSelector=dict(p.node_pool_selector), tolerations=[dict(p.node_pool_toleration)])
     warm["metadata"]["labels"] = sandbox_labels({"app": "agent-sandbox"})
     tmpl = m.sandbox_template("python-sandbox", SANDBOX_NS, warm)
     tmpl["spec"]["networkPolicyManagement"] = "Unmanaged"

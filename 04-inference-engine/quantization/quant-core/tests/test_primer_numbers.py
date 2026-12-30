@@ -335,3 +335,5 @@ def test_s10_decisions_and_cost():
     present(f"BF16 fits {b0} sessions, {t0:,.0f} tokens/s, **${c0:.3f}/M**",
             f"FP8 weights plus FP8 KV fit {b1} sessions, {t1:,.0f} tokens/s, **${c1:.3f}/M**",
             f"That is {c0 / c1:.1f}× cheaper", f"a {b1 / b0:.0f}× larger batch")
+    spot = [C.cost_per_million(0.423, t) for t in (t0, t1)]  # g2-standard-4 Spot, us-central1, 2026-12-27
+    present(f"At the Spot price, the two costs are \\${spot[0]:.3f}/M and \\${spot[1]:.3f}/M")

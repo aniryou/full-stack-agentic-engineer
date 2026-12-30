@@ -217,7 +217,7 @@ print(f"✅ max_model_len={chosen_len}: {ok.max_concurrency:.2f} worst-case requ
 # %% [markdown]
 # ## Exercise 1.4 — what FP8 buys, predicted in two pieces
 #
-# If you change the 8B model to FP8 weights (`--quantization fp8`) *and* FP8 KV (`--kv-cache-dtype fp8`),
+# If you change the 8B model to FP8 weights (`--quantization fp8_per_tensor`) *and* FP8 KV (`--kv-cache-dtype fp8`),
 # concurrency increases in two ways:
 #
 # - The weights become smaller, and thus the KV budget becomes larger.

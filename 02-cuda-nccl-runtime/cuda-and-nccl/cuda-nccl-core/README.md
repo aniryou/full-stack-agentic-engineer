@@ -12,7 +12,7 @@ After these five notebooks, you can predict these things on a laptop, without a 
 
 ## Start here
 
-1. Run `python3 -m pytest -q` in this folder. The 141 tests run in ~30 s.
+1. Run `python3 -m pytest -q` in this folder. The 154 tests run in ~30 s.
 2. Paste the tour in the code block that comes next into a `python3` prompt. The tour shows these results:
    - A column walk costs 32 sectors.
    - A ring all-reduce prints its six steps.
@@ -59,7 +59,7 @@ gives about 9 hours to all five notebooks.
 ```bash
 cd 02-cuda-nccl-runtime/cuda-and-nccl/cuda-nccl-core
 python3 -m pip install -r requirements.txt   # numpy + the notebook/test tools
-python3 -m pytest -q                          # 141 tests, ~30 s
+python3 -m pytest -q                          # 154 tests, ~30 s
 python3 -m jupyterlab notebooks               # do the exercises
 ```
 
@@ -93,6 +93,8 @@ ideas for real:
 - Every output comes from a **simulation**. It is a model of documented NVIDIA behaviour, not a measurement. The lab measures.
 - The version tables, per-SM limits and MIG profiles have the date September 2026. They have the *verify* mark in the
   code and in the [Verify list](../PRIMER.md#verify-list) of the primer.
+- On 2026-12-27, CUDA 13.5 was the current toolkit, and Rubin was compute capability 10.7 (verify). The tables of
+  `compat.py` and `occupancy.py` do not have them. The primer gives them in §1.2 and §1.3.
 - [`COMPUTE.md`](../../../COMPUTE.md) tells where to run the GPU parts and what they cost.
 
 ## The library

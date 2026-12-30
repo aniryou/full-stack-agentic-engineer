@@ -13,7 +13,7 @@ After this lab, you can do these things:
 1. Read Parts 1–3 of [`docs/01-scaling-primer.md`](docs/01-scaling-primer.md) (about 45 min). They tell why agents
    scale differently, and they give the arithmetic.
 2. Run `python -m pip install -e ".[dev]" && python -m scalelab.capacity`. It shows the capacity plan in a second.
-   Then run `python -m pytest -q` (37 tests, ~3 s).
+   Then run `python -m pytest -q` (42 tests, ~3 s).
 3. Open [`notebooks/01_scaling_math.ipynb`](notebooks/01_scaling_math.ipynb). Do notebooks 01–04. Then do
    `05_hosted_or_own_gpus` for the fleet.
 
@@ -53,7 +53,7 @@ python -m pip install -e ".[dev]"
 python -m scalelab.capacity                 # the Gemini capacity plan
 python -m scalelab.mistral                  # Mistral's API or a fleet: the plan, the fleet, the break-even
 python -m scalelab.serving                  # one vLLM replica per model and GPU (estimates)
-python -m pytest -q                         # 37 tests, ~3 s; the load simulations run in virtual time
+python -m pytest -q                         # 42 tests, ~3 s; the load simulations run in virtual time
 jupyter lab notebooks/                      # start with 01_scaling_math.ipynb
 SCALELAB_BACKEND=local jupyter lab notebooks/   # notebook 04's load test and exercise (d) on a vLLM fleet
 ```
@@ -111,5 +111,15 @@ permission to do. This lab says how much it has permission to run. After this la
 - Every latency and throughput number comes from a simulation (the load tests) or from a first-principles estimate
   (a replica). Before anyone buys GPUs, replace these numbers with a load test against staging and with
   `vllm bench serve` on the target GPUs.
-- The prices, limits and model ids are from 5 and 19 September 2026. The docs mark them `(verify)`.
+- The prices, limits and model ids are from 5 and 19 September 2026. The docs mark them `(verify)`. A second check on
+  2026-12-27 found the same prices for the Gemini models of the plan. It did not include the GPU prices. The
+  introductory price of Gemini 3.6 to 3.8 Flash ends on 2026-12-31, and `capacity.PRICES` has the price from
+  2027-01-01.
+- The current Gemini family on 2026-12-27 is Gemini 4, and Hydrogen is its model for high-volume agent steps. The lab
+  keeps 3.5 Flash, because its tests pin that plan. The model id is a setting (verify).
+- The default model of `gemini_generate` is `gemini-3.5-flash`. On 2026-12-27, the price page lists this model, and
+  the lifecycle page gives its retirement date as 2027-05-19 or later.
+- The `gcp` extra pins `google-genai` below 3, and the current release on 2026-12-27 is 3.12.0. Version 3.0.0 changed
+  the default version of the Gemini Developer API from `v1beta` to `v1`. The Gemini call of the lab sent the same
+  request with 2.22.0 and with 3.12.0 to a local test server. Nobody called the Gemini API on 2026-12-27 (verify).
 - Licence: MIT.

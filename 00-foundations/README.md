@@ -60,13 +60,13 @@ modules 00.1–00.6).
 cd transformers && python3 -m pip install -r requirements.txt && python3 lessons/01_attention.py
 cd ../gpu-capacity-planning && python3 worked_example.py
 cd ../mixture-of-experts/moe-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 75 tests, ~30 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 83 tests, ~30 s
 cd ../moe-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q   # 126 tests; torch tests skip without torch
 cd ../../rl-and-thinking-models/rl-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 65 tests, ~50 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 75 tests, ~50 s
 cd ../thinking-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q   # 99 tests, offline; ~80 s with torch
 cd ../../distillation/distill-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 86 tests (one skips by design), ~30 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q     # 94 tests (one skips by design), ~30 s
 cd ../distill-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q   # 201 tests, offline; ~2 min with torch, ~15 s without
 ```
 
@@ -103,6 +103,20 @@ gateway ([`06-gateway`](../06-gateway/README.md)). Distillation (00.6) supplies 
 layer 04 [speculative decoding](../04-inference-engine/serving-engine/PRIMER.md#7-speculative-decoding) is a student
 that you measure by acceptance. A student behind a cascade is the gateway's routing by cost.
 
+**On Google Cloud.** Five primers map their concepts to Google Cloud products:
+
+- [capacity planning](gpu-capacity-planning/PRIMER.md#on-google-cloud)
+- [open-weight models](model-landscape/open-weight-llms-primer.md#on-google-cloud)
+- [mixture-of-experts](mixture-of-experts/PRIMER.md#on-google-cloud)
+- [RL and thinking models](rl-and-thinking-models/PRIMER.md#on-google-cloud)
+- [distillation](distillation/PRIMER.md#on-google-cloud)
+
+[`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#00--foundations) has the table for the layer. The Deferred tier (GA, November
+2026, verify) runs work that can wait at half the Standard price, for some Gemini models. Remove that work from the
+peak first. `gcloud compute advice capacity` (Preview, 2026-06-15, verify) estimates how easily you can get Spot or
+flex-start VMs of a machine type. The command is in gcloud's GA track from 2026-10-13. A tuned Gemini 3.8 Flash
+(available, blog of 2026-12-10) costs the same per token as its base, with no idle GPU.
+
 ## Caveats
 
 - The transformer lessons and the capacity formulas are exact on their own terms. In the MoE and RL cores, the step
@@ -117,7 +131,8 @@ that you measure by acceptance. A student behind a cascade is the gateway's rout
   - small numpy students of a toy language with a known truth,
   - a small transformer distilled four ways.
 - The model configs, the vLLM v0.30.0 flags, the TRL defaults and the prices are a September 2026 snapshot, marked
-  `(verify)`. Each primer ends with a dated Verify list.
+  `(verify)`. Each primer ends with a dated Verify list. The primers also give the results of a second check on
+  2026-12-27. The labs keep their pins.
 
 <!-- colab-links:start -->
 ## Run in Colab

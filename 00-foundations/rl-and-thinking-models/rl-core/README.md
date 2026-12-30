@@ -15,8 +15,8 @@ Thus you can also calculate each expectation exactly.
 
 1. Read "The one-minute version" in [`../PRIMER.md`](../PRIMER.md). Then read §1 From pretraining to
    post-training and §2 Policy gradients over token sequences.
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 65 tests run in approximately
-   50 s. Two of them are "DPO lands on the closed-form optimum π_ref·exp(r/β)" and "the capacity primer's bank
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The tests run in approximately
+   50 s (74 passed, 1 skipped). Two of them are "DPO lands on the closed-form optimum π_ref·exp(r/β)" and "the capacity primer's bank
    example, number for number".
 3. Open [`notebooks/01_policy_gradients_on_a_toy_task.ipynb`](notebooks/01_policy_gradients_on_a_toy_task.ipynb).
    See how RL finds the bug in a verifier.
@@ -44,7 +44,7 @@ versions are in [`solutions/`](solutions/). The notebooks and the primer take ap
 ```bash
 cd rl-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 65 tests, ~50 s
+python3 -m pytest -q                           # 74 passed, 1 skipped, ~50 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -77,7 +77,7 @@ Read the modules in this order. Each module starts with a docstring that gives t
 
 ## What the tests prove
 
-`tests/` has one focused test per concept (57, plus 8 checks of the notebook tools). The tests run offline in ~50 s in
+`tests/` has one focused test per concept (67, plus 8 checks of the notebook tools). The tests run offline in ~50 s in
 all. The tests in this list carry the correctness claims:
 
 - **The gradients are correct.** `grad_logprob` agrees with finite differences. The mean of 400 REINFORCE estimates

@@ -342,8 +342,17 @@ You can still recognize the 2017 design in every frontier model. The changes are
 | Mixture of Experts (MoE) | One MLP per block | $E$ MLPs per block, and a router that sends each token to the top-$k$. The parameters increase ~$E$×, but the compute per token almost does not change. It gives more knowledge per FLOP, but it costs memory and serving complexity. [mixture-of-experts](../../mixture-of-experts/PRIMER.md) explains it in depth. |
 | Sliding-window attention | Full attention in every layer | Some layers attend only to the last $w$ tokens, often interleaved with full-attention layers. This puts a limit on the cost of long inputs. |
 | Latent / compressed K/V (for example, multi-head latent attention) | Standard K/V | Project $K$ and $V$ through a low-rank bottleneck. This decreases the KV cache more. |
+| Linear attention and recurrent layers (for example, Gated DeltaNet, Kimi Delta Attention, Mamba) | Softmax attention in many of the layers | The layer keeps a state of constant size in place of a KV cache that increases with the context. Attention layers stay between them. |
 
-A "Llama-style" model has pre-norm RMSNorm, RoPE, SwiGLU, GQA, no biases and a BPE tokenizer. Most open-weight models use this recipe. If you can read one of those models, you can read almost all of them.
+A "Llama-style" model has pre-norm RMSNorm, RoPE, SwiGLU, GQA, no biases and a BPE tokenizer. Most open-weight models up to 2025 use this recipe. If you can read one of those models, you can read almost all of them.
+
+The large open models of 2026 keep the block, but many of them do not use full attention in every layer. The recipes and the model code of vLLM 0.36.0 (2026-12-24, verify) show three routes:
+
+- **Sliding-window attention with some full layers:** Muse Spark Open, Reflection Beam and Gemma 4.
+- **Sparse attention through an index:** Mistral Large 4 and Hy4. MiniMax M3.1-Flash uses block-sparse attention in every layer.
+- **Linear or recurrent layers between attention layers:** Qwen4-35B-A3B, Kimi K3.1 Pro and Nemotron 3.5 Super VL.
+
+Before you calculate the KV cache or the attention cost of such a model, find the attention type of each layer in its config. The [FlashAttention deep dive](../../../04-inference-engine/flash-attention/flash-attention-deep-dive.md#8-variants-the-kernel-must-support-and-what-they-cost) shows what each type changes in the kernel.
 
 **Beyond text.** The same block handles images. It cuts an image into patches and flattens each patch into a vector. Then it uses the patches as tokens (Vision Transformer, 2020). Audio, video and protein sequences work in the same way. Most multimodal LLMs attach an encoder to a text model, and feed the outputs of the encoder in as extra tokens.
 

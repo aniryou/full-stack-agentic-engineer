@@ -178,7 +178,7 @@ DEVICES: dict[str, Device] = {
                      memory_gb=192, memory_tbs=7.37, memory_type="HBM3e",
                      tflops={"bf16": 2307, "fp8": 4614},
                      scaleup_gbs=1200, scaleup_domain=9216, host_link="host PCIe",
-                     gcp="GKE (TPU7x), GA 2026-04",
+                     gcp="GKE (TPU7x), GA 2026-03-31",
                      notes="bf16 assumed half of the fp8 headline (verify); ICI 1.2 TB/s bidirectional"),
 }
 

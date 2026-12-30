@@ -254,10 +254,13 @@ print(f"   AWQ decode is {res['bf16'][0] / res['awq (W4A16)'][0]:.1f}x faster, n
 # ## On a real GPU (T1)
 #
 # ```bash
-# vllm serve meta-llama/Llama-3.1-8B-Instruct --quantization fp8 --kv-cache-dtype fp8 --max-model-len 16384   # L4/H100: FP8 units
+# vllm serve meta-llama/Llama-3.1-8B-Instruct --quantization fp8_per_tensor --kv-cache-dtype fp8 --max-model-len 16384   # L4/H100: FP8 units
 # vllm serve Qwen/Qwen2.5-1.5B-Instruct-AWQ --max-model-len 8192                                               # a pre-quantized AWQ checkpoint
 # vllm serve Qwen/Qwen2.5-1.5B-Instruct --speculative-config '{"method":"ngram","num_speculative_tokens":4,"prompt_lookup_max":4}'
 # ```
+#
+# `fp8_per_tensor` quantizes a bf16 checkpoint to FP8 when vLLM loads it. v0.30.0 also accepts `fp8` for this
+# job. From v0.31.0, `fp8` raises an error for a checkpoint that is not already in FP8 (verify).
 #
 # A T4 (compute capability 7.5) has no bfloat16 units and no FP8 units. On a T4:
 #

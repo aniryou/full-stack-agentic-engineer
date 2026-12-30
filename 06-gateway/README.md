@@ -63,8 +63,8 @@ Each lab has its own environment (one venv for each lab).
 ```bash
 cd identity-security/agentic-identity-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q   # 32 tests (3 skip without the Mistral client or a key)
 cd ../agentic-identity-gcp-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                      # 41 tests, ~6 s
-cd ../../scaling-admission-cost/agentic-scaling-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q  # 37 tests, ~3 s
-cd ../../llm-gateway/gateway-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q           # 109 tests (+1 skipped), ~16 s
+cd ../../scaling-admission-cost/agentic-scaling-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q  # 42 tests, ~3 s
+cd ../../llm-gateway/gateway-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q           # 116 tests (+1 skipped), ~16 s
 cd ../gateway-lab && python3 -m pip install -e ".[dev]" && python3 -m pytest -q                                   # 165 tests + 2 skipped (166 + 1 with the [dpop] extra), ~25 s
 python3 -m gwlab stack --port 8080                                                                               # the gateway, two fake providers and a demo key
 ```
@@ -96,6 +96,15 @@ has the agent loop, and this layer sets the limits of its turns. Layer 07 also h
 identity primer. Layer 05 ([`05-orchestrator`](../05-orchestrator/README.md)) is below this layer. Admission and
 model routing are in this layer, and replica routing and autoscaling are in layer 05.
 
+**On Google Cloud.** The primers for the [LLM gateway](llm-gateway/PRIMER.md#93-on-google-cloud),
+[identity](identity-security/agentic-identity-gcp-lab/docs/primer.md#10-gcp-mapping-and-the-reference-architecture)
+and [admission and cost](scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md#on-google-cloud) map
+their concepts to Google Cloud products. [`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#06--gateway) has the table for the
+layer. Agent Gateway (GA, 2026-06-18, platform release notes) is one entry for LLM, MCP and A2A traffic, but its GKE
+paths are Preview (2026-11-12). A Unified Access Policy (Preview, 2026-11-02, verify) holds the allow and deny rules
+for an agent in one place. Spend caps on budgets (GA, 2026-10-13, verify) are the last limit on the bill of an
+eligible service, after the budget of the turn.
+
 ## Caveats
 
 - The latencies and 429s of the scaling lab come from simulations on a virtual clock. The simulations use a fake
@@ -104,6 +113,7 @@ model routing are in this layer, and replica routing and autoscaling are in laye
 - The identity plane runs on local fakes at T0. The Terraform of the GCP lab (T3, optional) connects the same code to
   Google Cloud products. These are the agent identity, the credential broker and the products that screen content.
   These product facts are from September 2026 (verify).
+  A second check on 2026-12-27 put the current stages in §10 of the identity primer.
 - A model API key (Gemini or Mistral) is optional everywhere. It replaces a scripted model with a real one.
 - The providers, the authorization server and the MCP server of the LLM gateway are fakes at T0. The lab simulates their
   latencies and token counts, and labels them. One real vLLM (T1) changes TTFT, `cached_tokens` and the reconciliation of

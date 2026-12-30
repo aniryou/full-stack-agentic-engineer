@@ -30,7 +30,7 @@ comes after each exercise. The notebook ends with *in a design review*. The answ
 
 | # | Notebook | Tier | You will be able to explain | Primer | Time |
 |---|---|---|---|---|---|
-| 01 | [`kd_on_a_tiny_transformer`](notebooks/01_kd_on_a_tiny_transformer.ipynb) | T0 with torch (~2 min on a CPU) | Why logit KD does better than SFT on the *same* sequences: the soft target carries the behaviour of the teacher. The T² factor and the high-temperature limit. How a verifier filter makes a SeqKD student do better than its teacher, but agree with it less. The β of GKD in the convention of TRL. Mode covering against mode seeking, and a reverse-KL student that stops thinking. Exposure bias, measured. | [§1 Why distil](../PRIMER.md#1-why-distil), [§2 Soft targets, temperature and the choice of divergence](../PRIMER.md#2-soft-targets-temperature-and-the-choice-of-divergence), [§3 Sequence-level distillation](../PRIMER.md#3-sequence-level-distillation-learning-from-the-teachers-outputs) and [§4 On-policy distillation](../PRIMER.md#4-on-policy-distillation) | ~2.5 h |
+| 01 | [`kd_on_a_tiny_transformer`](notebooks/01_kd_on_a_tiny_transformer.ipynb) | T0 with torch (~2 min on a CPU) | Why logit KD does better than SFT on the *same* sequences: the soft target carries the behaviour of the teacher. The T² factor and the high-temperature limit. How a verifier filter can make a SeqKD student do better than its teacher (in 36 of 41 runs), but agree with it less. The β of GKD in the convention of TRL. Mode covering against mode seeking, and a reverse-KL student that stops thinking. Exposure bias, measured. | [§1 Why distil](../PRIMER.md#1-why-distil), [§2 Soft targets, temperature and the choice of divergence](../PRIMER.md#2-soft-targets-temperature-and-the-choice-of-divergence), [§3 Sequence-level distillation](../PRIMER.md#3-sequence-level-distillation-learning-from-the-teachers-outputs) and [§4 On-policy distillation](../PRIMER.md#4-on-policy-distillation) | ~2.5 h |
 | 02 | [`teacher_data_and_a_real_student`](notebooks/02_teacher_data_and_a_real_student.ipynb) | T1 (T0: the simulated fake teacher, and a tiny student with torch) | The teacher-data pipeline, with its yield and its bill. What an API teacher gives (samples, top-k log-probs, `prompt_logprobs` scores), and why logit KD runs in-process. The per-token on-policy reward. How a student trained on unverified data learns the mistakes of the teacher. What fits on a T4, and why the logits decide it. | [§3](../PRIMER.md#3-sequence-level-distillation-learning-from-the-teachers-outputs), [§4](../PRIMER.md#4-on-policy-distillation) and [§10 Where to run it](../PRIMER.md#10-where-to-run-it) | ~2 h |
 | 03 | [`distilling_reasoning_traces_for_real`](notebooks/03_distilling_reasoning_traces_for_real.ipynb) | T1 (T0: illustrative bundled traces, and a tiny run with torch) | What a student inherits from traces (procedure and length). How the verifier and a length cap change the balance of accuracy, coverage of hard problems and serving cost. How to select a cap and a `max_tokens`. Why a capped student can score at chance on correct-only data. | [§5 Distilling reasoning](../PRIMER.md#5-distilling-reasoning) | ~1.5 h |
 | 04 | [`a_distilled_draft_in_vllm`](notebooks/04_a_distilled_draft_in_vllm.ipynb) | T1, 24 GB (T0: tiny models with torch, and synthetic counters) | Acceptance as the metric of a draft. Why a draft distilled on the unfiltered outputs of the target does better than an off-the-shelf one. How to read the spec-decode counters of vLLM: α, mean acceptance length, and the "acceptance rate" that is not α. The upper limit of a greedy draft. Which pairs vLLM accepts, and the best k. | [§7 A distilled draft for speculative decoding](../PRIMER.md#7-a-distilled-draft-for-speculative-decoding) | ~2 h |
@@ -125,6 +125,10 @@ make check                                              # all of the above + tes
   probability that difficulty and temperature set. Serving costs and training memory are calculator predictions at
   ideal bandwidth. Bundled traces and the synthetic spec-decode counters at α = 0.7 are illustrative.
   Every table says which.
+- **One run is one torch build.** The numbers of `tinylm/` change with the torch build, the CPU, the thread count
+  and the seed. We did 41 runs. GKD had the lowest KL in 24 of them, and SeqKD beat the teacher in 36. In 15 runs, one or
+  two distilled students had not learned the sums at the end of the training. [`tools/torch_sensitivity.py`](tools/torch_sensitivity.py) repeats the measurement, and the
+  tests assert only what held in every run.
 - **The toy is not a language model.** A 26K-parameter student on a sum task shows four mechanisms. Soft targets
   carry behaviour, and filters shape what the student inherits. Reverse KL can collapse, and the target accepts a
   distilled draft more often. The toy does not predict the size of any effect on a real model. Measure yours.
@@ -136,9 +140,23 @@ make check                                              # all of the above + tes
 ## Verify list (facts dated 2026-09-27 that move)
 
 Checked against the source on 2026-09-27, and again on 2026-10-30 against vLLM v0.32.0 and TRL 1.17.0. The second
-check found the same fields, defaults and counter names. Version 0.32.0 of vLLM adds the methods `suffix`,
-`ngram_gpu`, `dflash` and `dspark`, and a `kv_cache_dtype` for the draft. TRL 1.15.0 removed the MiniLLM trainer, and 1.17.0 added
-X-Token to GOLD. The lab keeps its pins:
+check found the same fields, defaults and counter names. The methods `suffix`, `ngram_gpu`, `dflash` and `dspark`, and
+the `kv_cache_dtype` for the draft, are in v0.30.0 too. TRL 1.15.0 removed the MiniLLM trainer, and 1.17.0 added
+X-Token to GOLD.
+
+A third check on 2026-12-27 compared the lab with vLLM v0.36.0 (2026-12-24) and TRL 1.20.0 (2026-12-09). The T1 paths did
+not run on a GPU. If you move the pins, look at these changes first (verify):
+
+- vLLM v0.33.0 removed the methods `medusa` and `mlp_speculator`. v0.34.0 (November 2026) removed the method
+  `custom_class` and the field `use_heterogeneous_vocab`. `distillab/draft.py` accepts the four names, because it models
+  v0.30.0.
+- The learned drafters of v0.36.0 are `draft_model`, `eagle`, `eagle3`, the MTP types, `dflash`, `dspark` and `dfly`.
+- From v0.34.0, a KV block has 64 tokens by default, not 16.
+- The four spec-decode counters are the same. v0.35.0 adds `vllm:spec_decode_num_verified_tokens` and its per-position form.
+- The GKD and Distillation defaults are the same, but `pad_to_multiple_of` in `DistillationConfig` is `"auto"`.
+- Move the two pins together. TRL 1.20.0 accepts vLLM up to 0.35.x, but not v0.36.0.
+
+The lab keeps its pins:
 
 - vLLM v0.30.0: the `--speculative-config` fields `method`, `model`, `num_speculative_tokens`,
   `draft_sample_method` (its default is `"greedy"`) and `draft_tensor_parallel_size`. The `draft_model` vocabulary

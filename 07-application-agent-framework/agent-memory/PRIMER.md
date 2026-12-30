@@ -1,9 +1,9 @@
 # Agent memory: what an agent remembers, how it is written, retrieved, consolidated and forgotten
 
-*Layer 07 of the stack (the agent itself). We did a check of the facts on 26 September 2026 against upstream sources. The sources are
-generative_agents, LongMemEval, LoCoMo, mem0, Letta, Graphiti, LangMem, google/adk-python, cognee, pgvector, vLLM v0.30.0, SQLite and the
-OpenTelemetry GenAI conventions. The section "Sources" lists the clones. If it was not possible to examine a product fact against the live
-docs of the vendor, the fact has the mark `(verify)`. The dated Verify list is at the end.*
+*Layer 07 of the stack (the agent itself). We did a check of the facts on 26 September 2026 against upstream sources, and a second check on 27
+December 2026. The sources are generative_agents, LongMemEval, LoCoMo, mem0, Letta, Graphiti, LangMem, google/adk-python, cognee, pgvector, vLLM
+v0.30.0, SQLite and the OpenTelemetry GenAI conventions. The section "Sources" lists the clones. If it was not possible to examine a product fact
+against the live docs of the vendor, the fact has the mark `(verify)`. The dated Verify list is at the end.*
 
 *Every formula names the function in [`memory-core`](memory-core/) (package `memcore`) that computes it. The times are outputs of a roofline
 model, labelled SIMULATED. The prices are list prices with a date `(verify)`. The computations of this primer download nothing. The detailed lab is
@@ -225,6 +225,8 @@ multi-tenancy, sharding, replication, storage tiers").
 
 pgvector shows why a filter after the search is dangerous at scale. "If a condition matches 10% of rows, with HNSW and the default
 `hnsw.ef_search` of 40, only 4 rows will match on average" (pgvector README, 0.8.6). Thus use a partition, or use the iterative scans of pgvector (§9).
+The quotation is about scans that stop after `ef_search` candidates, the default before pgvector 1.0. Version 1.0.0 (2026-12-08) sets
+`hnsw.iterative_scan` to `strict_order`. Then a filtered scan continues until it has sufficient rows or gets to a scan limit (verify).
 
 **Similarity alone is not sufficient.** memcore embeds with the crc32 **hashing embedder** of `ragkit`, which `memcore.store.HashingEmbedder`
 implements again (1,024 buckets, one per `crc32(token) % 1024`, L2-normalised). This embedder is lexical, deterministic and offline.
@@ -315,6 +317,9 @@ LongMemEval (Wu et al., ICLR 2025, code MIT) marks abstention with an `_abs` suf
 type to judge the answers. LoCoMo (Maharana et al., ACL 2024) numbers its QA categories 1 multi-hop, 2 temporal, 3 open-domain, 4
 single-hop, 5 adversarial. These numbers are an inference from its evaluation code. Also, a comment in that code lists the names in a
 different order. Its data is **CC BY-NC 4.0**, so the repository bundles none of it (verify both).
+
+Two papers of 2026 go further (from search extracts, verify). LongMemEval-V2 (arXiv 2605.12493) tests what an agent learns from web-agent
+histories of 25M to 115M tokens. In a second paper (arXiv 2610.24671), no explicit memory system beat the best retrieval over the raw history.
 
 A strict template reader (`memcore.harness.read_answer`) answers from what retrieval packed into the budget. It gives the newest value of
 the slot in the question, valid at the as-of date if there is one. If there is no such value, it gives "I don't know". Thus each miss is a
@@ -420,6 +425,10 @@ tail           : [system][history ........][memory_t][user_t]   ADK's PreloadMem
 These numbers are for a **self-hosted engine**. In vLLM, caching starts at the first full block. The lost hits cost prefill time on your own
 GPUs (SIMULATED, in "What a turn costs"). A hosted API bills differently ("What a turn costs").
 
+The table is for 16-token blocks, the default of the pinned vLLM v0.30.0. From v0.34.0 (November 2026) the default block is 64 tokens, and
+`--block-size 16` gives the old unit (verify). With `block_size=64`, `hits_per_turn` gives 87.7%, 57.9%, 87.2% and 71.5% over 8 turns, in the
+order of the rows. The uncached tokens at turn 8 become 88, 1,576, 104 and 616. The ranking of the layouts does not change.
+
 You can calculate each hit count by hand from the rules. At turn $t \ge 2$, the cache holds 2,000 tokens with memory before the history,
 $2{,}544 + 160(t - 2)$ with the pinned layout and $2{,}000 + 160(t - 2)$ with memory at the tail. In memory-core notebook 03, exercise 3.2
 makes you calculate them. Memory before the history is the only layout whose damage **increases** with the conversation. The uncached part
@@ -444,7 +453,7 @@ asks for at most three facts, sorted, byte-identical across turns. The block bec
 again at each turn.
 
 ADK already uses the tail layout for preloaded memory. It puts the memory "at the current-turn boundary … before the latest ordinary user
-batch" (`google/adk-python` `models/llm_request.py`, ADK 2.10.0, verify). Thus the memory never goes into a reusable prefix.
+batch" (`google/adk-python` `models/llm_request.py`, ADK 2.10.0, the same in 2.17.1, verify). Thus the memory never goes into a reusable prefix.
 
 ### What a turn costs
 
@@ -474,14 +483,14 @@ $$
 `memcore.budget.call_cost` calculates the price of a call with a dated table. Take the "Cost per conversation" call of §3.4 of the [scaling
 primer](../../06-gateway/scaling-admission-cost/agentic-scaling-lab/docs/01-scaling-primer.md). It has 5,000 input tokens, of which 2,700
 hit the cache, and 350 output tokens. It runs on Gemini 3.5 Flash at $1.50 / $0.15 cached /
-$9.00 per M (5 Sep 2026, verify). Its cost is **$0.007005**. This reproduces `scalelab.capacity.cost_per_call`.
+$9.00 per M (5 Sep 2026, the same price on 2026-12-27, verify). Its cost is **$0.007005**. This reproduces `scalelab.capacity.cost_per_call`.
 
 The `token_cost` of the 07.2 lab, at its illustrative Gemini 3 Flash prices, gives $0.002335 for the same shape.
 
 But a provider bills the cached rate only after a request clears its caching minimum. This minimum is **4,096 tokens** on Gemini 3.x (the
-scaling primer §5.5). The minimum applies to the request or to the shared prefix, and which one is `(verify)`. The §3.4 call of the scaling
-primer agrees with "the request". `memcore.budget.turn_cost` applies the minimum (`billed_cached`). It assumes that the cache of the
-provider hits the same prefix as the cache of vLLM.
+scaling primer §5.5, with 6,144 on 3.7 and 3.8 Flash). Google's pages give the minimum as a cache token count and, for Gemini 4, as a shared
+prompt prefix of 4,096 tokens or more. The §3.4 call of the scaling primer agrees with a minimum on the request. `memcore.budget.turn_cost`
+assumes a minimum on the request (`billed_cached`). It also assumes that the cache of the provider hits the same prefix as the cache of vLLM.
 
 Each prompt of the session in the layout table is under 4,096 tokens (3,560 at turn 8). Thus on Gemini, **the provider bills no token as
 cached, and the layout does not change the bill**. Now give the agent a 4,000-token system prompt (tools and policies). The support turn of
@@ -499,6 +508,12 @@ smaller one, because the provider caches the larger one. This is a threshold, no
 ![Dollars per 8-turn session on a hosted API against the size of the system prompt, for the four layouts, with a 4,096-token caching minimum.](figures/session-cost-vs-system-prompt.svg)
 
 *Each step down is one more turn whose prompt clears the 4,096-token minimum, so a larger system prompt can cost less. With a small system prompt, the three memory layouts cost the same. With a large one, memory before the history costs the most. `memcore.budget.hits_per_turn` and `memcore.budget.turn_cost` compute the values, and `tests/test_figures.py` pins the chart.*
+
+**Gemini 4, the current family on 2026-12-27, has implicit caching only** (the model pages and the source of ADK 2.17.1). Gemini 4 Hydrogen costs
+\$1.50 input, \$0.075 cached, \$7.50 output and, from 2027-01-12, \$1.875 for a cache write, per M (verify). Thus a cache write is not free from
+that date. On Gemini 4, the cache applies to a shared prompt prefix of 4,096 tokens or more (the caching page and the model pages,
+2026-12-25). With that rule, `before_history` gets no cached price in the 4,000-token row, because its cached prefix stays at 4,000 tokens.
+The minimum of Claude Opus 5.6 is 512 tokens (verify).
 
 **Extraction has a price too.** An extraction call after every turn (600 tokens in, 60 out) costs
 **$0.00144** — 72% of a cached turn-8 answer ($0.00199, pinned, 4,000-token system prompt). It is also 22% of one billed at full price
@@ -562,7 +577,10 @@ Every turn pays the tokens, and this includes "thanks". The model cannot get mor
 flight"), the words of the user name nothing in memory.
 
 **The hybrid.** A short **profile** pinned per session goes in the stable prefix (§5), and `recall` gets the rest. The profile holds the
-facts and the standing preferences that the agent always needs to know. The agent selects them by importance under a token budget.
+facts and the standing preferences that the agent always needs to know. The agent selects them by importance under a token budget. The
+platform client of mem0 got a profile of this type in 2.2.0 (2026-09-23): `get_profile()` returns one record per user, in a JSON schema (verify).
+
+> **New on Google Cloud (GA, 2026-07-15, platform release notes).** Memory Bank is the managed memory of Agent Runtime (the former Vertex AI Agent Engine). It can now keep a structured profile for each scope, in a schema that you define, beside its natural-language memories. `retrieve_profiles` reads the profile without a similarity search, so it is a direct source for a pinned profile. (verify)
 
 memcore's `MemoryAgent(mode="tools" | "implicit" | "pinned")` runs all three modes on the loop of agent-core, which it implements again.
 These are the results on the harness (`memcore.harness.compare_modes`). There are 30 users. The last session asks five questions about the
@@ -632,8 +650,8 @@ in groups by slot and applies three rules (`memcore.consolidate.plan_key`):
 
    This is bi-temporal: valid time (`valid_from`/`valid_to`) plus system time (`created_at`/`superseded_at`). Graphiti names the same
    pair `valid_at`/`invalid_at` and `created_at`/`expired_at`. Its `resolve_edge_contradictions` closes a contradicted edge and does not
-   delete it (`graphiti_core`, 0.30.2). Graphiti has **no `valid_to` field**, and memcore's `valid_to` does the job of `invalid_at`
-   (verify).
+   delete it (`graphiti_core`, 0.30.2). Graphiti has **no `valid_to` field**, and memcore's `valid_to` does the job of `invalid_at`.
+   Graphiti 1.0.1 (2026-12-17) keeps this logic, and each call must now name its partition key, the group ID (verify).
 3. **The job puts a flag on a weaker contradiction** and never applies it. Take the statements Lisbon (user, day 1), Porto (user, day 4), porto (user, day
    5) and Madrid (inferred, day 6). `plan_key` returns a plan to Lisbon valid day 1–4, Porto from day 4 with two pieces of evidence,
    and a flag on Madrid. If an Oslo from the source `human` is on file, the job puts a flag on each user statement instead.
@@ -753,6 +771,11 @@ mem0's `delete` is a warning. It removes the vector, but it writes the old text 
 verify). Also, embeddings are the data. It is possible to invert a vector of a deleted text ([embeddings primer
 §15](../retrieval-rag/embeddings-lab/docs/primer.md) "Security and governance").
 
+ADK has `delete_memory()` in its base memory service from 2.13.0 (2026-10-22), but each service must implement it. In 2.17.1, the in-memory
+service does this and the Memory Bank service does not (verify). Do a test of the call on the service that you use.
+
+> **New on Google Cloud (in the SDK, stage not confirmed, checked 2026-12-27).** Memory Bank can have one TTL for each path: memories that you create, that it generates, and that it updates. It also keeps a revision of each change, for 365 days by default, and a revision holds the earlier text. After a deletion, the revisions of the memory stay accessible for 48 hours at most (the page "Memory revisions", 2026-12-23). A rollback can recover the memory in that period, so your deletion policy must include it. (verify)
+
 ## 8. Tenancy, trust and memory poisoning
 
 **Memory turns a one-off injection into a standing one.** Tool output or a web page (the untrusted input of the sandboxed-execution primer,
@@ -809,22 +832,24 @@ In memcore, each agent serves one principal. `recall` has no user argument, and 
 search. `memcore.agent.fence()` puts recalled memory between `<<<MEMORY …>>>` and `<<<END MEMORY>>>`, with a standing instruction. It
 escapes any delimiter inside the memory. Thus a stored `<<<END MEMORY>>>` cannot close the block.
 
+> **New on Google Cloud (IAM change, 2026-12-07, platform release notes).** The broad predefined roles of the platform, except the administrator role, no longer give access to the memories and the sessions of an agent. An agent with its own service account must have a narrow role, for example `roles/aiplatform.memoryUser` or `roles/aiplatform.sessionUser`, or a custom role. Agents on Agent Runtime with Agent Identity or the default service agent do not change.
+
 Audit events use the field names of the identity lab's `AuditEvent` (`event_type`, `agent`, `authority`, `user`, `tool`, `decision`,
 `reasons`, `args_hash`, `result_hash`, `provenance`, `session_id`, `invocation_id`). They add the new event types `memory.write`,
 `memory.read` and `memory.forget`, and the lab's `args_digest` (sha256 of canonical JSON, 16 hex). The GenAI conventions of OpenTelemetry
 now define memory operations: `gen_ai.operation.name` = `search_memory`, `create_memory`, `update_memory`, `delete_memory`, …, and
-`gen_ai.memory.*` attributes. All of these are in development (verify). The query text and the records are opt-in, because they are
+`gen_ai.memory.*` attributes. All of these are in the tagged release v0.1.0, with the stability `development` (verify). The query text and the records are opt-in, because they are
 sensitive.
 
 **The shared prefix cache is a tenant boundary too.** One vLLM instance that serves many tenants shares KV blocks across anyone who sends
 the same prefix. TTFT shows a hit. vLLM's `cache_salt` goes into the hash of the first block only, and the chain carries it. The
 vllm-internals primer explains this in [§4.3 "Block hashes: a chain over the
 prefix"](../../04-inference-engine/vllm-internals/vllm-internals-primer.md). With salts, a tenant's repeated 64-token prompt hits 48 tokens
-and another tenant sending the same prompt hits 0 (`memcore.budget.PrefixCache`).
+and another tenant sending the same prompt hits 0 (`memcore.budget.PrefixCache`). With the 64-token blocks of v0.34.0 and later, both hit 0, and a repeated 65-token prompt hits 64.
 
 The salt must be secret and per tenant. `memcore.budget.cache_salt(secret, tenant, epoch)` is an HMAC-SHA256 of the tenant under a
 server-side secret, 32 hex. A salt made of the name of the tenant is easy to guess. Thus anyone who can send requests can probe the cache of
-that tenant. Also, vLLM refuses a salt such as `acme/alice` outright. The `validate_cache_salt` of vLLM v0.30.0 permits at most 128
+that tenant. Also, vLLM refuses a salt such as `acme/alice` outright. The `validate_cache_salt` of vLLM v0.30.0, and of v0.36.0, permits at most 128
 characters (its schema says 1,024) and no `@`, `/`, `\` or NUL (verify).
 
 The salt is per tenant, not per user. The users of one tenant share the blocks of the system prompt. A salt per user also closes the timing
@@ -837,7 +862,7 @@ a deletion reaches the cache (§7).
 |---|---|---|
 | **T0**: laptop / Colab CPU / CI | All of it: the typed store, the write path, retrieval, the harness, layouts and prices, consolidation, deletion, the agent and the poisoning case (`memory-core`). SQLite with FTS5 and float32 vectors, a memory service over HTTP, and a deletion checked on the bytes of the file (`memory-lab`). A scripted model and a hashing embedder keep every number offline. | free |
 | **T0 + Docker** | Postgres + pgvector (`pgvector/pgvector:0.8.6-pg17`, verify) as the store, with the lab's `deploy/local/` compose | free |
-| **T1**: one small GPU | A real embedder (`BAAI/bge-small-en-v1.5`, 384-d, `vllm serve … --runner pooling`) on the paraphrase subset. A 0.5–1.5B chat model with tool calls (`Qwen/Qwen2.5-1.5B-Instruct`, `--enable-auto-tool-choice --tool-call-parser hermes`) and `--enable-prompt-tokens-details` for measured `cached_tokens`. Both run through the serving lab's [`deploy/any-gpu/`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/any-gpu/) (all verify). | free on Colab/Kaggle T4, ~$0.3–0.7/h rented |
+| **T1**: one small GPU | A real embedder (`BAAI/bge-small-en-v1.5`, 384-d, `vllm serve … --runner pooling`) on the paraphrase subset. A 0.5–1.5B chat model with tool calls (`Qwen/Qwen2.5-1.5B-Instruct`, `--enable-auto-tool-choice --tool-call-parser hermes`) and `--enable-prompt-tokens-details` for measured `cached_tokens`. Both run through the serving lab's [`deploy/any-gpu/`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/any-gpu/) (all verify). | free on Colab/Kaggle T4, ~$0.35–0.9/h rented |
 | **T3**: Google Cloud | Consolidation as a Cloud Run job on Cloud Scheduler. The scheduler uses an HTTP target on `run.googleapis.com/v2/.../jobs/<job>:run` with an **OAuth** token, not OIDC, because the target is a Google API. The model runs on the serving lab's Cloud Run GPU. The lab prints the commands. There is no Terraform. | pay per use |
 
 GCP is one target, never a prerequisite. T1 runs on any GPU box. Examples are a free Colab or Kaggle T4, a rented 24 GB card on RunPod, Vast
@@ -846,19 +871,40 @@ see [`COMPUTE.md`](../../COMPUTE.md).
 
 Notes on pgvector: `vector` indexes up to 2,000 dimensions (`halfvec` 4,000). The HNSW defaults are `m = 16`, `ef_construction = 64` and
 `hnsw.ef_search = 40`. `hnsw.iterative_scan` (from 0.8.0) is for filtered queries. Also, "Vacuuming can take a while for HNSW indexes"
-(0.8.6, verify).
+(0.8.6, verify). The lab pins 0.8.6. In 1.0.0, a query with a distance filter can become slower, and Postgres 13 and 14 are out (verify).
 
 **Stores and memory services**: what each source shows, dated 2026-09-26, with no prices (verify all):
 
 | Service or library | What it is | Deletion / notes |
 |---|---|---|
-| Vertex AI Agent Engine Memory Bank | Managed. Scope `{app_name, user_id}`. Operations: generate, ingest, create, retrieve by similarity. Revisions and `revision_ttl`. | through ADK's `VertexAiMemoryBankService` |
+| Memory Bank on Agent Runtime | Managed. Scope `{app_name, user_id}` in ADK. Operations: generate, ingest, create, retrieve by similarity, retrieve profiles. Revisions and `revision_ttl`. | through ADK's `VertexAiMemoryBankService`, or directly through the SDK (`client.memory_banks`, on the top-level API from 2.12.0, 2026-12-08) |
 | Amazon Bedrock AgentCore Memory | Managed. Strategies: semantic, summary, user preference, episodic, custom. Short-term events expire after 90 days by default. | `bedrock-agentcore` SDK 1.23.1 |
 | Anthropic memory tool | `memory_20250818`: `view`, `create`, `str_replace`, `insert`, `delete`, `rename` on files that the **client** stores | the SDK helper keeps paths inside `/memories` |
 | mem0 (OSS 2.2.1 / Platform) | ADD-only from 2.0.0. Graph memory is Platform-only. | `delete` keeps `old_memory` in SQLite history |
 | Zep / Graphiti | Graphiti is an open-source project (bi-temporal edges). Zep Community Edition moved to `legacy/`, and Zep Cloud is a managed service. | contradictions close edges |
 | Letta | Memory blocks (limits in characters, 100,000 default) and archival memory. The Python server is in the archive, and `letta-code` is current. | compaction at 0.9 of the window in code |
-| cognee 1.6.1 | `add`, `cognify`, `memify`, `search`. `forget(...)` is the unified deletion. | `delete` deprecated |
+| cognee 1.6.1 (1.6.19 on 2026-12-24) | `add`, `cognify`, `memify`, `search`. `forget(...)` is the unified deletion. | `delete` deprecated |
+
+### On Google Cloud
+
+Google Cloud gives this layer in two forms. The managed form is Memory Bank and Sessions on Agent Runtime. The other form is your own store in Cloud SQL or AlloyDB.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Working memory and long-term memory (§1) | Sessions keeps the events and the state of a conversation. Memory Bank keeps the long-term memories. | GA, billed from 2026-09-01 | not in a lab, only listed in the [deploy README](memory-lab/deploy/gcp/README.md) |
+| The write path (§2, §5) | Memory Bank: `generate`, `create`, and `ingest_events` with a trigger rule: an event count, an interval or an idle time | GA. `ingest_events`: 2026-07-08 (platform release notes) | not in a lab |
+| Retrieval in one partition (§3) | Memory Bank: a similarity search in one scope that must match exactly, 3 memories by default and 100 at most | GA | not in a lab |
+| Your own store (§3, §9) | Cloud SQL or AlloyDB with pgvector. Cloud SQL lists 0.8.7 for PostgreSQL 13 and later (the extensions page, 2026-12-22), so set `hnsw.iterative_scan` there yourself. Agent Retrieval (the former Vector Search 2.0) has filters in the index and weighted RRF. | GA, Agent Retrieval from March 2026 | the store of [`deploy/gcp`](memory-lab/deploy/gcp/README.md) (Postgres) |
+| The context budget and the prefix cache (§5) | Implicit caching on the Gemini platform (the former Vertex AI), and explicit caches on Gemini 3.x. On your own vLLM, `cache_salt` and the block rules. | GA | [notebook 03](memory-lab/notebooks/03_memory_layouts_and_the_prefix_cache.ipynb) |
+| Consolidation (§7) | Memory Bank consolidates when it generates, and `REQUIRE_EXACT_MATCH` can limit this to memories with equal metadata. Your own job: a Cloud Run job and Cloud Scheduler. | GA, the metadata rule in the SDK | [notebook 04](memory-lab/notebooks/04_consolidation_as_a_scheduled_job.ipynb) and `deploy/gcp` |
+| Forgetting and deletion (§7) | Memory Bank: a TTL for each path, `DeleteMemory`, revisions | in the SDK, stage not confirmed | [notebook 05](memory-lab/notebooks/05_evaluate_forget_and_audit.ipynb), on your own store |
+| Tenancy (§8) | The scope of each request, and IAM roles for memories and sessions | GA, see the callout in §8 | not in a lab |
+
+Select Memory Bank when a model can decide what to keep. Select your own tables when your code must decide each write, keep the quarantine and prove
+a deletion. The extraction costs more than the store. Memory Bank bills \$0.30 per GiB-month and
+\$0.085 per 1 million writes or 3 million reads, and it bills the model tokens separately (§5).
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -1017,29 +1063,34 @@ verified token, and the audit log records every read, write and forget."
 
   The serving-engine primer §5, `minengine.kv`, `minengine.perf`. vllm-serving-lab notebook 04. The vllm-internals primer §4.3. `capacity.py`.
   The sandboxed-execution primer §1.
+- **Read again on 2026-12-27**, libraries: pgvector 1.0.0, graphiti-core 1.0.1, vLLM v0.36.0, google-adk 2.17.1, mem0 2.2.1, the GenAI conventions v0.1.0.
+  For Google Cloud: the `google-cloud-aiplatform` SDK 2.13.0, the Memory Bank protos, the price pages and the documentation pages that this primer names.
 
 ---
 
 ## Verify list
 
-Dated 26 September 2026. Examine each of these again before you rely on it.
+Dated 26 September 2026. Examine each of these again before you rely on it. A second check (27 December 2026) found four changes: the vLLM
+block size, the pgvector iterative scans, Graphiti 1.0 and the Gemini 4 cache rules. The labs keep their pins.
 
 | Fact | Status here |
 |---|---|
 | Generative agents' paper form: weights 1, recency 0.995 per sandbox hour. Focal questions from "the 100 most recent" records (the code: the events after the last reflection). The 150 trigger in both. | Paper only (arXiv blocked). We read the code form from the repo. |
 | mem0 ADD-only from 2.0.0 (2026-04-14). `delete` writes `old_memory` to SQLite history. Vendor LoCoMo/LongMemEval scores. | mem0 repo and docs at 2.2.1. The scores are vendor numbers. |
-| LongMemEval per-type counts and dataset licence, LoCoMo category numbers | We read the code. The counts are from the paper, and the dataset card was not reachable. |
-| Graphiti field names (`valid_at`, `invalid_at`, `expired_at`). `rrf` = `1 / (rank + 1)`, k = 0 in ragkit's convention. | graphiti-core 0.30.2 source |
-| ADK 2.10.0: `PreloadMemoryTool` runs every request, queries with the user message, inserts at the turn boundary | We read the source. We did not examine the behaviour of managed Memory Bank (regions, quotas, prices). |
+| LongMemEval per-type counts and dataset licence, LoCoMo category numbers. LongMemEval-V2 and arXiv 2610.24671. | We read the code. The counts are from the paper, and the dataset card was not reachable. The two papers of 2026 are only from search extracts. |
+| Graphiti field names (`valid_at`, `invalid_at`, `expired_at`). `rrf` = `1 / (rank + 1)`, k = 0 in ragkit's convention. | graphiti-core 0.30.2 source, the same in 1.0.1 |
+| ADK 2.10.0: `PreloadMemoryTool` runs every request, queries with the user message, inserts at the turn boundary | We read the source. The same in 2.17.1, which also has a public `SqliteMemoryService` (from 2.11.0) and an experimental MongoDB service (from 2.13.0). We did not examine the behaviour of managed Memory Bank (regions, quotas). |
 | LangMem tool and manager names. Deletes are off by default. | langmem 0.0.30 source |
 | Letta: Python server archived, block limits in characters, compaction at 0.9 of the window | archive branch source |
-| vLLM v0.30.0: `cache_salt` ≤ 128 characters without `@ / \` or NUL, first block only. No eviction by salt, only the dev-mode `/reset_prefix_cache` (whole cache, `{"success": bool}`). `cached_tokens` needs `--enable-prompt-tokens-details`. `--runner pooling`, no `--task`. | tag v0.30.0 source |
+| vLLM v0.30.0: `cache_salt` ≤ 128 characters without `@ / \` or NUL, first block only. No eviction by salt, only the dev-mode `/reset_prefix_cache` (whole cache, `{"success": bool}`). `cached_tokens` needs `--enable-prompt-tokens-details`. `--runner pooling`, no `--task`. Default block: 16 tokens, and 64 from v0.34.0. | tag v0.30.0 source, and tag v0.36.0 for the block and the salt |
 | Qwen2.5 tool calls with `--tool-call-parser hermes`. Model sizes and licences (Qwen2.5-1.5B-Instruct, bge-small-en-v1.5). | vLLM docs. The Hugging Face cards were not reachable. |
-| pgvector 0.8.6: index dimension limits, HNSW defaults, iterative scans from 0.8.0, Docker tags | pgvector repo |
+| pgvector 0.8.6: index dimension limits, HNSW defaults, iterative scans from 0.8.0 and on by default in 1.0.0, Docker tags | pgvector repo, tags v0.8.6 and v1.0.0 |
 | SQLite FTS5 `secure-delete` from 3.42.0. Colab's SQLite version. | The test has the date 2023-02-17. We did not examine the release. The lab does a check for the feature. |
-| Gemini 3.5 Flash $1.50 / $0.15 / $9.00 per M (5 Sep 2026). Gemini 3 Flash illustrative $0.50 / $0.05 / $3.00. The 4,096-token caching minimum on Gemini 3.x, and if it applies to the request or the shared prefix. That the provider caches the same prefix as vLLM. | From the scaling primer and the 07.2 lab. The last two are assumptions of our model. |
+| Gemini 3.5 Flash $1.50 / $0.15 / $9.00 per M (5 Sep 2026). Gemini 3 Flash illustrative $0.50 / $0.05 / $3.00. The 4,096-token caching minimum on Gemini 3.x. That it applies to the request. That the provider caches the same prefix as vLLM. | From the scaling primer and the 07.2 lab. The last two are assumptions of our model. Google's pages give the minimum as a cache token count and, for Gemini 4, as a shared prompt prefix. |
 | L4 121 TFLOP/s bf16 dense, 300 GB/s. H100-SXM 989 TFLOP/s, 3.35 TB/s (roofline inputs). | datasheet values as in `minengine.perf` |
-| OTel GenAI memory operations and `gen_ai.memory.*` attributes | unreleased, stability `development` |
+| OTel GenAI memory operations and `gen_ai.memory.*` attributes | tagged in v0.1.0, stability `development` |
 | Cloud Scheduler to Cloud Run job with an OAuth token. That `roles/run.invoker` is sufficient for `jobs.run`. | We read the samples. We did not examine the role. |
-| Managed services: Memory Bank, AgentCore Memory, Anthropic memory tool, mem0 Platform, Zep Cloud, Letta Cloud | SDK and repo sources only, no prices |
+| Managed services: Memory Bank, AgentCore Memory, Anthropic memory tool, mem0 Platform, Zep Cloud, Letta Cloud | SDK and repo sources only, no prices (Memory Bank: the next row) |
+| Memory Bank: price from 2026-09-01, profiles, trigger rules, TTL paths, 365-day revisions, 48 hours after a deletion, 3 and 100 memories. The IAM change of 2026-12-07. pgvector 0.8.7 on Cloud SQL. | Price page, SDK and protos. On 2026-12-27 we read the platform release notes on `docs.cloud.google.com`. They give GA for the profiles from 2026-07-15 and for `ingest_events` from 2026-07-08, and they give the IAM change. The page "Memory revisions" gives the 48 hours, and the Cloud SQL extensions page gives the pgvector version. A deletion adds a revision, and the revisions stay accessible for 48 hours at most. The revisions page does not say when Memory Bank erases the data. The Vertex AI release notes of 2025-11-07 give a Preview for the revisions. No later entry names their stage, and the page "Memory revisions" has no Preview label. The GA note of `ingest_events` includes the revision settings of ingested events. |
+| Gemini 4: implicit caching only, prices, cache-write price from 2027-01-12. The minimum for a cache hit: a shared prompt prefix of 4,096 tokens. The 512-token minimum of Claude Opus 5.6. | ADK source, price page and Anthropic's caching page. For the Gemini 4 cache rules: Google's caching page and model pages on `docs.cloud.google.com` (2026-12-25). |
 | AgentPoison, MINJA, PoisonedRAG headline rates and venues | Not examined (papers unreachable). |

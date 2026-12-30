@@ -43,13 +43,12 @@
 # [`../../PRIMER.md`](../../PRIMER.md).
 
 # %%
-import json, os, tempfile, urllib.request
+import json, os, tempfile, time, urllib.request
 from memlab import env, harness as H
 from memlab.audit import AuditLog, read_json_lines
 from memlab.consolidate import ConsolidationJob
 from memlab.deletion import DeletionReport, residue
 from memlab.embedders import get_embedder, OpenAIEmbeddings
-from memlab.extract import ts_of
 from memlab.fakeserver import FakeLLMServer
 from memlab.llm import ChatClient
 from memlab.memory import LocalMemory
@@ -208,7 +207,8 @@ store.add(MemoryRecord("acme", "u1", f"Summary of week 37: the user shared their
                        "planned a trip.", source="consolidation", trust="user", provenance=[ep["id"]],
                        deletion_key="acme/u1/summary-2026-W37"))
 job = ConsolidationJob(store, worker="weekly")
-print(job.run("acme", "u1", ts_of("2026-09-01"), ts_of("2026-12-01")).line())
+now = time.time()                 # the service stamps a record with the wall clock: the window must end after now
+print(job.run("acme", "u1", now - 7 * 86400, now + 60).line())
 eval_set = [{"id": "g1", "input": "What is my address?", "expected": ADDRESS, "user": "acme/u1"},
             {"id": "g2", "input": "What is my employer?", "expected": "Globex", "user": "acme/u1"}]
 fake = FakeLLMServer(enable_prompt_tokens_details=True)

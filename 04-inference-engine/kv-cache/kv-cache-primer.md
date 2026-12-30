@@ -135,7 +135,9 @@ Six times larger per token, for a model only 1.6× bigger. That gap is the effec
 
 To know the size is one task. To allocate the memory is a different task. The simple implementation reserves contiguous memory for `max_sequence_length` tokens per request, at the start. It does this because the cache grows during generation, and you do not want to reallocate the memory in the middle of the stream. But a request that has a 4K output setting and stops after 200 tokens wastes 95% of its reservation. In early serving stacks, the measured waste was 60–80%.
 
-**PagedAttention** (the idea behind vLLM) takes the virtual-memory method of operating systems. The engine divides the cache into fixed-size blocks — say 16 tokens each. It allocates the blocks on demand and stores them non-contiguously. A block table for each request maps logical positions to physical blocks.
+**PagedAttention** (the idea behind vLLM) takes the virtual-memory method of operating systems. The engine divides the cache into fixed-size blocks — say 16 tokens each. It allocates the blocks on demand and stores them non-contiguously. A block table for each request maps logical positions to physical blocks. Sixteen tokens was the default of vLLM until v0.33.0. From v0.34.0 (November 2026), the default is 64 tokens (verify).
+
+Also from v0.34.0, vLLM on CUDA commits the GPU memory for this pool after the warm-up. Before the warm-up, it reserves only the addresses (verify).
 
 ![A contiguous reservation wastes 95% when the request stops after 200 tokens, and PagedAttention maps the blocks of each request through a block table.](figures/paged-blocks-vs-contiguous.svg)
 
@@ -157,7 +159,7 @@ The techniques are in the approximate order of how universally models use them:
 
 **Grouped-query attention (GQA) / multi-query attention (MQA).** The model keeps all the query heads, but each group of query heads shares one K/V head. Llama 3 8B has 32 query heads and 8 KV heads — a 4× cache reduction. MQA goes further, to a single shared KV head. The loss of quality is small. This technique is now standard.
 
-**KV quantization.** Store the cache in fp8 or int8 instead of fp16 — 2× smaller and 2× less bandwidth per token. int4 is possible with more care. Keys are usually more sensitive to quantization than values.
+**KV quantization.** Store the cache in fp8 or int8 instead of fp16 — 2× smaller and 2× less bandwidth per token. int4 is possible with more care. Keys are usually more sensitive to quantization than values. vLLM v0.30.0 and v0.36.0 (2026-12-24) also accept types of 3 and 4 bits for the cache. Examples are NVFP4 and TurboQuant. This primer did not check their accuracy (verify).
 
 **Multi-head latent attention (MLA).** This is the method of DeepSeek. The model compresses K and V into a small, shared, low-rank latent vector, and reconstructs them when it needs them. MLA compresses much more than GQA. MLA uses a small quantity of extra compute to save a large quantity of memory.
 
@@ -167,7 +169,7 @@ The techniques are in the approximate order of how universally models use them:
 
 **Cross-layer sharing.** Adjacent layers share cache entries. The model does not store one set for each layer.
 
-**Offloading.** Move cold cache blocks to host RAM or NVMe, and move them back on demand. Offloading gives more capacity, but it costs latency over PCIe.
+**Offloading.** Move cold cache blocks to host RAM or NVMe, and move them back on demand. Offloading gives more capacity, but it costs latency over PCIe. HiSparse in vLLM is a form for models with sparse attention, and its design page at v0.36.0 calls it "experimental". The host holds the full cache, and the GPU holds the active tail and a hot set (verify).
 
 ---
 
@@ -205,12 +207,13 @@ Three consequences to keep in mind:
 
 ## Verify list (dated 2026-09-26)
 
-This primer states these product facts and paper facts. The sizes on this page are calculations from them.
+This primer states these product facts and paper facts. The sizes on this page are calculations from them. A second check on 2026-12-27 compared the vLLM facts with the source of v0.36.0. The default block size changed, and vLLM now commits the pool after the warm-up.
 
 | Item | Value used | Why it needs checking |
 |---|---|---|
 | H100 peak and bandwidth (§3) | ~1,000 TFLOP/s dense fp16 (989 on the datasheet), 3.35 TB/s HBM (SXM), 80 GB | The datasheet. PCIe and NVL parts are different. |
 | Llama 3 8B shape (§4, §6) | 32 layers, 32 query heads, 8 KV heads, head_dim 128, ~16 GB of fp16 weights | the model's `config.json` |
 | Llama 2 13B shape (§4) | 40 layers, 40 KV heads (full MHA), head_dim 128 | the model's `config.json` |
-| Fragmentation (§5) | 60–80% waste in early serving stacks, under 4% with paging, 16-token blocks | PagedAttention paper and vLLM's default block size |
+| Fragmentation (§5) | 60–80% waste in early serving stacks, under 4% with paging, 16-token blocks | PagedAttention paper and vLLM's default block size: 16 until v0.33.0, 64 from v0.34.0 |
+| Cache types below 8 bits, HiSparse (§6) | in vLLM v0.36.0 (2026-12-24) | read in the source and the design page, not run |
 | Decode intensity (§3) | ${2g/b}$ FLOP/B: 1 for fp16 MHA, 4 for Llama 3 8B's GQA | The FlashAttention deep dive derives it. Kernels that pack a GQA group reach it. Other kernels do not. |

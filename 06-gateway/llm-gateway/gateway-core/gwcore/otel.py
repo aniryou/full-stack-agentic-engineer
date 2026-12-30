@@ -11,7 +11,8 @@ import json
 import random
 
 PINNED = "open-telemetry/semantic-conventions v1.41.0 (the last release that defines GenAI; verify)"
-# The names shared by v1.41.0 and semantic-conventions-genai main e57c543 -- the 07.2 lab's tracing.py uses the same.
+# The names shared by v1.41.0 and semantic-conventions-genai v0.1.0 (2026-11-21, the first release of the repository
+# that defines GenAI now; still "development") -- the 07.2 lab's tracing.py uses the same.
 OPERATION_NAME, REQUEST_MODEL, REQUEST_STREAM = "gen_ai.operation.name", "gen_ai.request.model", "gen_ai.request.stream"
 PROVIDER_NAME, RESPONSE_MODEL, RESPONSE_ID = "gen_ai.provider.name", "gen_ai.response.model", "gen_ai.response.id"
 FINISH_REASONS, TIME_TO_FIRST_CHUNK = "gen_ai.response.finish_reasons", "gen_ai.response.time_to_first_chunk"
@@ -19,7 +20,8 @@ INPUT_TOKENS, OUTPUT_TOKENS = "gen_ai.usage.input_tokens", "gen_ai.usage.output_
 CACHE_READ, REASONING = "gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.reasoning.output_tokens"
 CONVERSATION_ID, SERVER_ADDRESS, ERROR_TYPE = "gen_ai.conversation.id", "server.address", "error.type"
 TOOL_NAME, TOOL_CALL_ID = "gen_ai.tool.name", "gen_ai.tool.call.id"
-# Where the two disagree we default to the released names and keep the map (verify on every upgrade).
+# Where the two disagree we default to the v1.41.0 names, as LiteLLM 1.115.1 and Agent Router 1.3.0 do, and keep the map.
+# The map keeps its first name, but v0.1.0 has released these renames (read 2026-12-27; verify on every upgrade).
 CACHE_CREATION, TOKEN_USAGE, TOKEN_TYPE = "gen_ai.usage.cache_creation.input_tokens", "gen_ai.client.token.usage", "gen_ai.token.type"
 RENAMED_ON_MAIN = {CACHE_CREATION: "gen_ai.usage.cache_write.input_tokens",
                    TOKEN_USAGE: "gen_ai.client.inference.usage.* counters + gen_ai.client.inference.operation.* histograms"}

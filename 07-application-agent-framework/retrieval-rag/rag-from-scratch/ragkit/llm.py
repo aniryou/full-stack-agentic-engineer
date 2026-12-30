@@ -61,16 +61,18 @@ def extractive_answer(query: str, contexts: list[str], embedder=None) -> str:
 
 
 def complete(prompt: str, system: str = "", *, model: str | None = None,
-             max_tokens: int = 512, temperature: float = 0.0,
+             max_tokens: int = 2048, temperature: float = 0.0,
              contexts: list[str] | None = None, query: str = "",
              embedder=None) -> str:
     """Return a completion. Tries a real API, else extractive fallback.
 
     Pass `contexts` and `query` so the fallback has something to extract from;
-    the real-API path uses `prompt`/`system` and ignores them.
+    the real-API path uses `prompt`/`system` and ignores them. `model`
+    overrides the default model of either API. `temperature` reaches only the
+    OpenAI path: the `anthropic` SDK (2.25.0) has no such argument.
     """
     if os.getenv("ANTHROPIC_API_KEY"):
-        return _anthropic(prompt, system, model, max_tokens, temperature)
+        return _anthropic(prompt, system, model, max_tokens)
     if os.getenv("OPENAI_API_KEY"):
         return _openai(prompt, system, model, max_tokens, temperature)
     return extractive_answer(query or prompt, contexts or [], embedder=embedder)
@@ -85,13 +87,19 @@ def available() -> str:
     return "extractive-fallback (offline)"
 
 
-def _anthropic(prompt, system, model, max_tokens, temperature):  # pragma: no cover
+def _anthropic(prompt, system, model, max_tokens):
     import anthropic
+    # Default model checked 2026-12-27; nobody called the API (verify).
+    # claude-3-5-haiku-20241022, the earlier default, retired on 2026-02-19.
+    # messages.create() of the anthropic SDK has no `temperature` argument
+    # (read in anthropic 2.25.0 on 2026-12-27), so none is sent. A current
+    # Claude model can think before it answers, and that output counts toward
+    # max_tokens (verify): hence the low effort and the default of 2048.
     client = anthropic.Anthropic()
     resp = client.messages.create(
-        model=model or "claude-3-5-haiku-latest",
+        model=model or "claude-haiku-5-5",
         max_tokens=max_tokens,
-        temperature=temperature,
+        output_config={"effort": "low"},
         system=system or "You are a helpful, grounded assistant.",
         messages=[{"role": "user", "content": prompt}],
     )
@@ -101,6 +109,8 @@ def _anthropic(prompt, system, model, max_tokens, temperature):  # pragma: no co
 def _openai(prompt, system, model, max_tokens, temperature):  # pragma: no cover
     from openai import OpenAI
     client = OpenAI()
+    # Checked 2026-12-27: still served, but a search extract of OpenAI's
+    # deprecations page gives 2027-01-14 as its shutdown date (verify).
     resp = client.chat.completions.create(
         model=model or "gpt-4o-mini",
         max_tokens=max_tokens,

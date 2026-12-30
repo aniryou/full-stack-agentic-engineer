@@ -1,18 +1,20 @@
 # From the core concepts to Google Cloud
 
 Each module in `scalelab/` is one mechanism. This document shows where that mechanism lives in production. It also
-gives the one setting that matters most for each mechanism. Date of the fact check: 5 September 2026.
+gives the one setting that matters most for each mechanism. Date of the fact check: 5 September 2026. A second
+check on 2026-12-27 examined the models, the prices and the product stages. On that date, Google's pages call the
+platform the Gemini platform (the former Vertex AI).
 
 | Lab module | Mechanism | On Google Cloud | The setting that matters |
 |---|---|---|---|
-| `capacity.py` | tokens-per-minute demand, Little's law, the calculation of the PT size | Gemini on the Gemini Enterprise Agent Platform. Standard PayGo tiers (Flash 2 / 4 / 10 M TPM by org spend). Provisioned Throughput in GSUs by term. Global endpoints against regional endpoints (+10 %). | the tier baseline of the org, and the PT term (break-even at 75 % utilisation on a 1-year term) |
-| `model.py` (`SharedPool`) | the shared pool that answers 429 under contention | The pay-as-you-go pool of the model family. `usage_metadata.traffic_type` tells which pool served a call. | request headers `X-Vertex-AI-LLM-Request-Type: dedicated \| shared` and `X-Vertex-AI-LLM-Shared-Request-Type: priority \| flex` |
-| `model.py` (prefix cache) | cached input at 10 % | Implicit prefix caching (≥ 4,096 tokens on Gemini 3.x, 6,144 on 3.7/3.8 Flash and 3.1 Pro). Explicit caches with a TTL (`client.caches.create`). | Put the stable prefix first. Put the prompt version in the cache key. |
+| `capacity.py` | tokens-per-minute demand, Little's law, the calculation of the PT size | Gemini on the Gemini platform. Standard PayGo tiers (Flash 2 / 4 / 10 M TPM by org spend, and a tier 4 of 50 M TPM). Provisioned Throughput in GSUs by term. Global endpoints against regional endpoints (+10 %). | the tier baseline of the org, and the PT term (break-even at 75 % utilisation on a 1-year term) |
+| `model.py` (`SharedPool`) | the shared pool that answers 429 under contention | The pay-as-you-go pool of the model family. `usage_metadata.traffic_type` tells which pool served a call. | request headers `X-Vertex-AI-LLM-Request-Type: dedicated \| shared` and `X-Vertex-AI-LLM-Shared-Request-Type: priority \| flex`. For a background agent loop, the Deferred tier (0.5×, GA in November 2026) uses `service_tier="deferred"` in the Interactions API or in the ADK `RunConfig`. |
+| `model.py` (prefix cache) | cached input at 10 % | Implicit prefix caching (≥ 4,096 tokens on Gemini 3.x, 6,144 on 3.7/3.8 Flash and 3.1 Pro). Explicit caches with a TTL (`client.caches.create`). On Gemini 4, a cache read costs 5 %, and a cache write on Hydrogen and later models has a price from 2027-01-12. Gemini 4 has only implicit caching (≥ 4,096 tokens). | Put the stable prefix first. Put the prompt version in the cache key. |
 | `resilience.py` (`TokenBucket`) | a smooth request rate on the client side | A bucket per model in Memorystore (Lua script). All orchestrator instances share it. | Rate = your share of the tier baseline. Burst ≈ 6 s of refill. |
 | `resilience.py` (`backoff`, `call_with_retries`) | retries with jitter before the deadline | In your model gateway. The `google-genai` SDK retries are off by default. Keep them off, so that one place decides. | Never retry after the turn deadline. Obey `Retry-After` and add jitter to it. |
-| `resilience.py` (`CircuitBreaker`) | fail fast, send a probe, use the fallback | One breaker per model. The fallback is a different Flash model of the same family, with its own pool. Keep the model ids in configuration (3.6/3.7/3.8 Flash retire 45 days after a successor). | Cooldown 15 s. The order of the fallback models. |
-| `admission.py` | degrade levels, an in-flight cap, the rejection of excess requests | The gateway Cloud Run service. The level and the in-flight gauge are in Memorystore, so that every instance agrees. Cloud Armor rate limits per caller are in front. | `max_inflight` comes from the token budget, adjusted from load tests. Hysteresis 15 s. |
-| `loop.py` (budget) | steps / tokens / cost / deadline | The orchestrator Cloud Run service. It uses instance-based billing, so that checkpoints and compaction finish after the response. | Deadline 45 s, much less than the Pub/Sub ack deadline (600 s). |
+| `resilience.py` (`CircuitBreaker`) | fail fast, send a probe, use the fallback | One breaker per model. The fallback is a different Flash model of the same family, with its own pool. Keep the model ids in configuration. 3.6 and 3.7 Flash are short-term models that retire on 2027-01-28, and 3.8 Flash is a 12-month model (2027-09-02 or later). Google announces the retirement date of a short-term model at least 45 days before that date. | Cooldown 15 s. The order of the fallback models. |
+| `admission.py` | degrade levels, an in-flight cap, the rejection of excess requests | The gateway Cloud Run service. The level and the in-flight gauge are in Memorystore, so that every instance agrees. Cloud Armor rate limits per caller are in front. For one token budget across many agents: the token budgets of Agent Gateway (Preview, 2026-12-08) or the token quotas of Apigee. | `max_inflight` comes from the token budget, adjusted from load tests. Hysteresis 15 s. |
+| `loop.py` (budget) | steps / tokens / cost / deadline | The orchestrator Cloud Run service. It uses instance-based billing, so that checkpoints and compaction finish after the response. Spend caps on budgets (GA, 2026-10-13, verify) are the last limit, per project and service. | Deadline 45 s, much less than the Pub/Sub ack deadline (600 s). |
 | `loop.py` (`Store`, checkpoints) | a turn that you can replay | Firestore: `sessions/{id}/turns/{id}`, with atomic appends of steps (`ArrayUnion`), and a TTL policy on `expires_at`. | 1 MiB per document. ~1 sustained write/s per document. Truncate tool results in the checkpoint. |
 | `loop.py` (idempotency keys) | each write occurs one time | Redis `SET NX` markers with a 24 h TTL and the key `{turn}:{step}:{i}:{tool}:{hash(args)}` | Make the key from the arguments, not from the time. |
 | the queue (`sim.py` runs turns directly) | at-least-once delivery, the backlog as one number | A Pub/Sub push subscription with OIDC to the orchestrator. Ordering key = session id. Retry policy 10–600 s. Dead-letter after 5 attempts. | Alert on `subscription/oldest_unacked_message_age` > 30 s. |
@@ -39,6 +41,10 @@ the tool services (Cloud Run / MCP).
 
 Firestore holds sessions, turns and checkpoints. Memorystore holds streams, locks, buckets and the degrade level.
 Cloud Trace / Monitoring use `gen_ai.*` attributes. The full design is in `02-reference-architecture.md`.
+
+> **New on Google Cloud (Gemini 4, checked 2026-12-27).** Gemini 4 Hydrogen has the input price of 3.5 Flash (\$1.50
+> per M tokens). Its output price is \$7.50, against \$9.00, and its cache read costs \$0.075, against \$0.15. The lab
+> keeps 3.5 Flash, because its tests pin the plan of September 2026. (verify)
 
 ## Self-hosting the model: a vLLM fleet on Kubernetes (any cloud)
 
@@ -88,3 +94,6 @@ Thus, on each Singapore-resident path, you host the model yourself, in one of th
 - Mistral's own platform, under a direct contract.
 
 Every fetched marketplace route is APAC-resident at best.
+
+Checked 2026-12-27 (verify). This check covers the Gemini and Google Cloud rows of the first three sections. The GPU
+prices and the notes for each cloud keep the date 19 September 2026.

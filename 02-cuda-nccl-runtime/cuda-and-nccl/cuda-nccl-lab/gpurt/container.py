@@ -205,6 +205,7 @@ CUDA_MIN_DRIVER = {
     "13.3": "610.43.02", "13.4": "615",
 }
 INFERRED = {"13.4"}  # a driver *branch* only (R615, from NVIDIA's NVML binding), not a release-notes minimum
+# 2026-12-27: CUDA 13.5 is current and pairs with branch R620 (search extract, no exact minimum found, verify).
 # Minimum Linux driver for minor-version compatibility within a CUDA major. (verify)
 MIN_DRIVER_MINOR_COMPAT = {11: "450.80.02", 12: "525.60.13", 13: "580.65.06"}
 # Compute capability -> architecture and example GPUs. (verify newer entries)

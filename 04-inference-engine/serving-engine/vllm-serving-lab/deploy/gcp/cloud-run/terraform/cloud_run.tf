@@ -63,7 +63,7 @@ resource "google_cloud_run_v2_service" "vllm" {
           memory           = var.memory
           "nvidia.com/gpu" = "1"
         }
-        cpu_idle          = false # GPU instances keep CPU allocated. # VERIFY: required for GPU services
+        cpu_idle          = false # A GPU service must use instance-based billing (Cloud Run GPU page, read 2026-12-27).
         startup_cpu_boost = true
       }
 

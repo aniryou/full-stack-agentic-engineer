@@ -23,6 +23,7 @@ import math
 from dataclasses import dataclass, field
 
 # ---- prices (USD per machine-hour, on-demand, us-central1, Sep 2026 — verify) -------------------
+# Google's price page on 2026-12-27 (verify): g2-standard-4 0.7068, a3-highgpu-8g 88.49.
 ON_DEMAND_USD_H: dict[str, float] = {
     "g2-standard-4": 0.70,        # 1x L4
     "g2-standard-48": 4.0,        # 4x L4 (verify)
@@ -49,11 +50,13 @@ class CapacityOption:
     note: str = ""
 
 
+# us-central1 on 2026-12-27 (verify): Spot was 0.60 x on-demand for g2-standard-4 (0.42) and a3-highgpu-8g
+# (52.70), not 0.35. Flex-start was 0.43 x for a3-highgpu-8g (38.32) and 1.00 x for the L4. The defaults stay: the exercises are computed from them.
 OPTIONS: dict[str, CapacityOption] = {o.name: o for o in [
     CapacityOption("on-demand", 1.00, 0.90, 0.0, 0.0, None, False, False,
                    "pay-as-you-go; can be unavailable for scarce shapes (stockout)"),
     CapacityOption("spot", 0.35, 0.70, 0.0, 0.02, None, False, False,
-                   "60-91% off; reclaimed with ~30 s notice; no availability guarantee"),
+                   "60-91% off in Sep 2026, about 40% on 2026-12-27 (verify); reclaimed with ~30 s notice; no availability guarantee"),
     CapacityOption("flex-start", 0.50, 1.00, 1.0, 0.0, 168.0, True, False,
                    "DWS: queued, all-or-nothing, runs up to 7 days; discount is an assumption (verify)"),
     CapacityOption("reservation", 1.00, 1.00, 0.0, 0.0, None, True, True,

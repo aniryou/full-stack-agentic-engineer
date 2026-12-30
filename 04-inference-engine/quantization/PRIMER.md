@@ -1,6 +1,7 @@
 # Quantization for inference: number formats, calibration, kernels and the accuracy you pay
 
-*A primer for layer 04. Snapshot: September 2026. Each product fact has a date and the mark (verify). Each formula
+*A primer for layer 04. Snapshot: September 2026, with a second check of the versions, the kernel rules and the
+prices on 2026-12-27. Each product fact has a date and the mark (verify). Each formula
 has a worked number, and it names the function in [`quant-core/`](quant-core/) (package `quantcore`) that
 calculates it. `quant-core/tests/test_primer_numbers.py` calculates each such number again, and it fails if this
 file no longer gives that number. The latencies from `quantcore.cost` are **simulated** values from a roofline
@@ -229,6 +230,13 @@ The grid that wins depends on the data (`granularity.error()`, relative error, s
 On Gaussian data, an evenly spaced grid is as good as a float grid. On heavy tails, the float grid wins, because
 most values are small and E2M1 puts its codes near zero. At every distribution, the power-of-two scale of
 MXFP4 gives it a larger error than the E4M3 scale gives NVFP4.
+
+**LUT-B** goes below 4 bits. Its weights are 3-bit indices into an E4M3 codebook per 8 × 64 tile, with a scale per 32
+weights, and its activations are FP8. The tensor cores of Rubin (SM 10.7) decode it natively. Other GPUs
+only emulate it. vLLM quantizes to it online only for the experts of an MoE model (vLLM v0.36.0 documents, verify).
+
+> **New on Google Cloud (GA, 2026-11-06).** A5X has Vera Rubin GPUs. It is the first Google Cloud machine family on
+> which LUT-B is native. You get it by reservation, and no lab in this repository uses it. (verify)
 
 ### Quantization noise and outliers
 
@@ -463,13 +471,23 @@ It moves a quarter of the bytes and does exactly the BF16 math:
   the byte ratio is 16/4.125 = **3.88×** (the README's "optimal 3.87x"). The vLLM port runs from SM75, but the
   original README says SM80 (verify).
 - **Machete**. The CUTLASS mixed-input GEMM of vLLM, for Hopper only.
-- **ExLlama**. SM60+ (verify).
+- **ExLlama**. SM60+ (verify). vLLM removed it in v0.36.0 of 2026-12-24 (verify).
 
-vLLM tries its mixed-precision kernels in this order: CutlassW4A8, Machete, Marlin, Conch, Exllama, TritonW4A16,
-Humming. It logs `Selected <kernel> for <module>`. The result is the crossover of §1: W4A16 wins decode, and it
+vLLM tries its mixed-precision kernels in this order: CutlassW4A8, Machete, AllSpark, Marlin, Conch,
+Exllama, TritonW4A16, Humming. It logs `Selected <kernel> for <module>`. The result is the crossover of §1: W4A16 wins decode, and it
 ties or loses prefill. NVIDIA measured weight-only NVFP4 slower than BF16 in 10 of 12 GEMM shapes on Blackwell,
 because of the dequantize-to-BF16 fallback. In the same measurement, W4A4 beat BF16 in 9 of 12 (ModelOpt,
 2026-09-16, verify).
+
+That order and that log line are those of the pinned v0.30.0. On v0.36.0 (2026-12-24), the order is CutlassW4A8,
+Machete, Marlin, Conch, Humming, TritonW4A16. From v0.35.0 (2026-12-08), the INFO level prints one table after the load,
+"Backends selected for …". The table gives the kernel and the attention backend of each group of layers. The `Selected <kernel>` lines then need
+`VLLM_LOGGING_LEVEL=DEBUG` (verify).
+
+> **New on Google Cloud (sample of 2026-12-23).** A Google sample serves an NVFP4 checkpoint of a 26B model on an
+> endpoint of the Gemini platform (the former Vertex AI) with one L4. The container is the vLLM v0.31.0 image. An L4 has
+> no FP4 tensor cores, so NVFP4 is weight-only there: 17 GB of weights fit, but the 16-bit math makes prefill no
+> faster. (verify)
 
 ## 5. Weight-and-activation quantization
 
@@ -542,9 +560,18 @@ tensor cores multiply E2M1 directly at twice the FP8 rate.
 
 Turing and Ampere had INT4 tensor cores, but no production serving stack ran LLMs on them. NVFP4 is the first
 4-bit format that vLLM runs natively on the tensor cores. Thus it is the first 4-bit format that makes prefill
-faster in production serving. Below SM100, vLLM runs NVFP4 checkpoints weight-only (verify). The roofline model
+faster in production serving. Below SM100, vLLM runs NVFP4 checkpoints weight-only (§9, verify). The roofline model
 gives these values for Llama-3.1-8B on a B200 (`cost.table()`, SIMULATED, verify Blackwell figures). It gives a
 1,800-token prefill of 21 ms in BF16, 12 ms in FP8 and 7 ms in NVFP4.
+
+> **New on Google Cloud (GA, on Cloud Run from April 2026).** The RTX PRO 6000 Blackwell gives native NVFP4 W4A4 without
+> a B200, on a G4 VM or on Cloud Run. On Cloud Run, the service scales to zero. On 2026-12-27, its smallest instance
+> costs approximately \$3.19 per hour, of which the GPU is \$1.31. (verify)
+
+**MXFP4 weights with FP8 activations (Hopper).** The `MXFP4XFP8` preset (compressed-tensors 0.20.0 and later) has
+4-bit weights with a scale per 32 and FP8 activations with a scale per 128. Thus a Hopper GPU stores 4-bit weights and
+does FP8 math. The llm-compressor project recommends it for the experts of MoE models on Hopper. Its GLM-5.3 checkpoint
+in this scheme needs vLLM v0.32 or later (verify).
 
 **W4A4's accuracy risk is the activations.** Sixteen activations share one E4M3 scale, and the largest of them sets
 that scale. An outlier channel 30× the typical value sets that scale at 30/6 = 5 typical values per unit of the
@@ -560,11 +587,17 @@ strongly:
 - **Smoothing** (SmoothQuant, or AWQ-style scales folded into the norm). At $\alpha = 0.5$, the ordinary channels
   drop to 14.5% error, and the model recovers to 84.1%.
 - **Hadamard rotations**. They spread an outlier over its block (the SpinQuant and QuIP transforms of
-  llm-compressor, §4).
+  llm-compressor, §4). The kernels of vLLM can fuse the rotation into the quantization of the NVFP4
+  activations, on SM100 and newer. The pinned v0.30.0 uses QuTLASS kernels for this, and v0.34.0 replaced them with a
+  Humming kernel (verify).
 - **Quantization-aware distillation** (§7).
 
 Use W4A4 only after it passes an eval. In the lab's notebook 05, a model that is 100% accurate decreases to 42%
 and 51% on its two tasks with NVFP4 W4A4. With SmoothQuant, it gets 99–100% back.
+
+A published sweep shows the same on a real model. Gemma-4-26B-A4B gets 87.6 on LiveCodeBench v6 in BF16, 79.4 in plain
+NVFP4, and 85.4 in NVFP4 with GPTQ and an importance-weighted observer. Most of its scores are single runs, and the
+NVFP4 runs also use an FP8 KV cache (llm-compressor documents, 2026-11-05, verify).
 
 ### Layers kept in 16-bit
 
@@ -578,7 +611,7 @@ and 51% on its two tasks with NVFP4 W4A4. With SmoothQuant, it gets 99–100% ba
   precision handles worst.
 - **MoE routers** (`mlp.gate`). A flipped top-k choice is a discrete error.
 
-Attention itself stays in BF16 if the kernel does not quantize it. The FP8 path of FA3 also quantizes Q. "FP8
+Attention itself stays in BF16 if the kernel does not quantize it. The FP8 path of FA3 also quantizes Q (and that of FA4, §6). "FP8
 attention" can mean an FP8 KV cache with BF16 math, or FP8 matrix multiplies. The two have different error budgets
 ([FlashAttention deep dive §9.4](../flash-attention/flash-attention-deep-dive.md#94-fp8-error-sources-and-mitigations)).
 
@@ -601,6 +634,10 @@ with groups of 32 costs 5 bits per element (40,960 B per token), and 2-bit costs
 weights (the core's round memory inputs). There, the 2,000-token sessions go 43 → 87 → 140 → 234. At vLLM's
 defaults, `servelab.sizing` gives BF16 weights 2,363 KV blocks, and 4,727 with an FP8 cache (vllm-internals §4.7).
 
+Those counts are for the defaults of the pinned v0.30.0, with 16 tokens per block. From v0.34.0 (November 2026), a block
+has 64 tokens by default. On CUDA, vLLM now sizes the KV cache from the memory that it measures after the warm-up. Thus
+the counts change, but the order of the schemes does not (verify).
+
 ![KV bytes per token for Llama-3.1-8B at 16, 8, 5 and 3 bits per element, and 2,000-token sessions on an L4 with FP8 weights.](figures/kv-cache-bytes-and-sessions.svg)
 
 *Fewer KV bits per element give more 2,000-token sessions of Llama-3.1-8B on an L4 with FP8 weights: 43, 87, 140 and 234. The label under each bar gives the bits per element and the bytes per token of that KV cache dtype. `cost.Model.kv_bytes_per_token()` and `cost.sessions()` compute the values, and `tests/test_figures.py` pins the chart.*
@@ -609,8 +646,8 @@ defaults, `servelab.sizing` gives BF16 weights 2,363 KV blocks, and 4,727 with a
 context. FP8 KV takes a decode step from 17.5 ms to 11.3 ms (`cost.step_cost()`, SIMULATED).
 
 **FP8 KV and its scale.** vLLM's `--kv-cache-dtype` accepts `fp8` (= `fp8_e4m3`) and `fp8_e5m2`, plus
-per-token-head dynamic types (`int4_per_token_head`, `int8_per_token_head`, `fp8_per_token_head`) and NVFP4 on
-SM100 (verify). The static scales `k_scale` and `v_scale` come from the checkpoint. If the checkpoint does not have them, they are **1.0**.
+per-token-head dynamic types (`int4_per_token_head`, `int8_per_token_head`, `fp8_per_token_head`) and NVFP4
+(verify). The static scales `k_scale` and `v_scale` come from the checkpoint. If the checkpoint does not have them, they are **1.0**.
 Per-attention-head scales work only with the FlashAttention backend. On one synthetic decode head
 (`kvquant.synthetic_qkv()`: keys with four outlier channels of magnitude ~12, values with a shared mean), the
 attention-output error is:
@@ -638,11 +675,17 @@ token, and 2-bit 6.9% against 9.5%. The KIVI README reports 2.6× less peak memo
 At this snapshot, vLLM has these sub-8-bit KV types:
 
 - INT4 per token-head with dynamic scales,
-- NVFP4 (E4M3 scales per 16, SM100 only),
+- NVFP4 (E4M3 scales per 16, SM100 only at the pinned v0.30.0),
 - the TurboQuant variants (`turboquant_k8v4`, `turboquant_4bit_nc`, …).
 
 None of them is the per-channel-key scheme of KIVI (verify). Before you trust the keys of a system at 4 bits, find
 out which scheme it implements.
+
+**NVFP4 KV on other GPUs.** From v0.32.0 (2026-10-18), the FlashInfer backend also accepts `--kv-cache-dtype nvfp4`
+on compute capability 8.x, 9.x and 12.x. Thus an A100, an L4, an H100 and an RTX PRO 6000 can use a KV cache of
+4.5 bits per element. A T4 cannot. Off SM100, the backend does not accept `nvfp4_4over6` or a head size of 64.
+
+This rule comes from the source code, and nobody ran it here. The vLLM documents of v0.36.0 still say SM100 (verify).
 
 **Kernel conditions** decide if you can use a quantized KV cache at all. The checks of each attention backend
 (`vllm/v1/attention/backends/`) and
@@ -653,7 +696,9 @@ detail:
   FlashAttention needs SM80.
 - **A100 and L4.** `--kv-cache-dtype fp8` moves attention from FlashAttention 2 to FlashInfer. Thus a change in
   throughput does not come only from the KV dtype.
-- **H100.** FA3 handles FP8 KV, and it also quantizes Q.
+- **H100.** At the pinned v0.30.0, FA3 handles FP8 KV, and it also quantizes Q. From v0.36.0 (2026-12-24), vLLM
+  selects FA4 for the usual head sizes (64, 96, 128, 192 and 256), and it also quantizes Q. A pinned FlashAttention
+  version or `VLLM_BATCH_INVARIANT` keeps FA3 (verify).
 
 **Prefix caching with a quantized cache** works with no change. The engine names blocks by their tokens
 ([serving-engine §5](../serving-engine/PRIMER.md#5-prefix-caching)), and it uses them again in their stored form.
@@ -668,6 +713,11 @@ activations). The backward pass treats rounding as the identity inside the clipp
 estimator**). Thus the weights learn to go where rounding causes the least damage. QAT can recover much of what PTQ
 loses at 4 bits and below, at the cost of a training run (measure it per model).
 
+> **New on Google Cloud (available, checked 2026-12-27).** Google publishes QAT checkpoints of Gemma 4 as W4A16
+> compressed-tensors for vLLM, in groups of 32 (`google/gemma-4-31B-it-qat-w4a16-ct` and three smaller sizes). The
+> vLLM recipe of the 31B model gives a minimum of 20 GB of GPU memory, against 75 GB in BF16. Thus the model fits one
+> L4, with only a small space for the KV cache. (verify)
+
 Quantization-aware distillation (QAD) trains the quantized model to match the outputs of the full-precision model,
 not labels. The full-precision model is the teacher in the loss of
 [distillation §2](../../00-foundations/distillation/PRIMER.md#2-soft-targets-temperature-and-the-choice-of-divergence).
@@ -676,6 +726,9 @@ benchmark that lost 2.6 points after PTQ, with a checkpoint that went from 67 to
 verify). QAD has the same economics as the post-training stages in
 [rl-and-thinking-models §1](../../00-foundations/rl-and-thinking-models/PRIMER.md#1-from-pretraining-to-post-training):
 a low-cost post-training step on top of a large model.
+
+From 0.15.0, llm-compressor has a `QADModifier`. Its loss is on the output of each decoder block, not of the model, so
+it loads no second teacher model. The project validated it only for weight-only schemes, not for W4A4 (verify).
 
 **QLoRA is a training recipe, not a serving format.** It freezes the base model in **NF4**. NF4 is a 4-bit
 format whose 16 levels are normal-distribution quantiles, with a scale per block of 64 (QLoRA paper, verify). QLoRA trains LoRA
@@ -784,6 +837,16 @@ oneshot(model=model, recipe=QuantizationModifier(targets="Linear", scheme="FP8_D
 model.save_pretrained("Qwen2.5-0.5B-Instruct-FP8-dynamic", save_compressed=True)
 ```
 
+**The default observer changed.** A W4A16, W8A8 or NVFP4 recipe gives different weights on 0.16.0 (2026-12-17), because
+another weight observer sets the scale. In 0.14.0 the default is min-max. In 0.16.0, schemes with calibration data use
+`imatrix_mse`, but FP8 keeps min-max. Pin the version, or set `observer` in the recipe (verify).
+
+`imatrix_mse` minimises the rounding error, with each input channel weighted by its mean square. The exponent of the
+error depends on the scheme (2.8 for INT4 weights). Up to a factor, that weight is the diagonal of the Hessian of GPTQ (§4).
+
+**The cost of production.** A report in the llm-compressor documents gives one example, Qwen3-8B on one DGX Spark. FP8
+dynamic took 2 min, NVFP4 19 min and W4A16 33 min. They kept 99.8%, 96.4% and 98.1% of the MMLU score (verify).
+
 MoE models must also ignore their routers (`"re:.*mlp.gate$"`). Install llm-compressor and vLLM in **separate
 environments** (vLLM docs). The lab's notebook 01 runs these recipes at T1 on a 0.5B model. At T0, it writes the
 same layout from its own code.
@@ -849,9 +912,11 @@ each id before you rely on it).
 - **Detection.** vLLM reads `quantization_config.quant_method` and selects the method. A `--quantization` that
   does not agree with the checkpoint raises an error. Thus, for pre-quantized models, do not use the flag.
 - **Online FP8.** To quantize a BF16 checkpoint at load time, use `--quantization fp8_per_tensor`. Plain
-  `--quantization fp8` still does it at v0.30.0, but it raises an error at `main` (vLLM's `Fp8Config`). The serving
-  lab's notebook 05 uses the old form.
+  `--quantization fp8` still does it at v0.30.0, but it raises an error from v0.31.0 (vLLM's `Fp8Config`, verify).
 - **Minimum capability.** The load fails when the GPU is below the minimum of the method ("Minimum capability: …").
+- **Weight-only fallback.** Without the datapath, vLLM runs a W8A8 checkpoint as W8A16 and a W4A4 checkpoint as
+  W4A16. From v0.35.0, it logs a warning for this. `VLLM_STRICT_QUANT_SCHEME=1` forbids the fallback: startup fails,
+  or a slower kernel runs. Set it before you claim a W8A8 or W4A4 speedup (verify).
 
 | Kernel / path | Minimum | T4 (7.5) | A100 (8.0) | L4, 4090 (8.9) | H100 (9.0) | B200 (10.0) |
 |---|---|---|---|---|---|---|
@@ -865,6 +930,13 @@ each id before you rely on it).
 `quantcore.cost.supported()` encodes this table. It covers vLLM 0.30.0 and `main`, from the `get_min_capability` of
 each kernel and the scheme dispatch in `compressed_tensors.py` (verify on your version). The docs table of vLLM
 does not agree with the code on the INT4 floor. Thus trust the code and the log line. A T4 needs `--dtype half`.
+
+The minimums in this table are the same on v0.36.0 (2026-12-24, verify). For a weight-only FP8 checkpoint, v0.30.0 and
+v0.36.0 try a Humming kernel before Marlin. Thus the log of a T4 or an A100 can name a Humming kernel. The math is
+16-bit in both. For FP8 KV on an H100, v0.36.0 selects FA4, not FA3 (§6).
+
+**Other platforms**, from the vLLM v0.36.0 documents (verify). On AMD, MXFP8 is native on CDNA4 (gfx950). On Intel,
+FP8 W8A8 is native on Xe3p, and other XPUs run W8A16.
 
 **The CPU and consumer path: llama.cpp GGUF.** GGUF has block formats with an fp16 scale per 32 (`q4_0` 18 B per
 32 = 4.5 bits, `q8_0` 8.5, which `formats.bits_per_weight(4, 32)` and `(8, 32)` calculate). It also has "k-quants"
@@ -907,6 +979,12 @@ model. Then change the order for your model. The decision:
 | **Hopper** (H100, H200) | W4A16 (Machete) or FP8 | FP8 W8A8 (block or per-channel) | + FP8 KV (FA3) | the FP8 default |
 | **Blackwell** (B200, RTX PRO 6000) | NVFP4 | **NVFP4 W4A4** (with smoothing or rotation), FP8. Use NVFP4 W4A4 only after it passes an eval. | + FP8 KV (NVFP4 KV on B200/SM100 only) | There is no INT8 W8A8. W4A16 is Marlin, not Machete. |
 
+The table is for vLLM v0.30.0. From v0.36.0, FP8 KV on Hopper runs on FA4 (§6). On Hopper, `MXFP4XFP8` is an option for the experts of an MoE model (§5). From
+v0.32.0, the code of vLLM accepts NVFP4 KV on all the generations in the table, except Turing (§6, verify).
+
+`cost.choose()` selects one scheme for the full model. HIGGS, in llm-compressor 0.16.0, selects one per layer: an
+integer linear program minimises the squared error at a target average number of bits (verify).
+
 Notebook 05 works through these examples with `cost.table()` and `cost.choose()`:
 
 - **L4, Llama-3.1-8B, ≥ 48 sessions and a 1,800-token prefill ≤ 300 ms.** FP8 W8A8 with FP8 KV: 87 sessions,
@@ -930,6 +1008,10 @@ Notebook 05 works through these examples with `cost.table()` and `cost.choose()`
 **$0.132/M** (SIMULATED). That is 6.4× cheaper, not 2×. The reasons are fewer bytes per step, and a 5× larger batch
 that shares each step.
 
+On 2026-12-27, the same L4 (`g2-standard-4`, us-central1) costs \$0.71 per hour on demand and \$0.423 on Spot
+(verify). At the Spot price, the two costs are \$0.510/M and \$0.080/M. The core divides \$0.423 by the token rates before it
+rounds them (230.25 and 1,468.6 tokens/s). The ratio does not change.
+
 These results agree with the knob table of serving-engine §8. `kv_cache_dtype fp8` gives 2× KV capacity and faster
 long-context decode. `quantization` gives memory and decode speed. It gives prefill speed only for FP8 (or INT8,
 FP4) W8A8. Both cost accuracy, and both depend on the kernels that are available for each GPU.
@@ -941,12 +1023,57 @@ FP4) W8A8. Both cost accuracy, and both depend on the kernels that are available
 | §2–§6 mechanics, §10 decisions | `quant-core` notebooks 01–05 | — | — |
 | checkpoint production (§9) | the lab's numpy/torch path on a bundled small model | llm-compressor on any 16–24 GB GPU. A 0.5B model fits a free T4 (verify). | a `g2-standard-4` L4 VM (Spot) |
 | INT4 serving, INT8 W8A8 | the lab's fake server (simulated) | Colab/Kaggle T4 (free, `--dtype half`, no FP8 compute or FP8 KV) | L4 through the serving lab's Cloud Run or GKE deploy |
-| FP8 W8A8 and FP8 KV | emulation in `quantcore` | RTX 4090 on RunPod/Vast (~$0.3–0.4/hr, verify), L4 | L4 (G2, Cloud Run), H100 (A3) |
-| FP4 / NVFP4 | `formats.nvfp4()`, `cost.table()` | a rented B200 or RTX PRO 6000 (verify) | A4 (B200), G4 / Cloud Run (RTX PRO 6000, verify) |
+| FP8 W8A8 and FP8 KV | emulation in `quantcore` | RTX 4090 on RunPod/Vast (~$0.35–0.9/hr on 2026-12-27, verify), L4 | L4 (G2, Cloud Run), H100 (A3) |
+| FP4 / NVFP4 | `formats.nvfp4()`, `cost.table()` | a rented B200 or RTX PRO 6000 (verify) | G4 or Cloud Run (RTX PRO 6000), then A4 (B200) |
 
 The lab's `deploy/any-gpu/` has `docker run` recipes for each GPU generation and scheme. For GCP, it points to
 [`serving-engine/vllm-serving-lab/deploy/gcp/`](../serving-engine/vllm-serving-lab/deploy/gcp/) with a quantized
 model. There is no new Terraform.
+
+## On Google Cloud
+
+On Google Cloud, you select the machine family first, because it sets the formats that the tensor cores multiply. The
+checkpoint, the recipe and vLLM are the same as on other GPUs.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| FP8 tensor cores (§2, §5) | G2 and Cloud Run (L4), A3 (H100, H200) | GA | [`deploy/gcp`](quant-lab/deploy/gcp/) on an L4 |
+| FP4 tensor cores (§2, §5) | G4 and Cloud Run (RTX PRO 6000), A4 (B200), A4X (GB200) | GA | not in a deploy. Lab notebook [05](quant-lab/notebooks/05_fp4_and_the_blackwell_path.ipynb) has the commands. |
+| LUT-B and FP4 on Rubin (§2) | A5X (Vera Rubin) | GA 2026-11-06, by reservation | not in a lab |
+| FP8 and FP4 on a TPU (§2) | Ironwood (TPU7x) has FP8 math, but no FP4 math. TPU 8t and 8i add FP4. | Ironwood: GA, 2026-03-31. TPU 8: announced 2026-04-22, "coming soon". | not in a lab |
+| Weight-only INT4 kernels (§4) | Marlin on G2, Machete on A3 | GA | `deploy/gcp` with `SCHEME=w4a16` |
+| FP8 KV cache (§6) | FlashInfer on G2, FlashAttention on A3 (FA3 at v0.30.0, FA4 at v0.36.0) | GA | `deploy/gcp` with `KV_CACHE_DTYPE=fp8` |
+| QAT (§7) | Gemma 4 QAT checkpoints from Google | available, checked 2026-12-27 | not in a lab |
+| Accuracy (§8) | `lm_eval` against the endpoint, or as a Cloud Run GPU job | GPU jobs up to 12 h: Preview, 2026-10-30 | lab notebook [03](quant-lab/notebooks/03_measure_the_accuracy_cost.ipynb) with `QUANTLAB_URL` |
+| Checkpoint production (§9) | a Spot G2 or G4 VM, or a GKE Job as in Google's GPTQ sample | GA | [`compress.sh`](quant-lab/deploy/any-gpu/compress.sh) on a VM |
+| Checkpoint storage (§9) | Cloud Storage, with Rapid Cache (the former Anywhere Cache) in front | GA | option C of the [`tfvars` example](quant-lab/deploy/gcp/cloud-run.quantized.tfvars.example), without the cache |
+| The serving path (§9) | Cloud Run, GKE, or a Gemini platform endpoint with an upstream vLLM image | Cloud Run and GKE: GA | `deploy/gcp` for Cloud Run and GKE |
+| The choice of a scheme (§10) | GKE Inference Quickstart: measured profiles from `gcloud container ai profiles` | GA | not in a lab. `cost.table()` is the simulated form. |
+
+The next table adds the machine family to the decision table of §10. The prices are for one GPU per hour in
+us-central1 on 2026-12-27. For A3 and A4, they are the price of the 8-GPU VM divided by 8:
+
+| GPU generation | Machine family | On demand | Spot | First scheme to try |
+|---|---|---|---|---|
+| Turing | N1 with a T4. Do not start here: support ends on 2027-08-01. | not checked | not checked | W4A16 |
+| Ampere | A2 (A100 40 GB) | \$3.67 | \$2.20 | W4A16, or INT8 W8A8 for prefill |
+| Ada | **G2** (L4) | \$0.71 | \$0.42 | FP8 W8A8 with FP8 KV |
+| Hopper | A3 High (H100) | \$11.06 | \$6.59 | FP8 W8A8 with FP8 KV |
+| Blackwell | **G4** (RTX PRO 6000) | \$4.50 | \$1.78 | FP8 W8A8, then NVFP4 W4A4 after an eval |
+| Blackwell | A4 (B200) | not listed | \$5.45 | NVFP4 W4A4 after an eval |
+
+**The decision.** Start with FP8 on an L4: it needs no calibration, and G2 has the lowest price in the table. Go to G4
+when prefill is the limit and NVFP4 W4A4 passes your eval. The RTX PRO 6000 has no INT8 W8A8, but it has FP8 KV.
+Use an A4 when you need the bandwidth of a B200. It has no on-demand price, so get it on Spot, through DWS or with a
+reservation.
+
+**The route of a checkpoint.** FP8 needs no separate job: use `--quantization fp8_per_tensor` at load time. For GPTQ or
+NVFP4 on a model of approximately 8B, use a Spot G2 VM or a GKE Job. Google's sample
+(`ai-ml/llm-quantize/llm-compressor-gptq` in `kubernetes-engine-samples`) runs the W4A16 recipe of §9 on one H100. It
+writes the result to the Hugging Face Hub, not to Cloud Storage. Then put the checkpoint in Cloud Storage, and serve
+it with the serving lab's `model_source = "gcs"`.
+
+Checked 2026-12-27 (verify). Nobody ran these paths on that date.
 
 ---
 
@@ -1055,7 +1182,8 @@ Papers:
 - Frantar et al., *Marlin* (IST-DASLab/marlin README).
 
 Code and docs, read on 2026-09-26 (vLLM v0.30.0 and `main@a4eb3f25`, llm-compressor `c6fb66c`,
-compressed-tensors `47f7d42`, lm-eval `d6de816`, GPTQModel `3b2e435`):
+compressed-tensors `47f7d42`, lm-eval `d6de816`, GPTQModel `3b2e435`). Read again on 2026-12-27: vLLM v0.36.0,
+llm-compressor 0.16.0 and compressed-tensors 0.21.0.
 
 - vllm-project/vllm: `vllm/model_executor/layers/quantization/`, `kernels/linear/`, `config/model.py`,
   `config/cache.py`, `v1/attention/backends/`, `docs/features/quantization/`, at v0.30.0 and `main`.
@@ -1064,6 +1192,18 @@ compressed-tensors `47f7d42`, lm-eval `d6de816`, GPTQModel `3b2e435`):
 - ModelCloud/GPTQModel, and the NVIDIA/TensorRT-Model-Optimizer (ModelOpt) docs.
 - EleutherAI/lm-evaluation-harness (`lm_eval/api/metrics.py: mean_stderr`).
 - ggml-org/llama.cpp `ggml-common.h` and the quantize README, and openai/gpt-oss (`weights.py`, MXFP4).
+
+Google Cloud, read on 2026-12-27:
+
+- The [accelerator-optimized](https://cloud.google.com/products/compute/pricing/accelerator-optimized),
+  [Spot](https://cloud.google.com/spot-vms/pricing) and [Cloud Run](https://cloud.google.com/run/pricing) price pages.
+- On `docs.cloud.google.com`: the T4 end-of-support page (`compute/docs/eol/t4-eos`), the Cloud Run release notes and
+  the Cloud Run page on GPUs.
+- The [A5X announcement](https://cloud.google.com/blog/topics/ai-infrastructure/google-cloud-infrastructure-at-nvidia-gtc-berlin-2026)
+  and the [TPU 8 technical article](https://cloud.google.com/blog/products/compute/tpu-8t-and-tpu-8i-technical-deep-dive).
+- GoogleCloudPlatform/kubernetes-engine-samples `ai-ml/llm-quantize/llm-compressor-gptq/`, and
+  GoogleCloudPlatform/generative-ai `open-models/serving/diffusiongemma_structured_outputs/`.
+- vllm-project/vllm `recipes/models/Google/` at v0.36.0, for the memory of the Gemma 4 checkpoints.
 
 In this repo:
 
@@ -1078,8 +1218,12 @@ In this repo:
 
 Dated 2026-09-26. Each item comes from the sources in the Sources section, and it can change.
 
+A second check on 2026-12-27 compared the items with vLLM 0.36.0, llm-compressor 0.16.0 and compressed-tensors 0.21.0.
+It found the same recipes, calibration sizes, pack orders and minimum capabilities. The changes are in the items below.
+The lab keeps its pins. The check did not include the ModelOpt note and the Hub ids.
+
 - vLLM **0.30.0** (PyPI) and `main@a4eb3f25`: the `QuantizationMethods` list. `--quantization fp8` quantizes a BF16
-  checkpoint online at 0.30.0, but it raises an error at `main` (use `fp8_per_tensor`). In vLLM, bitsandbytes and GGUF
+  checkpoint online at 0.30.0, but it raises an error from 0.31.0 (use `fp8_per_tensor`). In vLLM, bitsandbytes and GGUF
   are out-of-tree plugins (`vllm-bnb-plugin` 0.0.3, `vllm-gguf-plugin` 0.0.5).
 - vLLM minimum capabilities:
   - Marlin SM75,
@@ -1090,12 +1234,27 @@ Dated 2026-09-26. Each item comes from the sources in the Sources section, and i
   - INT8 W8A8 not on compute capability ≥ 10.0,
   - MXFP4 minimum SM80,
   - FP8 KV unavailable on SM75.
+- vLLM changes after 0.30.0:
+  - 0.32.0 (2026-10-18): NVFP4 KV through FlashInfer on compute capability 8.x, 9.x and 12.x,
+  - 0.34.0 (November 2026): 64-token blocks, a KV cache sized after the warm-up, and Humming, not QuTLASS, for the
+    fused Hadamard rotation,
+  - 0.34.0 also removed `fp_quant` and the 8-bit activations of Marlin,
+  - 0.35.0 (2026-12-08): the warning for the weight-only fallback, `VLLM_STRICT_QUANT_SCHEME`, and one table of
+    backends in the log,
+  - 0.36.0 (2026-12-24): no ExLlama kernel, and FP8 and INT8 kernel names without
+    "ScaledMM" (`CutlassFp8LinearKernel`).
 - The vLLM KV-cache dtypes (`CacheDType`), among them `fp8`, `fp8_e5m2`, `*_per_token_head`, `nvfp4` (SM100 family
-  only) and `turboquant_*`. `k_scale`/`v_scale` default to 1.0. Per-head scales work only with FlashAttention. FP8
-  KV on L4/A100 selects FlashInfer, and on H100 FA3.
+  only at 0.30.0) and `turboquant_*`. `k_scale`/`v_scale` default to 1.0. Per-head scales work only with FlashAttention. FP8
+  KV on L4/A100 selects FlashInfer, and on H100 FA3 (FA4 from 0.36.0).
 - llm-compressor **0.14.0**, compressed-tensors **0.19.0**, lm-eval **0.4.13**, GPTQModel **7.5.0**, ModelOpt
   **0.47.0**, AutoAWQ 0.2.9 (deprecated): the recipe names, the defaults and the calibration sizes in the examples.
   The defaults are GPTQ `dampening_frac` 0.01 and `block_size` 128, AWQ `n_grid` 20, and SmoothQuant 0.5.
+- Other releases on 2026-12-27: GPTQModel 7.15.0 and ModelOpt 0.49.0. lm-eval and AutoAWQ did not change.
+- compressed-tensors 0.21.0 (2026-12-16) leaves the optional fields that are `None` out of `config.json`.
+- The new presets `MXFP4XFP8` and `LUTB`, the `QADModifier`, the HIGGS entry point and the default weight observers of
+  llm-compressor 0.16.0.
+- The scores of the NVFP4 sweeps (2026-11-05) and the sizes and times of the Qwen3-8B report, both from the documents of
+  llm-compressor 0.16.0.
 - The tensor names, scale shapes and INT4/FP4 pack order of compressed-tensors. The NVFP4 global scale is a
   multiplier (448 × 6 / amax). The MXFP4 scale exponent rounds up at a mantissa ≥ 1.75 (`round_to_power_2`).
   llm-compressor takes its GPTQ group scales from the weight observer before the loop.
@@ -1111,4 +1270,9 @@ Dated 2026-09-26. Each item comes from the sources in the Sources section, and i
   H100, B200, RTX PRO 6000. The RTX 4090 figures come from `servelab.GPUS`, without verification.
 - Model configs: Llama-3.1-8B/70B, Qwen2.5-0.5B/1.5B (parameters, layers, heads, vocab, tied embeddings).
 - Prices: L4 ~$0.70/hr and H100 ~$11/GPU-hr on demand in us-central1, and RTX 4090 ~$0.3–0.4/hr on Vast/RunPod.
+- Prices on 2026-12-27: the table in "On Google Cloud", and the RTX 4090 at ~\$0.35–0.9/hr. The RTX 4090 price comes
+  from search results only.
+- Google Cloud: the stages in the map of "On Google Cloud". The end of T4 support is on Google's page
+  `compute/docs/eol/t4-eos` (2026-12-17). The Cloud Run GPU jobs of up to 12 hours are in the Cloud Run release notes
+  of 2026-10-30. The Gemma 4 dates come from search results only.
 - llama.cpp k-quant sizes (Q4_K_M 4.89 bpw on Llama-3.1-8B), and the Hub ids of pre-quantized checkpoints.

@@ -80,7 +80,7 @@ curl -s localhost:8080/debug/state -H 'Authorization: Bearer dev-admin-token'   
 | `gateway/metering.py` | ~160 | Dated price rows (verify), cost from canonical usage, $/1M blended and self-hosted, ledger rows, totals, chargeback by tokens or GPU-seconds, reconciliation. |
 | `gateway/keys.py`, `store.py` | ~200 | Virtual keys with a hash at rest, a scope, a budget and revocation. Provider keys with rotation and overlap. The three sqlite tables. |
 | `gateway/guardrails.py` | ~110 | A regex screener (a labelled stand-in) and the latency of each placement: inline, parallel, held-back windows, full, shadow. |
-| `gateway/otel.py` | ~210 | Spans with the GenAI names pinned (v1.41.0 ∩ genai main), OTLP/JSON lines and read-back, OTLP/HTTP export when installed. |
+| `gateway/otel.py` | ~210 | Spans with the GenAI names pinned (v1.41.0 ∩ genai v0.1.0), OTLP/JSON lines and read-back, OTLP/HTTP export when installed. |
 | `fakes.py` | ~560 | Fake providers over HTTP in two dialects, with the special behaviours of vLLM. They have their own RPM/TPM windows, a 16-token-block prefix cache with `cache_salt`, heavy-tailed outputs, tool calls, reasoning tokens and switchable faults. Their `/metrics` use the names of vLLM. |
 | `mcp/` | ~830 | A fake authorization server and a fake MCP server. The MCP client of the gateway (discovery, CIMD, PKCE S256 with `resource`, per-principal tokens, step-up, rotation with reuse detection). DPoP proofs and nonces (ES256 with `cryptography`, or, without it, a labelled HMAC stand-in). |
 | `t1.py` | ~160 | The T1 cells of notebooks 01–04 as functions. The functions run a gateway in front of a real vLLM. They give a result the label `MEASURED` only when vLLM served it. A function stops vLLM during the run. Assertions on measured rows hold the prefix-cache rule and the salt. The `/metrics` reconciliation skips when vLLM is gone. A test runs the reconciliation and the skip offline against a stand-in. |
@@ -149,19 +149,28 @@ the facts again when you move a pin:
   - `--api-key` protects only `/v1`, `/v2`, `/inference` and `/cohere` (`GUARDED_PREFIX`). `/health`, `/metrics`
     and the rest stay open.
   - The field for reasoning text is `reasoning`.
+  - The current release is v0.36.0 (2026-12-24, read on 2026-12-27). From v0.34.0, the default KV block has 64 tokens,
+    not 16. If you move the pin, start vLLM with `--block-size 16`. If not, the block rule of notebook 03 predicts
+    an incorrect `cached_tokens`.
 - OpenAI chat completions (openai-openapi 2.3.0): `include_usage` sends a final chunk with `choices: []`, and the
   other chunks have `usage: null`. `max_tokens` is deprecated, and `max_completion_tokens` replaces it.
-  `Retry-After` is in the spec, but the `x-ratelimit-*` headers are only in prose docs.
+  `Retry-After` is in the spec, but the `x-ratelimit-*` headers are only in prose docs. On 2026-12-27, the spec also
+  documents `[DONE]` as the last frame, and an `error` frame inside a stream.
 - Anthropic Messages (anthropic-sdk-python 1.8.0): `input_tokens` does not include cache reads and writes. The list
   also covers the stream event names and 529 `overloaded_error`. Gemini (python-genai 2.25.0): `thoughtsTokenCount` is outside
   `candidatesTokenCount`.
 - OpenTelemetry GenAI: the names have the status "development". `gen_ai.usage.cache_creation.input_tokens` and
-  `gen_ai.client.token.usage` are the v1.41.0 names. The main branch of the GenAI repo renamed them (`MAIN_NAMES`).
+  `gen_ai.client.token.usage` are the v1.41.0 names. The first release of the GenAI repo, v0.1.0 (2026-11-21), has
+  new names for them (`MAIN_NAMES`). The lab keeps the older names, as LiteLLM 1.115.1 does.
   `gen_ai.provider.name` has no value for a self-hosted server. This lab selects `vllm`.
 - MCP authorization, revision **2026-07-28**: the discovery order, CIMD as SHOULD, and DCR deprecated. S256 is
   necessary, and the client refuses to continue when the authorization server does not advertise it. `resource`
   is in both requests. RFC 9207 `iss` is also part of the revision. DPoP is RFC 9449, and it is not part of the
   MCP spec. The CIMD draft rules (5 KB, no special-use addresses) come from the IETF editor's copy.
+- MCP on 2026-12-27: this revision is still the newest dated one. An experimental DPoP profile for MCP exists
+  (2026-12-01). It permits a proof age of 5 minutes, the same as the 300 s of this lab, and it makes `jti` tracking
+  optional. It also puts `dpop_signing_alg_values_supported` in the metadata of the MCP server, and the fake server of
+  this lab does not do that. Client credentials and enterprise-managed authorization are now stable extensions.
 - The prices in `gateway/metering.py` (`gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gpt-5.4-mini`,
   `claude-haiku-4-5`), dated 2026-09-26. The GPU prices in `configs/vllm.yaml` and in the deploy READMEs.
 - `vllm/vllm-openai:v0.30.0` and `Qwen/Qwen2.5-0.5B-Instruct` for the T1 path. The availability of GPUs on Colab

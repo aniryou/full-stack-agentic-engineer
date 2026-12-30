@@ -65,6 +65,8 @@ discipline. In the [curriculum's spiral](../../CURRICULUM.md#31-why-this-order),
   The GCP lab connects to the agent identity, credential broker, agent runtime and screening products of Google
   Cloud. It does this only when you set `AGENTSEC_PROFILE=gcp` and apply its Terraform. The facts about these
   products are a September 2026 snapshot. Several of the products went GA in 2026. The Verify list in §13 of the primer says what to examine again (verify).
+  The second check, on 27 December 2026, put the current stages in the table in §10 of the primer. It also moved the
+  default model to `gemini-3.8-flash` and the minimum ADK version to 2.12.0.
 - The connector scopes, guardrail fields and model names of the Mistral path are from a check in September 2026
   (verify).
 - [`llm-gateway`](../llm-gateway/README.md) (module 06.7) covers the MCP client-side authorization flow (discovery,

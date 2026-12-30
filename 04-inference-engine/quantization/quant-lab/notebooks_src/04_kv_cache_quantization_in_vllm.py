@@ -22,8 +22,9 @@
 #   independent of how you quantize the weights, and the two multiply.
 # * a **lower-cost decode step at long context**, where the KV read comes near the weight read.
 # * **conditions**: you need a backend that reads FP8 KV on your GPU. A T4 has none. On an A100 or L4, the flag
-#   *changes the attention backend* to FlashInfer, because FlashAttention 2 has no FP8 KV. An H100 uses
-#   FlashAttention 3, which also quantizes Q. A B200 uses FlashInfer. The default scales are **1.0**, unless the
+#   *changes the attention backend* to FlashInfer, because FlashAttention 2 has no FP8 KV. At the
+#   pinned v0.30.0, an H100 uses FlashAttention 3, which also quantizes Q. From v0.36.0 (2026-12-24), it uses
+#   FlashAttention 4 at the usual head sizes (verify). A B200 uses FlashInfer. The default scales are **1.0**, unless the
 #   checkpoint carries calibrated `k_scale` / `v_scale`.
 #
 # Concepts: PRIMER §6 "KV-cache quantization" ([`PRIMER.md`](../../PRIMER.md)). The backend rules are in
@@ -116,7 +117,7 @@ for g in ("T4", "A100-80GB", "L4", "H100-80GB", "B200", "RTXPRO6000"):
 # Write the rules of the `auto` / `fp8` columns in code:
 #
 # * Below sm_80, only Triton exists. Triton reads FP8 only from sm_89, so a T4 has no FP8 KV.
-# * FlashAttention needs sm_80, and it reads FP8 KV only as FA3 on sm_90.
+# * FlashAttention needs sm_80, and it reads FP8 KV only on sm_90 (as FA3 at the pinned v0.30.0, as FA4 from v0.36.0).
 # * FlashInfer (sm_80+) reads FP8, and it comes first on sm_100.
 #
 # Write `fp8_kv_backend(sm)`. It returns `"FLASH_ATTN"`, `"FLASHINFER"` or `None` for `--kv-cache-dtype fp8`.

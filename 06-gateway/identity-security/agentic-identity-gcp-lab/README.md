@@ -11,9 +11,9 @@ set `AGENTSEC_PROFILE=gcp` and apply the Terraform.
 docs/primer.md        ← start here: the primer (13 numbered sections, drillable)
 notebooks/            ← worked examples + fill-in-the-blank practice, one pair per primer topic
 solutions/            ← the practice notebooks completed, under the same file names
-src/agentsec/         ← the reference implementation (Python, ADK 2.8, MCP SDK, A2A SDK)
+src/agentsec/         ← the reference implementation (Python, ADK 2.12+, MCP SDK, A2A SDK)
 policies/             ← deny-by-default tool policy (YAML)
-infra/terraform/      ← Google Cloud infrastructure (validated with provider 8.1); infra/scripts/ for gcloud-only steps
+infra/terraform/      ← Google Cloud infrastructure (validated with provider 8.12.0); infra/scripts/ for gcloud-only steps
 tests/                ← 41 tests exercising every flow end to end through the real ADK Runner
 ```
 
@@ -67,6 +67,17 @@ Read `docs/deploy.md` for the full procedure. In short, do these steps:
 The `# VERIFY:` items in the Terraform are product details. Examine them again against the current docs before you
 rely on them.
 
+A second check on 27 December 2026 found these changes (verify):
+
+- **ADK.** The minimum version is now 2.12.0, because that release stops a leak of OAuth 2.0 secrets. The 41 tests pass
+  on 2.12.0 and on 2.17.1, the current release (2026-12-17). The tests do the consent round trip with the local broker.
+  Nobody did it with Auth Manager. From 2.17.0, a custom client that returns an access
+  token or a bare authorization code must also send `oauth2.state`.
+- **MCP SDK.** The lab keeps `mcp` below version 2. The current release is 2.4.1 (2026-12-23), and ADK accepts it from 2.9.0.
+- **Model.** The default of the `gcp` profile is `gemini-3.8-flash`. The Gemini 2.5 line passed its retirement date.
+  The Gemini 4 family is current. The model is a setting (`AGENTSEC_MODEL`), and nobody called the API on that date.
+- **Terraform.** `terraform validate` passes with provider 8.12.0. Nobody ran `terraform apply`.
+
 ## How to work through it
 
 1. Read `docs/primer.md` one time, from end to end. Each section ends with a 30-second answer in one sentence.
@@ -88,4 +99,4 @@ user ──(IdP id token)──▶ front-end ──seed session (user, scopes | 
         AuditLog: one event per decision, user + agent + authority                         └─▶ peer agent (A2A, signed card)
 ```
 
-License: Apache-2.0. A check of the product facts occurred on 5 September 2026. See `docs/sources.md`.
+License: Apache-2.0. A check of the product facts occurred on 5 September 2026, and a second check on 27 December 2026. See `docs/sources.md`.

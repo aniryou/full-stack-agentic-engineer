@@ -10,6 +10,7 @@ record is the same row; the vector is a ``vector(1024)`` column; the full-text i
   (pgvector README, 0.8.6). A per-user partition is small, so these queries scan it exactly (the CTE
   filters first); the HNSW index (m = 16, ef_construction = 64) pays only for tenant-wide searches, with
   ``hnsw.iterative_scan = relaxed_order`` (added in 0.8.0) so filtered queries keep scanning.
+  pgvector 1.0.0 (2026-12-08) turns the scans on by default as ``strict_order``; the SET is valid on both.
 * **Forgetting.** ``DELETE`` leaves dead tuples; ``VACUUM`` makes the space reusable but Postgres has no
   page-level secure delete (unverified: standard Postgres behaviour, not in pgvector's sources), so the
   bytes can stay in heap and index pages until overwritten, in WAL segments until recycled, and in

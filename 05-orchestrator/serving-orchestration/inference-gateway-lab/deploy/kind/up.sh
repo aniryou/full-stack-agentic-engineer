@@ -9,9 +9,9 @@ CLUSTER="${CLUSTER:-igw-lab}"
 NAMESPACE="${NAMESPACE:-default}"
 RELEASE="${RELEASE:-igw}"                                    # names the InferencePool and the EPP Service (igw-epp)
 GAIE_VERSION="${GAIE_VERSION:-v1.6.2}"                       # (verify) Gateway API Inference Extension: InferencePool v1 CRD
-ROUTER_VERSION="${ROUTER_VERSION:-v0.10.0}"                  # (verify) llm-d-router: InferenceObjective CRD + EPP image
+ROUTER_VERSION="${ROUTER_VERSION:-v1.1.0}"                   # (verify) llm-d-router: InferenceObjective CRD + EPP image
 ROUTER_CHART="${ROUTER_CHART:-oci://ghcr.io/llm-d/charts/llm-d-router-standalone}"
-ROUTER_CHART_VERSION="${ROUTER_CHART_VERSION:-${ROUTER_VERSION}}"   # (verify) llm-d guides use the floating channel "v0"
+ROUTER_CHART_VERSION="${ROUTER_CHART_VERSION:-${ROUTER_VERSION}}"   # (verify) the llm-d v1.1.0 guides pin the same release
 LOCAL_PORT="${LOCAL_PORT:-8081}"
 DRY_RUN="${DRY_RUN:-0}"
 

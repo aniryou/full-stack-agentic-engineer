@@ -32,8 +32,8 @@ approximate and include the exercises.
 |---|---|---|---|
 | [`kv-cache/`](kv-cache/kv-cache-primer.md) | calculate the KV bytes per token and per request, and explain why decode reads all of these bytes again at each step. The topic has a primer, a worked notebook and a practice notebook. The notebooks use numpy through kernel-core. Torch is optional in one comparison cell. | ~2 h | T0 |
 | [`paged-attention/`](paged-attention/paged-attention-primer.md) | explain fragmentation and how block tables, refcounts and copy-on-write are the solution to it. The topic has a primer, `paged_attention_minimal.py` and a practice notebook. | ~1.5 h | T0 |
-| [`flash-attention/`](flash-attention/flash-attention-primer.md) | explain tiling and online softmax from zero ([primer](flash-attention/flash-attention-primer.md)), and give the reasons for the selection of a kernel or a backend ([deep dive](flash-attention/flash-attention-deep-dive.md)). These reasons come from exact byte counts, the FA2/FA3/FA4 changes, decode kernels, paged KV and a Triton forward pass. `fa_calculators.py` calculates every number (49 tests). The topic has two notebooks: [practice](flash-attention/notebooks/flash_attention_practice.ipynb) (five exercises) and the [deep-dive companion](flash-attention/notebooks/flash_attention_deep_dive.ipynb). | ~1.5 h primer + practice, ~4 h deep dive (rough) | T0 (T1 to measure kernel times) |
-| [`kernel-core/`](kernel-core/README.md) | show in code that a KV cache changes the cost but not the output. You can also show that block tables with refcounts and copy-on-write do not change attention, and that tiled online-softmax attention is exact. You can calculate every number of the three kernel primers again. The package is `kerncore`. It uses numpy, it has kv, paged and flash parts, and it imports fa_calculators.py. It has 51 tests. | ~2 h with the kv-cache notebooks | T0 |
+| [`flash-attention/`](flash-attention/flash-attention-primer.md) | explain tiling and online softmax from zero ([primer](flash-attention/flash-attention-primer.md)), and give the reasons for the selection of a kernel or a backend ([deep dive](flash-attention/flash-attention-deep-dive.md)). These reasons come from exact byte counts, the FA2/FA3/FA4 changes, decode kernels, paged KV and a Triton forward pass. `fa_calculators.py` calculates every number (59 tests). The topic has two notebooks: [practice](flash-attention/notebooks/flash_attention_practice.ipynb) (five exercises) and the [deep-dive companion](flash-attention/notebooks/flash_attention_deep_dive.ipynb). | ~1.5 h primer + practice, ~4 h deep dive (rough) | T0 (T1 to measure kernel times) |
+| [`kernel-core/`](kernel-core/README.md) | show in code that a KV cache changes the cost but not the output. You can also show that block tables with refcounts and copy-on-write do not change attention, and that tiled online-softmax attention is exact. You can calculate every number of the three kernel primers again. The package is `kerncore`. It uses numpy, it has kv, paged and flash parts, and it imports fa_calculators.py. It has 58 tests. | ~2 h with the kv-cache notebooks | T0 |
 | [`serving-engine/`](serving-engine/README.md) | explain and simulate the engine itself. The subjects are the step loop, continuous batching, chunked prefill, KV management, prefix caching, sampling and structured output, speculative decoding, quantization, parallelism, LoRA and measurement. Then you can calculate the size of a real vLLM deployment, measure it and adjust it. The topic has a [PRIMER](serving-engine/PRIMER.md), [`mini-engine-core`](serving-engine/mini-engine-core/) (a numpy "nano-vLLM", 6 notebooks) and [`vllm-serving-lab`](serving-engine/vllm-serving-lab/). The lab has size calculations, a load generator, `/metrics`, a fake vLLM for T0, Cloud Run and GKE deploys, and 6 notebooks. | ~11 h primer + core, ~12 h lab | T0 to T1 (T2, T3 optional) |
 | [`quantization/`](quantization/README.md) | tell what INT4, FP8, NVFP4 or an FP8 KV cache gives a given model on a given GPU: decode speed, prefill speed or concurrency. You can also tell what each of them runs as on that GPU generation. You can make 4 bits accurate with GPTQ, AWQ or SmoothQuant. Then you can produce, serve and test a real quantized checkpoint. The topic has a [PRIMER](quantization/PRIMER.md) (the deep dive behind serving-engine §8), [`quant-core`](quantization/quant-core/) and [`quant-lab`](quantization/quant-lab/). The core has numpy formats, GPTQ, AWQ, SmoothQuant, KV quantization and a per-GPU cost model. The core has 5 notebooks. The lab has llm-compressor checkpoints, FP16 against INT4 against FP8 in vLLM, lm-eval with error bars, FP8 KV and the NVFP4/MXFP4 layouts. It also has a bundled small model and a fake server for T0. The lab has 5 notebooks. | ~10 h primer + core, ~9 h lab | T0 to T1 (T3 optional) |
 | [`vllm-internals/`](vllm-internals/README.md) | read the source of vLLM along the path of a request. The path goes through the process split, the token-budget scheduler, and block-hash prefix caching with its eviction order. It also goes through the calculation of the KV pool size, the model runner, the backends and the flags. The topic has a [deep primer](vllm-internals/vllm-internals-primer.md), a [source map](vllm-internals/source-map.md) with a plan to read the source, and a [notebook](vllm-internals/notebooks/01_block_hashes_and_eviction.ipynb). The notebook makes a new implementation of the parts that vLLM does in a different way. | four sessions of ~2 h (about 8.5 h) + the notebook | T0 (T1 to see it) |
@@ -58,17 +58,17 @@ serving-engine. It gives the most value next to vLLM's attention backends (vllm-
 ## Run it
 
 ```bash
-cd kernel-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q   # 51 tests, <1 s (numpy)
+cd kernel-core && python3 -m pip install -e ".[dev]" && python3 -m pytest -q   # 58 tests, <1 s (numpy)
 cd ../flash-attention
-python3 -m pip install numpy pytest && python3 -m pytest -q         # 49 tests, a few seconds (numpy)
+python3 -m pip install numpy pytest && python3 -m pytest -q         # 59 tests, a few seconds (numpy)
 cd ../serving-engine/mini-engine-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 75 tests, ~50 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 91 tests, ~50 s
 cd ../vllm-serving-lab
-python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 74 tests, ~30 s, offline
+python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 82 tests, ~30 s, offline
 cd ../../quantization/quant-core
-python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 86 tests, ~30 s
+python3 -m pip install -r requirements.txt && python3 -m pytest -q  # 95 tests, ~30 s
 cd ../quant-lab
-python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 94 tests, ~35 s, offline (one needs Terraform, else skipped)
+python3 -m pip install -e ".[dev]" && python3 -m pytest -q          # 94 tests, ~35 s, offline (six need Terraform or optional packages, else skipped)
 ```
 
 Then run `python3 -m jupyterlab notebooks` in any serving-engine or quantization directory. For the KV-cache
@@ -102,13 +102,24 @@ draft model that speculative decoding (serving-engine §7) runs. The draft model
 This layer leads to [`05-orchestrator`](../05-orchestrator/README.md). The orchestrator routes across many engine
 replicas by prefix-cache affinity and load. It autoscales them and separates prefill from decode.
 
+**On Google Cloud.** Four documents map their concepts to Google Cloud products:
+[serving-engine](serving-engine/PRIMER.md#on-google-cloud), [quantization](quantization/PRIMER.md#on-google-cloud),
+[FlashAttention](flash-attention/flash-attention-deep-dive.md#on-google-cloud) and
+[vllm-internals](vllm-internals/vllm-internals-primer.md#137-on-google-cloud).
+[`GOOGLE-CLOUD.md`](../GOOGLE-CLOUD.md#04--inference-engine) has the table for the layer. The RTX PRO 6000 (GA, on
+Cloud Run from April 2026, verify) runs native NVFP4 W4A4 without a B200, and the service scales to zero. Google's QAT
+checkpoint of Gemma 4 31B (available, checked 2026-12-27, verify) fits one L4, with only a small space for the KV
+cache. The plugin `vllm-torchtpu` (open source, 2026-10-19, verify) runs vLLM's own PyTorch models on TPUs, with the
+same command line.
+
 ## Caveats
 
 - Every latency that the mini engine, `quantcore.cost` and the labs' fake servers print is a **simulated** value from
   a roofline model. The numbers of the labs become measurements only against a real `vllm serve` (T1 and up). FP8
-  math needs an Ada or newer GPU. A free T4 runs only INT4 and INT8. NVFP4 needs a rented Blackwell GPU.
+  math needs an Ada or newer GPU. A free T4 runs only INT4 and INT8. FP4 math (NVFP4 W4A4) needs a rented Blackwell GPU.
 - The vLLM facts are those of v0.30.0 and of `main` at `5840d95` (September 2026). A fact that changes over time has
-  the `(verify)` tag. Each primer ends with a dated verify list.
+  the `(verify)` tag. Each primer ends with a dated verify list. A second check on
+  2026-12-27 compared the facts with v0.36.0, and the primers say what changed. The labs keep v0.30.0.
 
 <!-- colab-links:start -->
 ## Run in Colab

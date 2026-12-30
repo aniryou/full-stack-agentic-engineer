@@ -79,6 +79,13 @@ def test_agent_sandbox_objects_match_the_pinned_crds():
             if isinstance(v, dict) and crd["fields"][k]["properties"]:
                 assert set(v) <= set(crd["fields"][k]["properties"]), (f, k)
     assert seen == 3
+    # GKE's secure-sandbox-policy (agent-sandbox v1.0.15, examples/policy/vap, rules 15 and 16) reads the Sandbox
+    # object, before the RuntimeClass merge: the template itself must select and tolerate the gVisor nodes.
+    spec = P.agent_sandbox_objects(GKE)[0]["spec"]["podTemplate"]["spec"]
+    assert spec["nodeSelector"].get("sandbox.gke.io/runtime") == "gvisor"
+    assert P.GKE_SANDBOX_TAINT in spec["tolerations"]
+    merged, errs = A.apply_runtime_class(spec, P.runtime_class(GKE))
+    assert not errs and merged["tolerations"].count(P.GKE_SANDBOX_TAINT) == 1
 
 
 def test_every_sandbox_pod_has_no_ambient_authority():

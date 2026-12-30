@@ -11,15 +11,15 @@ table that follows). The default (quick) run of the suite takes a few minutes on
 volume that you attached.
 
 The lab needs Python ≥ 3.10 and numpy. For the GPU tiers, it also needs PyTorch with CUDA and an NVIDIA driver. The
-table gives four ways to get to the GPU tiers, with the lowest cost first. The prices are approximate (September 2026, verify).
+table gives four ways to get to the GPU tiers, with the lowest cost first. The prices are approximate (checked 2026-12-27, verify).
 [`COMPUTE.md`](../../../../../COMPUTE.md) keeps the current comparison.
 
 | Where | GPUs | Cost | Gets you |
 |---|---|---|---|
 | Google Colab | 1× T4 16 GB (free tier, not guaranteed) | free | T1: every GPU cell of notebooks 01, 02, 04 |
-| Kaggle notebooks | 2× T4 (or 1× P100), ~30 GPU-hours/week | free | T2 over **PCIe** (no NVLink): the P2P matrix of notebook 03 |
-| RunPod / Vast.ai (containers) | RTX 4090 ~$0.3–0.4/hr, A100/H100 ~$1–3/hr, multi-GPU SXM pods | per second/hour | NVLink P2P on SXM machines, FP8 on H100 |
-| Lambda (VMs) | A100 ~$2/hr, H100 ~$3.3/hr | per hour | a full VM: drivers, Docker, `nvidia-smi topo -m` |
+| Kaggle notebooks | 2× T4, ~30 GPU-hours/week (Kaggle retired the P100 on 2026-09-15, verify) | free | T2 over **PCIe** (no NVLink): the P2P matrix of notebook 03 |
+| RunPod / Vast.ai (containers) | RTX 4090 ~\$0.35–0.9/hr, A100 ~\$0.75–2.2/hr, H100 ~\$1.7–4.4/hr, multi-GPU SXM pods | per second/hour | NVLink P2P on SXM machines, FP8 on H100 |
+| Lambda (VMs) | A100 ~\$2/hr, H100 ~\$3.8/hr (PCIe) or ~\$4.9/hr (SXM) | per hour | a full VM: drivers, Docker, `nvidia-smi topo -m` |
 
 ## 1 · Colab or Kaggle (no install)
 

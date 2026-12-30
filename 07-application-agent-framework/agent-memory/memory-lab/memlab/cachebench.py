@@ -44,7 +44,7 @@ from .memory import LocalMemory
 from .records import MemoryRecord
 from .store.sqlite import SQLiteMemoryStore
 
-BLOCK_SIZE = 16            # vLLM's CacheConfig.DEFAULT_BLOCK_SIZE (v0.30.0)
+BLOCK_SIZE = 16            # vLLM's CacheConfig.DEFAULT_BLOCK_SIZE (v0.30.0; 64 from v0.34.0, checked 2026-12-27)
 LAYOUTS = ("before_history", "pinned", "tail")
 VARIANTS = ("tail_after",)           # the block after the user's text instead of in front of it
 

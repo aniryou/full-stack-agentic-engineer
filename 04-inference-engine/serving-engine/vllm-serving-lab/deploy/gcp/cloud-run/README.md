@@ -76,6 +76,16 @@ Examine the Cloud Run pricing page (verify) and [`COMPUTE.md`](../../../../../..
 service with `min_instances = 0` costs nothing, except for the image in Artifact Registry. This
 lab has no image there, because the image comes from Docker Hub.
 
+The Cloud Run price page of 2026-12-27 gives \$0.0001867 per second for an L4 without zonal redundancy (verify). With
+8 vCPU and 32 GiB, the service of this lab costs approximately \$1.42 per hour while an instance exists:
+
+* GPU: \$0.672 per hour,
+* 8 vCPU: \$0.518 per hour,
+* 32 GiB: \$0.230 per hour.
+
+An idle GPU instance stays for up to 10 minutes, and Cloud Run bills that time. Thus each burst adds at most
+approximately \$0.24.
+
 ```bash
 terraform destroy                                  # or:
 PROJECT_ID=... ./deploy.sh delete
@@ -83,5 +93,23 @@ gcloud secrets delete hf-token                     # if you created it
 ```
 
 The items with the mark `# VERIFY:` in the Terraform are product details (GPU regions, quota type,
-startup-probe limits, CPU allocation for GPU services). Make sure that they agree with the
-current Cloud Run GPU docs.
+startup-probe limits). Make sure that they agree with the current Cloud Run GPU docs.
+
+## Checked on 2026-12-27 (verify)
+
+Nobody ran `terraform apply` or a deployment on this date.
+
+* **Terraform.** `terraform validate` passes with Terraform 1.17.3 and the google provider 8.12.0, with no warning.
+  The check of September 2026 used provider 8.4.0.
+* **The image.** The pin is vLLM v0.30.0, and the current release is v0.36.0. From v0.34.0, leave
+  `--gpu-memory-utilization` unset or use 1.0, because vLLM measures the memory (PRIMER §4).
+* **CPU allocation.** GPU services must have instance-based billing, thus `cpu_idle = false` is correct.
+* **Startup probe.** A GPU service can take up to 30 minutes to start. The 10 minutes of this lab are inside that limit.
+* **Concurrency.** Google's guide sets the concurrency to the sum of two terms for one engine: the number of parallel
+  queries and the batch size. The second term keeps the next batch ready in the container. For a slow cold start, the
+  guide increases the target of the autoscaler from 60 % to 80–90 % (`--scaling-concurrency-target`). This lab
+  does not set the target.
+* **Weights.** The FUSE mount of `model_source = "gcs"` is the easiest path, but its first download is not parallel.
+  As an alternative, vLLM streams the weights from the bucket with `--load-format runai_streamer`. Nobody tested that path here.
+* **Preview features.** The Cloud Run release notes and the GPU page give two of them. One is half of an RTX PRO 6000
+  (48 GB) for a service (2026-11-18). The other is GPU jobs up to 12 hours (2026-10-30).

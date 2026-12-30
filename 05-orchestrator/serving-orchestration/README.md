@@ -12,7 +12,7 @@ Then you can run those decisions as a real router in front of real or emulated e
 
 1. Read [PRIMER.md](PRIMER.md): first "The one-minute version", then §1. Section 1 tells why a replica is a cache
    and why round-robin fails.
-2. Run `cd orchestrator-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 66 tests
+2. Run `cd orchestrator-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 80 tests
    take about 30 s. Then open [`01_why_llm_load_balancing_is_different`](orchestrator-core/notebooks/01_why_llm_load_balancing_is_different.ipynb).
 3. Put a real router in front of three emulated engines. This step also runs on a laptop CPU:
    [`inference-gateway-lab/notebooks/01_router_in_process.ipynb`](inference-gateway-lab/notebooks/01_router_in_process.ipynb).
@@ -54,12 +54,12 @@ At the end, do the "In a design review" section of the primer: a two-minute walk
 ```bash
 cd orchestrator-core
 python3 -m pip install -r requirements.txt     # only to run the notebooks and tests; the library is stdlib-only
-python3 -m pytest -q                           # 66 tests, ~30 s, pinned to hand-computed numbers
+python3 -m pytest -q                           # 80 tests (1 skipped), ~30 s, pinned to hand-computed numbers
 python3 -m jupyterlab notebooks                # do the exercises; finished versions are in solutions/
 
 cd ../inference-gateway-lab
 python3 -m pip install -r requirements.txt && python3 -m pip install -e .
-python3 -m pytest -q                           # 84 tests, ~30 s, offline
+python3 -m pytest -q                           # 90 tests (1 skipped), ~30 s, offline
 python3 -m jupyterlab notebooks
 ```
 
@@ -70,8 +70,8 @@ On Colab, the first cell of each notebook clones the repo and installs its lab. 
 |---|---|---|---|
 | **T0** | All five core notebooks and their tests. Lab notebooks 01–03 against fake backends. Lab 04–05 in offline mode. | laptop, Colab CPU, CI, with no GPU and no network | $0 |
 | **T0 + Docker** | The local stack of the lab: compose (simulated backends, router, Prometheus), or kind with the llm-d Router in standalone mode and `llm-d-inference-sim`. | a laptop with Docker | $0 |
-| **T1/T2** | The router and the autoscaler of the lab in front of real vLLM on one or two GPUs. | Colab/Kaggle T4, or any rented GPU box | free on Colab/Kaggle, a rented 24 GB GPU ~$0.3–0.7/h (verify) |
-| **T3** | GKE Inference Gateway: InferencePool, the endpoint picker, InferenceObjective priorities, an HPA on Managed Prometheus metrics, an L4 Spot pool that scales from zero. | GCP, through the Terraform and the manifests of the lab | ~$0.16/h with the GPU pool at 0, ~$0.44/h with one L4 Spot node (assumed prices, verify) |
+| **T1/T2** | The router and the autoscaler of the lab in front of real vLLM on one or two GPUs. | Colab/Kaggle T4, or any rented GPU box | free on Colab/Kaggle, a rented 24 GB GPU ~$0.35–0.9/h (verify) |
+| **T3** | GKE Inference Gateway: InferencePool, the endpoint picker, InferenceObjective priorities, an HPA on Managed Prometheus metrics, an L4 Spot pool that scales from zero. | GCP, through the Terraform and the manifests of the lab | ~$0.16/h with the GPU pool at 0, ~$0.58/h with one L4 Spot node (prices of 2026-12-27, verify) |
 
 Prices and where to get GPUs: [`COMPUTE.md`](../../COMPUTE.md).
 
@@ -96,7 +96,9 @@ admission and cost to the gateway.
   that the ranking of routers changes with the engine and the workload (PRIMER §2.5).
 - **Untested on real infrastructure here.** The Docker, kind, GPU and GKE paths of the lab are correct by
   construction only (`bash -n`, `DRY_RUN=1`, Terraform `validate`, Kubernetes schema checks). Nobody ran them during the work on this lab.
-- **Dated facts.** The product versions (llm-d Router v0.10.0, Gateway API Inference Extension v1.6.2, vLLM 0.30.0)
-  are as of September 2026. The GKE details and the prices are also as of September 2026. All of them have the mark
-  `(verify)`. The
+- **Dated facts.** The product versions (Gateway API Inference Extension v1.6.2, vLLM 0.30.0) are as of September
+  2026. The GKE details and the prices are also as of September 2026. All of them have the mark `(verify)`. The
   [Verify list](PRIMER.md#verify-list) of the primer collects them.
+- **Second check, 2026-12-27.** The lab pins llm-d Router v1.1.0 (v0.10.0 until 2026-12-27). In 1.x,
+  `InferenceObjective` and `EndpointPickerConfig` are `llm-d.ai/v1`. Gateway API Inference Extension v1.6.2 is still
+  current, and vLLM is at 0.36.0 (verify). The primer has a [map to Google Cloud](PRIMER.md#on-google-cloud).

@@ -23,7 +23,7 @@ The core and the lab share one concept primer, [`../PRIMER.md`](../PRIMER.md).
 ## Start here
 
 1. Read [`../PRIMER.md`](../PRIMER.md) §1 (what Kubernetes sees).
-2. Run the tests (see "Run it"). There are 59 tests, and they take ~25 s.
+2. Run the tests (see "Run it"). There are 64 tests, and they take ~25 s.
 3. Open [`notebooks/01_how_kubernetes_sees_a_gpu.ipynb`](notebooks/01_how_kubernetes_sees_a_gpu.ipynb). The check
    cell of each exercise prints ✅ when your answer is correct.
 
@@ -32,7 +32,7 @@ The core and the lab share one concept primer, [`../PRIMER.md`](../PRIMER.md).
 ```bash
 cd 03-kubernetes-gpu/gpu-scheduling/k8s-gpu-core
 python3 -m pip install -r requirements.txt   # only to run the notebooks/tests
-python3 -m pytest -q                          # 59 tests, ~25 s
+python3 -m pytest -q                          # 64 tests, ~25 s
 python3 -m jupyterlab notebooks               # do the exercises
 ```
 

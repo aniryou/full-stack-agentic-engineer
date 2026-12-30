@@ -29,16 +29,16 @@ def test_prefix_cache_scorer_formula():
     assert s.score(c, [ep("a"), ep("b")]) == {"a": 0.25, "b": 0.0}     # missing info scores 0
 
 
-def test_queue_scorer_min_max_ties_and_never_scraped_looks_idle():
+def test_queue_scorer_min_max_ties_and_never_scraped_is_unscored():
     q = QueueScorer()
     assert q.score(ctx(), [ep("a", waiting=0), ep("b", waiting=5), ep("c", waiting=10)]) == {"a": 1.0, "b": 0.5, "c": 0.0}
     assert q.score(ctx(), [ep("a", waiting=3), ep("b", waiting=3)]) == {"a": 1.0, "b": 1.0}
-    # upstream reads GetMetrics() with no freshness check: a never-scraped endpoint has queue 0 -> best score
-    assert q.score(ctx(), [ep("a", waiting=4), ep("b", fresh=False), ep("c", waiting=8)]) == {"a": 0.5, "b": 1.0, "c": 0.0}
+    # llm-d-router v1.1.0 (Metrics.Updated()): no score, and not a queue of 0 in the min-max range
+    assert q.score(ctx(), [ep("a", waiting=4), ep("b", fresh=False), ep("c", waiting=8)]) == {"a": 1.0, "c": 0.0}
 
 
 def test_kv_active_token_and_lora_scorers():
-    assert KVCacheUtilizationScorer().score(ctx(), [ep("a", kv=0.25), ep("b", fresh=False)]) == {"a": 0.75, "b": 1.0}
+    assert KVCacheUtilizationScorer().score(ctx(), [ep("a", kv=0.25), ep("b", fresh=False)]) == {"a": 0.75}
     loads = {"inflight-load-producer": {"a": InFlightLoad(0, 0), "b": InFlightLoad(2, 100), "c": InFlightLoad(4, 900)}}
     eps = [ep("a"), ep("b"), ep("c")]
     assert ActiveRequestScorer().score(ctx(**loads), eps) == {"a": 1.0, "b": 0.5, "c": 0.0}
@@ -85,6 +85,7 @@ def test_token_load_scorer_prefers_the_endpoint_that_caches_the_prompt():
     assert l.score(c, eps) == {"act": 1.0, "room": 0.8, "wait": 0.6, "full": 0.0}
     eps[1] = ep("room", active_models={"x"}, waiting_models={"sql-lora"}, max_active_models=3)
     assert l.score(c, eps)["room"] == 0.8                     # union {x, sql-lora} < 3: room wins over waiting
+    assert l.score(c, [ep("new")]) == {"new": 0.8}            # max_lora not reported yet: unknown capacity, not none
 
 
 def test_max_score_picker_rotates_ties_round_robin():
@@ -94,6 +95,23 @@ def test_max_score_picker_rotates_ties_round_robin():
     assert picks == ["a", "b", "c", "a", "b", "c"]            # no scorers == exact round-robin
     assert p.pick(ctx(), [(eps[0], 1.0), (eps[1], 3.0), (eps[2], 3.0)])[0].name in {"b", "c"}
     assert [e.name for e in MaxScorePicker(maxNumOfEndpoints=2).pick(ctx(), [(eps[0], 1.0), (eps[1], 3.0), (eps[2], 2.0)])] == ["b", "c"]
+
+
+def test_max_score_picker_keeps_one_turn_counter_per_candidate_set():
+    """llm-d-router v1.1.0 picker.PoolKey: requests that a filter narrowed to {a, b} do not
+    advance the turn of the full pool {a, b, c}."""
+    p = MaxScorePicker()
+    eps = [ep("a"), ep("b"), ep("c")]
+    full = lambda: p.pick(ctx(), [(e, 0.0) for e in eps])[0].name
+    pair = lambda: p.pick(ctx(), [(e, 0.0) for e in eps[:2]])[0].name
+    assert [full(), pair(), full(), pair(), full()] == ["a", "a", "b", "b", "c"]
+
+
+def test_never_scraped_endpoint_does_not_win_on_load_scores():
+    cfg = load_config("load-only")
+    ds = Datastore([ep("busy", waiting=8, kv=0.5), ep("new", fresh=False), ep("ok", waiting=2, kv=0.5)])
+    d = Scheduler(cfg, ds).schedule(RequestCtx("r", "m", []))
+    assert d.totals == pytest.approx({"busy": 0.5, "new": 0.0, "ok": 1.5}) and d.endpoint == "ok"
 
 
 def test_weighted_random_picker_prefers_high_scores():
@@ -124,6 +142,8 @@ def test_prefix_affinity_filter_threshold_and_ttft_gate():
     assert [e.name for e in f.filter(c1, eps)] == ["hot"] and f.last_outcome == "sticky"
     c2 = ctx(**{"approx-prefix-cache-producer": pm, "inflight-load-producer": heavy})
     assert len(f.filter(c2, eps)) == 2 and f.last_outcome == "load_override"
+    c4 = ctx(**{"approx-prefix-cache-producer": pm, "inflight-load-producer": {"hot": InFlightLoad(1, 500)}})
+    assert len(f.filter(c4, eps)) == 2 and f.last_outcome == "missing_signal"  # v1.1.0: no figure to compare with
     c3 = ctx(**{"approx-prefix-cache-producer": {"hot": PrefixMatch(7, 10, 64), "cold": PrefixMatch(0, 10, 64)}})
     assert len(f.filter(c3, eps)) == 2 and f.last_outcome == "no_sticky"       # 0.7 < 0.8
 

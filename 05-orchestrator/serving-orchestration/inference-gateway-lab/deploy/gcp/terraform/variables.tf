@@ -93,7 +93,7 @@ variable "system_machine_type" {
 # GPU pool (model servers)
 # ------------------------------------------------------------------------------------------
 variable "gpu_machine_type" {
-  description = "G2 machine with one NVIDIA L4 (24 GB). ~$0.70/hr on demand, 60-91% less as Spot (verify prices)."
+  description = "G2 machine with one NVIDIA L4 (24 GB). us-central1 on 2026-12-27: $0.71/hr on demand, $0.42/hr as Spot (verify prices)."
   type        = string
   default     = "g2-standard-4"
 }

@@ -14,8 +14,8 @@ You can defend these numbers in a design review.
 
 1. Read "The one-minute version" in [PRIMER.md](PRIMER.md). Then read §1–§2, about spec-sheet literacy and the
    roofline.
-2. Run `cd roofline-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 66 tests take
-   ~30 s. Then open [`01_spec_sheets_and_the_roofline`](roofline-core/notebooks/01_spec_sheets_and_the_roofline.ipynb).
+2. Run `cd roofline-core && python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 71 tests take
+   ~10 s. Then open [`01_spec_sheets_and_the_roofline`](roofline-core/notebooks/01_spec_sheets_and_the_roofline.ipynb).
    On Colab, it runs as it is. Locally, `pip install -r requirements-notebooks.txt` adds JupyterLab.
 3. Measure the real hardware with [`gpu-bench-lab/notebooks/01_measure_your_roofline`](gpu-bench-lab/notebooks/01_measure_your_roofline.ipynb).
    On a laptop, the notebook measures the roofline of your CPU. On any GPU, it measures the roofline of the GPU.
@@ -78,8 +78,8 @@ On Colab, the first cell of each notebook clones the repository and installs its
 | Tier | Where | What you do here | Cost |
 |---|---|---|---|
 | **T0** | laptop, Colab CPU, CI | Do all four core notebooks. The numpy backend of the lab measures the roofline of your CPU and the throughput of your disk. | $0 |
-| **T1** | Colab/Kaggle T4 (free), a rented 24 GB GPU, GCP L4 Spot | Measure a real GPU roofline by dtype, the HBM bandwidth, pinned against pageable copies and the load speed of the weights. | free to ~$0.7/hr |
-| **T2** | Kaggle 2×T4 (free, PCIe only), 2–8× A100/H100 SXM on RunPod/Vast/Lambda, GCP `a2-highgpu-2g` | Measure P2P bandwidth over PCIe against NVLink. Run `nvidia-smi topo -m` on real machines. | ~$0–25 per session |
+| **T1** | Colab/Kaggle T4 (free), a rented 24 GB GPU, GCP L4 Spot | Measure a real GPU roofline by dtype, the HBM bandwidth, pinned against pageable copies and the load speed of the weights. | free to ~$0.9/hr |
+| **T2** | Kaggle 2×T4 (free, PCIe only), 2–8× A100/H100 SXM on RunPod/Vast/Lambda, GCP `a2-highgpu-2g` | Measure P2P bandwidth over PCIe against NVLink. Run `nvidia-smi topo -m` on real machines. | \$0 on Kaggle, ~\$2–10 per hour for two NVLink GPUs (2× A100 to 2× H100 SXM). About \$35–37 per hour for 8× H100 SXM on RunPod or Lambda |
 | **T3** | GCP through the lab's Terraform | Run the suite on a Spot L4 VM with auto-stop. The VM uploads the results to a bucket. | pay per use |
 
 Prices and obtainability change monthly. See [`COMPUTE.md`](../../COMPUTE.md) and §10 of the primer. The full
@@ -101,4 +101,6 @@ learning path is in [`CURRICULUM.md`](../../CURRICULUM.md).
 - **Predicted against measured.** Each time value that the core prints is a roofline bound. Real kernels are slower than this
   bound. The lab measures the gap on your hardware.
 - **Dated facts.** The accelerator specs, prices and obtainability are a snapshot of September 2026, with the tag
-  (verify).
+  (verify). The second check on 2026-12-27 found higher Spot prices on Google Cloud. In us-central1, an L4 cost \$0.42 per
+  hour and an H100 \$6.59 (verify). The core and its tests keep the September price of \$3.7 for the H100. The
+  primer gives the two results in §8.1.

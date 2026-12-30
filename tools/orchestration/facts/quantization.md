@@ -1,5 +1,21 @@
 # facts-quantization.md — verified 2026-09-26 for `04-inference-engine/quantization` (quantcore / quantlab)
 
+> **Checked again on 2026-12-27.** These statements of this sheet changed; the others were not re-read one by one. The
+> record, with the evidence, is [`2026-12-27-refresh.md`](2026-12-27-refresh.md).
+>
+> - `--quantization fp8` on an unquantized checkpoint raises an error from vLLM v0.31.0, not only on `main`.
+>   `fp8_per_tensor` works in both.
+> - NVFP4 KV cache: from v0.32.0 the code accepts it on compute capability 8.x, 9.x and 12.x too. vLLM's documentation
+>   still says SM100, and nobody ran it (verify).
+> - FP8 KV cache on an H100: v0.30.0 selects FlashAttention 3; v0.36.0 selects FlashAttention 4 at head sizes 64, 96,
+>   128, 192 and 256.
+> - ExLlama is gone from the kernel list at v0.36.0, and Humming is before Triton for W4A16. For weight-only FP8,
+>   Humming was already first at v0.30.0.
+> - The log line `Selected <kernel> for <module>` is DEBUG only from v0.35.0; the INFO log prints one table.
+> - llm-compressor 0.16.0 uses another default weight observer for W4A16, W8A8 and NVFP4, so the same recipe gives
+>   other weights. compressed-tensors is at 0.21.0 and has `MXFP4XFP8`.
+> - vLLM defaults from v0.34.0: 64-token KV blocks, and `gpu_memory_utilization` unset.
+
 Source of truth for the two builders and three reviewers. Extends `$SP/FACTS.md`; does not repeat it.
 Paths: `$R` = `$SP/ref`. Upstream snapshots: vLLM `main@a4eb3f25` (2026-09-26; `$R/vllm`, plus `$R/vllm-csrc` sparse clone
 of the same commit and single files fetched to `$R/raw/`), spot-checked against the tag **v0.30.0** (current PyPI release) and

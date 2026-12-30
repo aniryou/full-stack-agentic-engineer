@@ -9,7 +9,7 @@ This is the deployment shape from the Google docs (docs/sources.md, "Deploy with
         config={
             "display_name": ...,
             "identity_type": types.IdentityType.AGENT_IDENTITY,
-            "requirements": ["google-cloud-aiplatform[agent_engines,adk]", "google-adk[agent-identity,mcp]>=2.8.0"],
+            "requirements": ["google-cloud-aiplatform[agent_engines,adk]", "google-adk[agent-identity,mcp]>=2.12.0"],
             "staging_bucket": f"gs://{bucket}",
             "env_vars": {...},
         },
@@ -42,7 +42,7 @@ DEPLOY_DIR = REPO_ROOT / "infra" / "deploy"
 
 REQUIREMENTS = [
     "google-cloud-aiplatform[agent_engines,adk]",
-    "google-adk[agent-identity,mcp]>=2.8.0",
+    "google-adk[agent-identity,mcp]>=2.12.0",
     "mcp>=1.27,<2",
     "google-cloud-modelarmor>=0.2",
     "google-cloud-logging>=3.10",

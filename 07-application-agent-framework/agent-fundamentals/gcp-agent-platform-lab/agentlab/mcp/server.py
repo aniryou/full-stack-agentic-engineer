@@ -25,6 +25,7 @@ import asyncio
 import inspect
 import time
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Mapping
 from urllib.parse import urlparse
 
@@ -165,11 +166,9 @@ class McpServer:
                 "scopes_supported": self.scopes_supported, "bearer_methods_supported": ["header"]}
 
     def tool_descriptor(self, tool: Tool) -> dict[str, Any]:
-        d: dict[str, Any] = {"name": tool.spec.name, "description": tool.spec.description,
-                             "inputSchema": tool.spec.input_schema, "annotations": p.annotations_for(tool.spec.side_effect)}
-        if tool.spec.name in self._long_running:
-            d["execution"] = {"taskSupport": "optional"}   # Tasks extension: may become a task if the client asks
-        return d
+        # No per-tool task marker: in the 2026-07-28 Tasks extension the server decides per request (``_tools_call``).
+        return {"name": tool.spec.name, "description": tool.spec.description,
+                "inputSchema": tool.spec.input_schema, "annotations": p.annotations_for(tool.spec.side_effect)}
 
     # -- the request pipeline -----------------------------------------------
     async def handle_jsonrpc(self, headers: Mapping[str, str], payload: Any) -> Response:
@@ -222,7 +221,7 @@ class McpServer:
     def _check_version(req: JsonRpcRequest) -> None:
         if req.protocol_version not in p.SUPPORTED_VERSIONS:
             raise McpError(p.UNSUPPORTED_PROTOCOL_VERSION, f"UnsupportedProtocolVersion: {req.protocol_version!r}",
-                           data={"supportedVersions": list(p.SUPPORTED_VERSIONS)})
+                           data={"supported": list(p.SUPPORTED_VERSIONS), "requested": req.protocol_version})
 
     async def _dispatch(self, req: JsonRpcRequest, identity: Identity | None, agent: str) -> dict[str, Any]:
         if req.method == "server/discover":
@@ -244,7 +243,7 @@ class McpServer:
 
     # -- methods ----------------------------------------------------------------
     def _discover(self) -> dict[str, Any]:
-        return {"protocolVersions": list(p.SUPPORTED_VERSIONS),
+        return {"supportedVersions": list(p.SUPPORTED_VERSIONS),
                 "capabilities": {"tools": {"listChanged": False}, "extensions": {p.TASKS_EXTENSION: {}}},
                 "serverInfo": {"name": self.name, "version": self.version}}
 
@@ -310,8 +309,13 @@ class McpServer:
 
 
 # ------------------------------------------------------------------ tasks
+def _iso8601(epoch_s: float) -> str:
+    return datetime.fromtimestamp(epoch_s, tz=timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def task_summary(rec: TaskRecord) -> dict[str, Any]:
     return {"taskId": rec.id, "status": rec.status.value, "statusMessage": rec.status_message,
+            "createdAt": _iso8601(rec.created_at), "lastUpdatedAt": _iso8601(rec.updated_at),
             "ttlMs": rec.ttl_ms, "pollIntervalMs": rec.poll_interval_ms}
 
 

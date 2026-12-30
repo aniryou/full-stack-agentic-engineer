@@ -305,7 +305,10 @@ def fake_model(provider: str = "gemini", tier: str = "standard", **overrides) ->
 
 def gemini_generate(project: str, messages: list[dict], system: str, *, model: str = "gemini-3.5-flash",
                     location: str = "global", pt_mode: str | None = None):  # pragma: no cover
-    """The same call against Gemini on the Gemini Enterprise Agent Platform (google-genai ≥ 2.20, < 3).
+    """The same call against Gemini on the Gemini platform, the former Vertex AI (google-genai ≥ 2.20, < 3).
+
+    On 2026-12-27 the current release was 3.12.0 (3.0.0 moved the Gemini Developer API default from ``v1beta`` to
+    ``v1``); nobody has run this call on 3.x against Gemini, so the ``gcp`` extra keeps ``<3``.
 
     ``pt_mode``: None = spill-over (Provisioned Throughput first, then pay-as-you-go), "dedicated" = PT only
     (429 when exhausted), "shared" = pay-as-you-go only. Retries stay OFF in the SDK: call_with_retries

@@ -62,9 +62,10 @@ they add to this page.
 |---|---|
 | [`CURRICULUM.md`](CURRICULUM.md) | the learning path: modules, order, hours, tiers, design drills, the backlog |
 | [`COMPUTE.md`](COMPUTE.md) | where each tier runs, what it costs, which lab needs which tier, a dated verify list |
+| [`GOOGLE-CLOUD.md`](GOOGLE-CLOUD.md) | the stack on Google Cloud: the product behind each concept with its stage and date, what is new, a route through the curriculum, the Terraform roots, a dated verify list |
 | [`COLAB.md`](COLAB.md) | running the notebooks in Colab (generated) |
 | [`LICENSE`](LICENSE) | the MIT licence for everything without a licence of its own |
-| `site/`, `mkdocs.yml` | the guide site: a few hand-written pages, plus pages generated from the layer folders and the three guides above ([`tools/site/README.md`](tools/site/README.md)) |
+| `site/`, `mkdocs.yml` | the guide site: a few hand-written pages, plus pages generated from the layer folders and the guides above ([`tools/site/README.md`](tools/site/README.md)) |
 | `tools/` | the Colab cell injector and link generator; `tools/site/`, the site generator; `tools/ci/`, everything CI runs |
 | [`tools/orchestration/`](tools/orchestration/README.md) | how topics are specified, built and reviewed: the spec, the facts, the status, the review ledgers (maintainer material, not lessons) |
 | `.github/workflows/` | `tests.yml` (CI) and `pages.yml` (publishes the site from `main`) |
@@ -86,7 +87,25 @@ SPEC below is [`tools/orchestration/SPEC.md`](tools/orchestration/SPEC.md), the 
   checked in review.
 - Product facts (versions, prices, SKUs, availability) carry `(verify)` and a date, and a primer ends with a dated
   Verify list (SPEC §5). The record behind them is [`tools/orchestration/FACTS.md`](tools/orchestration/FACTS.md)
-  and the research fact sheets in [`tools/orchestration/facts/`](tools/orchestration/facts/).
+  and the research fact sheets in [`tools/orchestration/facts/`](tools/orchestration/facts/). A fact check is a
+  change of its own: it re-reads the releases and the price pages, dates what it writes, keeps a lab's pins unless
+  the pinned path was re-run, and adds its record to `facts/`
+  ([`2026-12-27-refresh.md`](tools/orchestration/facts/2026-12-27-refresh.md) is the last one).
+- Google Cloud is the worked provider. A primer with product-level content carries an "On Google Cloud" section: one
+  table (`Concept (section) | On Google Cloud | Stage | In this repository`), a short paragraph on how to choose, and
+  the date of the check. A capability that Google Cloud added recently is a callout at the place of the concept,
+  `> **New on Google Cloud (GA, 2026-11-05).** …`: at most three sentences, at most five in a primer, with the stage
+  (GA, Preview, announced) and the date. Where the product's pages add a limit or a condition that changes the
+  design, a second paragraph of the callout holds it, in at most four sentences. Write the stage only as far as a
+  page you read supports it; a search extract is "not confirmed (verify)". The date of a launch is the date of the
+  product's release notes, and the date of a blog post is the announcement. A command in gcloud's GA track, or a type
+  that the Terraform provider accepts, is not a launch stage. An item that has no launch stage (an open-source
+  release, a guide, an SDK version) names what it is in place of the stage, or says "available" or "released" with
+  the date of the check or of the release. The record of the last check has the other rules for reading a date (its
+  section 8). Use the current product names
+  ([`GOOGLE-CLOUD.md` §2](GOOGLE-CLOUD.md#2-names-that-changed-in-2026)) and give the former name once. The root
+  guide indexes these tables, so change both together. The mechanism still comes first and is taught at T0; a
+  mechanism primer with no product surface (an attention kernel, the KV cache) needs no map.
 - No emojis, except ✅ in the output of a check, and no marketing adjectives
   ([`README-STYLE.md`](tools/orchestration/README-STYLE.md), SPEC §3).
 - One name per layer: the one in the table above, in prose, headings and tables alike.
@@ -193,6 +212,10 @@ that makes torch importable.
   error before the first exercise is reported as `FAIL(env)`). They are each lab's `solutions` step in
   `tools/ci/labs.json`, which CI's manual solutions job runs, and `make check` runs them too. Every lab with a
   `tools/build_notebooks.py` also pins its tooling in `tests/test_notebook_tooling.py`.
+- **No fixed date against the wall clock.** A notebook or a test that gives fixed dates to code that also reads the
+  wall clock stops working when the calendar passes those dates. Either every time comes from a fake clock, or the
+  dates are computed from `time.time()`. The memory lab's notebook 05 failed this way from 2026-12-01, unseen because
+  CI runs the solutions jobs only on a manual dispatch: run a lab's solutions before a pull request that touches it.
 - A percent-source notebook opens with a title, a `**Tier:**` line and "The one-minute version", works examples, sets
   three to six exercises each followed by a check, and ends with "In a design review" (SPEC §3).
 
@@ -284,8 +307,8 @@ Never edit these by hand; regenerate them, also after a merge that conflicts in 
   ```
 
 - **A new topic** needs its row in the layer README; a module in `CURRICULUM.md` (number, hours and design drills);
-  its lab's table in `COMPUTE.md` §6 and its dated items in the §9 Verify list; its entry in the root README; and a
-  dated entry in CLAUDE.md's decisions log. [`tools/orchestration/INTEGRATION.md`](tools/orchestration/INTEGRATION.md)
+  its lab's table in `COMPUTE.md` §6 and its dated items in the §9 Verify list; its rows in `GOOGLE-CLOUD.md` §3;
+  its entry in the root README; and a dated entry in CLAUDE.md's decisions log. [`tools/orchestration/INTEGRATION.md`](tools/orchestration/INTEGRATION.md)
   is the checklist used when the SPEC §6b topics landed, and, adapted, when the §6c topic (distillation) did.
 - **Notebooks added or removed:** re-measure the notebook count the root README quotes.
 - **A moved or renamed path:** search the whole tree for the old one. READMEs, `CURRICULUM.md`, `COMPUTE.md`,

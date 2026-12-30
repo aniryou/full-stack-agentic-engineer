@@ -17,7 +17,7 @@ manual gradients let you check every claim exactly.
 
 1. Read "The one-minute version" in [`../PRIMER.md`](../PRIMER.md). Then read §1 Why distil and §2 Soft targets,
    temperature and the choice of divergence.
-2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 86 tests run in about 30 s. They
+2. Run `python3 -m pip install -r requirements.txt && python3 -m pytest -q`. The 94 tests run in about 30 s. They
    include "the REINFORCE estimator equals −∇KL by enumeration" and "the roofline primer's §8.1 table, number for
    number".
 3. Open [`notebooks/01_soft_targets_and_temperature.ipynb`](notebooks/01_soft_targets_and_temperature.ipynb). See
@@ -45,7 +45,7 @@ the primer, the work takes about 11 hours in all.
 ```bash
 cd distill-core
 python3 -m pip install -r requirements.txt    # numpy + what the notebooks and tests need
-python3 -m pytest -q                           # 86 tests (one skips by design), ~30 s
+python3 -m pytest -q                           # 94 tests (one skips by design), ~30 s
 python3 -m jupyterlab notebooks                # do the exercises
 ```
 
@@ -84,7 +84,7 @@ Read the modules in this order. Each module opens with a docstring that states t
 
 ## What the tests prove
 
-`tests/` has one focused test per concept (78 tests plus 8 notebook-tooling checks, all offline, ~30 s in total). The tests
+`tests/` has one focused test per concept (86 tests plus 8 notebook-tooling checks, all offline, ~30 s in total). The tests
 that carry the correctness claims are these:
 
 - **The gradients are correct.** The gradient of each loss matches finite differences. The losses are soft CE, T²·KL,

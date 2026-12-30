@@ -9,7 +9,8 @@ This runbook takes the lab from an empty project to a support agent. The agent h
 - It leaves a **dual-identity audit trail** in BigQuery.
 
 Then the runbook adds the governance opt-ins (Agent Gateway, VPC-SC, org policy).
-The concept references point at `docs/primer.md`. The product facts come from `docs/sources.md`.
+The concept references point at `docs/primer.md`. The product facts come from `docs/sources.md`. Those facts are from
+September 2026. §9 of this runbook has the changes that the check of 27 December 2026 found.
 
 By default, everything runs offline (`AGENTSEC_PROFILE=local`). The notebooks do not need
 anything in this runbook. This runbook is the `gcp` profile.
@@ -22,7 +23,7 @@ anything in this runbook. This runbook is the `gcp` profile.
 |---|---|
 | A project with billing. The best place for the project is inside an organisation (`org_id`). | The org-scoped trust domain `agents.global.org-<ORG>.system.id.goog`, and the org-level opt-ins |
 | A recent `gcloud` with the `beta` component, and ADC (`gcloud auth application-default login`) | The beta Cloud Run flags, and the commands for Agent Identity, Agent Registry and IAP |
-| Terraform >= 1.11, google provider >= 8.0 | The write-only secret arguments |
+| Terraform >= 1.11, google provider >= 8.4 | The write-only secret arguments, and the Cloud Run identity field that Terraform ignores |
 | Python 3.11 with `pip install -e ".[gcp]"` and `google-cloud-aiplatform[agent_engines,adk]` | The SDK deployment path |
 | Roles: Owner on the project, or the admin roles that `infra/terraform/README.md` lists. For the opt-ins, the org-level admin roles for Access Context Manager, Org Policy and PAB. | |
 | Model Armor that is available in your region. The Vertex floor-setting integration is available in a few regions only (see `docs/sources.md`). | `model_armor_location` |
@@ -142,8 +143,8 @@ terraform output agent_principal      # principal://agents.global.org-.../reason
 
 Path B: Terraform created the bindings in step 3.
 
-Then run this script. It adds the one binding that Terraform cannot express, because the
-provider has no IAM resource for auth providers. It also grants the other bindings again (idempotent):
+Then run this script. It adds the one binding that the Terraform of this lab does not have
+(`roles/agentidentity.user` on the auth provider). It also grants the other bindings again (idempotent):
 
 ```bash
 PROJECT_ID=$PROJECT_ID REGION=$REGION \
@@ -211,14 +212,16 @@ This command creates these resources:
 Examine `terraform output agent_gateway_mtls_endpoint`. Remember the limits of the gateway:
 
 - Registered destinations only (≤ 5,000).
-- Publicly trusted certificates.
-- No VPC-SC for the gateway itself.
+- Publicly trusted certificates by default. An agent connectivity template with a trust config lets the gateway accept a
+  private CA (verify). This lab does not create one.
+- No VPC-SC for a gateway that has no such template. VPC-SC supports only a gateway that you created after 2026-09-08
+  and that uses such a template in `ALL_TRAFFIC` egress mode (platform release notes, 2026-09-09).
 
 ### 6b. VPC Service Controls
 
 ```bash
 terraform apply -var enable_vpc_sc=true -var access_policy_id=<org access policy id>
-# MCP-attribute rule (read-only tools only), dry-run first:
+# The egress rule for the agents, dry-run first. Its MCP conditions are comments in the file:
 gcloud access-context-manager perimeters dry-run update agentsec_$PROJECT_NUMBER \
   --policy=<id> --set-egress-policies=infra/scripts/vpc_sc_mcp_rule.yaml
 ```
@@ -270,3 +273,25 @@ gcloud artifacts docker images list $REGION-docker.pkg.dev/$PROJECT_ID/agentsec 
 
 The Model Armor floor setting is a singleton. Thus `destroy` resets it and does not delete it.
 Terraform removes the data-access audit-log configuration together with the resource for the IAM audit config of the project.
+
+---
+
+## 9. What changed by 27 December 2026
+
+Nobody ran this runbook on Google Cloud on that date. Each item has the tag (verify).
+
+- **Model.** The default is `gemini-3.8-flash`, because the Gemini 2.5 line passed its retirement date on 2026-10-20.
+  The Gemini 4 family is current (Argon, Carbon, Hydrogen, Neon). Hydrogen (`gemini-4-hydrogen`) is its model for
+  high-volume agent steps. Gemini Helium (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in
+  select regions.
+  The model is a setting: `AGENTSEC_MODEL`, or `agent_model` in Terraform. Make sure that your
+  location has the model. Nobody called the API on 2026-12-27 (verify).
+- **Terraform.** The provider can now do steps 2 and 4 of this runbook. It has the identity type of a Cloud Run service
+  (8.4.0), its functional type (`google-beta`), and the IAM of auth providers (8.9.0). `infra/terraform/README.md` gives the
+  resource names. The scripts stay the path of this lab (verify).
+- **SDK.** `google-cloud-aiplatform` 2.13.0 deprecates `vertexai.Client`. The new form is
+  `agentplatform.Client(...).runtimes.create(...)`. The form in step 3 still works and gives a warning (verify).
+- **ADK.** The minimum version is now 2.12.0 (2026-10-13), which stops a leak of OAuth 2.0 secrets through the `/run`
+  endpoints. From 2.17.0 (2026-12-15), ADK makes sure that the OAuth `state` is correct when a session resumes. A custom
+  front end that returns an access token or a bare authorization code must also send `oauth2.state` (verify).
+- **Names.** Agent Engine is now Agent Runtime. The API resource is still `reasoningEngines` (verify).

@@ -236,7 +236,7 @@
    "id": "gcp-agent-platform-lab",
    "dir": "07-application-agent-framework/agent-fundamentals/gcp-agent-platform-lab",
    "python": "3.11",
-   "install": "python -m pip install -e \".[dev]\"",
+   "install": "python -m pip install -e \".[dev,gemini]\"",
    "test": "python -m pytest -q -m \"not slow\"",
    "solutions": "python tools/run_notebooks.py solutions && python tools/run_notebooks.py notebooks --expect-fail"
   },

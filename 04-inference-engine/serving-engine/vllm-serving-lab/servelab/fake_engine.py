@@ -91,7 +91,7 @@ def build_profile(model: str = "qwen2.5-0.5b-instruct", gpu: str = "T4", *, dtyp
                       gpu_memory_utilization=gpu_memory_utilization, max_model_len=max_model_len,
                       block_size=block_size)
     tflops = g.bf16_tflops
-    if quantization in ("fp8", "w8a8") and g.fp8_tflops:
+    if quantization in ("fp8", "fp8_per_tensor", "w8a8") and g.fp8_tflops:
         tflops = g.fp8_tflops
     elif quantization in ("awq", "gptq", "int4"):
         tflops *= int4_compute_efficiency

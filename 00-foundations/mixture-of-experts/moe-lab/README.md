@@ -160,6 +160,17 @@ no other version, transformers `27166ea`, and the deepep, gpt-oss and olmoe repo
   v0.30.0). The words of the start-up log, as the check of layer 04's `servelab.sizing` found them.
 * `Mxfp4Config.get_min_capability()` = 80 with bf16 activations. Thus, gpt-oss does not run on a T4.
 
+A second check on 2026-12-27 compared these items with vLLM v0.36.0 (2026-12-24). The lab keeps its pin, v0.30.0. If
+you move the pin, you meet these changes (verify):
+
+* `--all2all-backend` has a new default from v0.35.0, `auto`. It is `allgather_reducescatter` on T4, L4, A100 and H100. Thus the
+  exchange of notebook 04 is the same.
+* With EPLB on, vLLM calculates `num_redundant_experts` from v0.34.0 if you do not set it.
+* From v0.35.0, there is one tuned fused-MoE config for the L4 (`E=128,N=384`, FP8), and none for T4 or A10. OLMoE has 64 experts.
+  Thus it still gets the default config.
+* `--gpu-memory-utilization` has no default value on CUDA from v0.34.0. vLLM sizes the KV cache from measured memory. The
+  budgets of `moelab fit` use the 0.92 of v0.30.0.
+
 These items still need a check, and a check is not possible here:
 
 - the Hub ids of the checkpoints (`...-instruct`, `-GPTQ-Int4`, GGUF files),

@@ -39,6 +39,7 @@ class GPU:
 
 
 GPUS = {   # the roofline core's specs (roofline/specs.py: t4, l4, h100-sxm); prices from COMPUTE.md (verify)
+    # on 2026-12-27, us-central1: H100 11.06 on demand, 6.59 Spot; L4 0.71 on demand (verify)
     "T4": GPU("T4", 16, 0.32, {"fp32": 8.1, "fp16": 65}, 0.35),
     "L4": GPU("L4", 24, 0.30, {"fp16": 121, "bf16": 121, "fp8": 242.5}, 0.70),
     "H100": GPU("H100", 80, 3.35, {"fp16": 989.4, "bf16": 989.4, "fp8": 1978.9}, 11.0, 3.7),

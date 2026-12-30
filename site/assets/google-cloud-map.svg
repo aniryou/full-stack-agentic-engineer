@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="562" viewBox="0 0 960 562" role="img" aria-label="The stack on Google Cloud: the eight layers of the repository, from agents (07) at the top down to hardware (01) and the foundations (00) beneath it, each with its job in one line and the main Google Cloud products for it; the products that a lab in the repository deploys or calls are marked." style="color: #E4EAE7">
+  <title>The stack on Google Cloud: the eight layers of the repository, from agents (07) at the top down to hardware (01) and the foundations (00) beneath it, each with its job in one line and the main Google Cloud products for it; the products that a lab in the repository deploys or calls are marked.</title>
+  <rect x="0" y="0" width="960" height="562" rx="8" fill="#161E1C"/>
+  <g font-family="Bricolage Grotesque, system-ui, sans-serif" font-size="12.5" fill="currentColor">
+    <text x="24" y="26" font-size="11.5" fill="#97A59F">read from the top, as a request does: agent, gateway, replicas, engine, cluster, runtime, machine</text>
+    <text x="24" y="60" font-family="JetBrains Mono, monospace" font-size="12.5">07</text>
+    <text x="54" y="60" font-weight="600">Agents and applications</text>
+    <text x="279" y="60" font-size="11.5" fill="#97A59F">build the agent: loop, tools, sandboxes, state, memory, durability</text>
+    <rect x="54" y="68" width="67" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="78" r="3" fill="#4CC5B7"/>
+    <text x="76" y="82" font-size="11" fill="#7ADACF">ADK 2</text>
+    <rect x="129" y="68" width="113" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="143" cy="78" r="3" fill="#4CC5B7"/>
+    <text x="151" y="82" font-size="11" fill="#7ADACF">Agent Runtime</text>
+    <rect x="250" y="68" width="163" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="264" cy="78" r="3" fill="#4CC5B7"/>
+    <text x="272" y="82" font-size="11" fill="#7ADACF">Firestore + Cloud Tasks</text>
+    <rect x="421" y="68" width="108" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="435" cy="78" r="3" fill="#4CC5B7"/>
+    <text x="443" y="82" font-size="11" fill="#7ADACF">GKE Sandbox</text>
+    <rect x="537" y="68" width="101" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="549" y="82" font-size="11">Memory Bank</text>
+    <rect x="646" y="68" width="108" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="658" y="82" font-size="11">Agent Retrieval</text>
+    <text x="24" y="116" font-family="JetBrains Mono, monospace" font-size="12.5">06</text>
+    <text x="54" y="116" font-weight="600">Gateway</text>
+    <text x="279" y="116" font-size="11.5" fill="#97A59F">decide who may run what: identity, policy, model routing, limits, cost</text>
+    <rect x="54" y="124" width="116" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="134" r="3" fill="#4CC5B7"/>
+    <text x="76" y="138" font-size="11" fill="#7ADACF">Agent Gateway</text>
+    <rect x="178" y="124" width="110" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="192" cy="134" r="3" fill="#4CC5B7"/>
+    <text x="200" y="138" font-size="11" fill="#7ADACF">Agent Identity</text>
+    <rect x="296" y="124" width="104" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="310" cy="134" r="3" fill="#4CC5B7"/>
+    <text x="318" y="138" font-size="11" fill="#7ADACF">Model Armor</text>
+    <rect x="408" y="124" width="63" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="420" y="138" font-size="11">Apigee</text>
+    <rect x="479" y="124" width="157" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="491" y="138" font-size="11">Provisioned Throughput</text>
+    <rect x="644" y="124" width="89" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="656" y="138" font-size="11">spend caps</text>
+    <text x="24" y="172" font-family="JetBrains Mono, monospace" font-size="12.5">05</text>
+    <text x="54" y="172" font-weight="600">Orchestrator</text>
+    <text x="279" y="172" font-size="11.5" fill="#97A59F">run many engine replicas as one service: routing, autoscaling, P/D split</text>
+    <rect x="54" y="180" width="163" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="190" r="3" fill="#4CC5B7"/>
+    <text x="76" y="194" font-size="11" fill="#7ADACF">GKE Inference Gateway</text>
+    <rect x="225" y="180" width="97" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="239" cy="190" r="3" fill="#4CC5B7"/>
+    <text x="247" y="194" font-size="11" fill="#7ADACF">llm-d router</text>
+    <rect x="330" y="180" width="154" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="344" cy="190" r="3" fill="#4CC5B7"/>
+    <text x="352" y="194" font-size="11" fill="#7ADACF">Managed Prometheus</text>
+    <rect x="492" y="180" width="163" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="504" y="194" font-size="11">GKE Inference Quickstart</text>
+    <text x="24" y="228" font-family="JetBrains Mono, monospace" font-size="12.5">04</text>
+    <text x="54" y="228" font-weight="600">Inference engine</text>
+    <text x="279" y="228" font-size="11.5" fill="#97A59F">run one model fast: attention kernels, the KV cache, batching, quantization</text>
+    <rect x="54" y="236" width="107" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="246" r="3" fill="#4CC5B7"/>
+    <text x="76" y="250" font-size="11" fill="#7ADACF">vLLM on GKE</text>
+    <rect x="169" y="236" width="124" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="183" cy="246" r="3" fill="#4CC5B7"/>
+    <text x="191" y="250" font-size="11" fill="#7ADACF">Cloud Run GPUs</text>
+    <rect x="301" y="236" width="102" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="313" y="250" font-size="11">Model Garden</text>
+    <rect x="411" y="236" width="99" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="423" y="250" font-size="11">vLLM on TPU</text>
+    <text x="24" y="284" font-family="JetBrains Mono, monospace" font-size="12.5">03</text>
+    <text x="54" y="284" font-weight="600">Kubernetes and GPU scheduling</text>
+    <text x="279" y="284" font-size="11.5" fill="#97A59F">make GPUs schedulable: device plugin, gangs, quotas, capacity</text>
+    <rect x="54" y="292" width="56" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="302" r="3" fill="#4CC5B7"/>
+    <text x="76" y="306" font-size="11" fill="#7ADACF">GKE</text>
+    <rect x="118" y="292" width="111" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="132" cy="302" r="3" fill="#4CC5B7"/>
+    <text x="140" y="306" font-size="11" fill="#7ADACF">Kueue on GKE</text>
+    <rect x="237" y="292" width="113" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="251" cy="302" r="3" fill="#4CC5B7"/>
+    <text x="259" y="306" font-size="11" fill="#7ADACF">DWS flex-start</text>
+    <rect x="358" y="292" width="113" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="372" cy="302" r="3" fill="#4CC5B7"/>
+    <text x="380" y="306" font-size="11" fill="#7ADACF">ComputeClass</text>
+    <rect x="479" y="292" width="114" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="491" y="306" font-size="11">capacity buffers</text>
+    <rect x="601" y="292" width="106" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="613" y="306" font-size="11">Pod snapshots</text>
+    <text x="24" y="340" font-family="JetBrains Mono, monospace" font-size="12.5">02</text>
+    <text x="54" y="340" font-weight="600">CUDA, NCCL and runtime</text>
+    <text x="279" y="340" font-size="11.5" fill="#97A59F">get from a container to a GPU: driver, CUDA, NCCL, container runtime</text>
+    <rect x="54" y="348" width="182" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="358" r="3" fill="#4CC5B7"/>
+    <text x="76" y="362" font-size="11" fill="#7ADACF">GKE-managed GPU drivers</text>
+    <rect x="244" y="348" width="151" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="258" cy="358" r="3" fill="#4CC5B7"/>
+    <text x="266" y="362" font-size="11" fill="#7ADACF">GPU sharing and MIG</text>
+    <rect x="403" y="348" width="113" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="417" cy="358" r="3" fill="#4CC5B7"/>
+    <text x="425" y="362" font-size="11" fill="#7ADACF">DCGM metrics</text>
+    <rect x="524" y="348" width="126" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="536" y="362" font-size="11">managed DRANET</text>
+    <text x="24" y="396" font-family="JetBrains Mono, monospace" font-size="12.5">01</text>
+    <text x="54" y="396" font-weight="600">Hardware and fabric</text>
+    <text x="279" y="396" font-size="11.5" fill="#97A59F">read the machine: spec sheets, the roofline, fabrics, cost of a token</text>
+    <rect x="54" y="404" width="74" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="414" r="3" fill="#4CC5B7"/>
+    <text x="76" y="418" font-size="11" fill="#7ADACF">G2 (L4)</text>
+    <rect x="136" y="404" width="87" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="150" cy="414" r="3" fill="#4CC5B7"/>
+    <text x="158" y="418" font-size="11" fill="#7ADACF">A2 (A100)</text>
+    <rect x="231" y="404" width="145" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="245" cy="414" r="3" fill="#4CC5B7"/>
+    <text x="253" y="418" font-size="11" fill="#7ADACF">Cloud Storage FUSE</text>
+    <rect x="384" y="404" width="105" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="396" y="418" font-size="11">G4, A3 and A4</text>
+    <rect x="497" y="404" width="98" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="509" y="418" font-size="11">A4X and A5X</text>
+    <rect x="603" y="404" width="84" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="615" y="418" font-size="11">Cloud TPU</text>
+    <text x="24" y="452" font-family="JetBrains Mono, monospace" font-size="12.5">00</text>
+    <text x="54" y="452" font-weight="600">Foundations</text>
+    <text x="279" y="452" font-size="11.5" fill="#97A59F">the model itself: transformers, capacity, MoE, RL and thinking, distillation</text>
+    <rect x="54" y="460" width="74" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="66" y="474" font-size="11">Gemini 4</text>
+    <rect x="136" y="460" width="150" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="148" y="474" font-size="11">managed open models</text>
+    <rect x="294" y="460" width="96" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="306" y="474" font-size="11">model tuning</text>
+    <rect x="398" y="460" width="159" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="410" y="474" font-size="11">Batch and Deferred tiers</text>
+    <path d="M14 48 L10 48 L10 424 L14 424" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <rect x="54" y="498" width="72" height="20" rx="10" fill="#16302A" stroke="#4CC5B7" stroke-width="1.2"/>
+    <circle cx="68" cy="508" r="3" fill="#4CC5B7"/>
+    <text x="76" y="512" font-size="11" fill="#7ADACF">in a lab</text>
+    <text x="136" y="512" font-size="11" fill="#97A59F">a deploy folder or an example in this repository uses the product: the &quot;Run it here&quot; column of the tables</text>
+    <rect x="54" y="526" width="83" height="20" rx="10" fill="none" stroke="#97A59F" stroke-width="1"/>
+    <text x="66" y="540" font-size="11">in a primer</text>
+    <text x="147" y="540" font-size="11" fill="#97A59F">the primer maps and explains the product; no lab runs it. Stages are in the tables. Checked 2026-12-27 (verify)</text>
+  </g>
+</svg>

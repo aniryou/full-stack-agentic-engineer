@@ -30,7 +30,7 @@ Each file has one row in the table in `docs/primer.md` §10.
 
 ## Prerequisites
 
-* Terraform **>= 1.11**, google provider >= 8.0. Terraform must be 1.11 or later for the write-only
+* Terraform **>= 1.11**, google provider >= 8.4. Terraform must be 1.11 or later for the write-only
   arguments. These arguments keep the OAuth client secret and the demo secret out of state.
 * A project with billing, and `gcloud` authenticated as a user with Owner or with the equivalent
   set of admin roles. This set contains Service Usage Admin, IAM Admin, Cloud Run Admin, Vertex AI Admin
@@ -59,21 +59,21 @@ after you deploy the agent, and Terraform cannot express every binding. The runb
    * **Path B:** run `../scripts/build_agent_source.sh`. Set `deploy_agent_with_terraform = true`.
      Then run `terraform apply`. You get one plan and one graph.
 4. Run `../scripts/grant_agent_iam.sh "$(terraform output -raw agent_principal)"`. This script
-   gives the binding that Terraform has no resource for (`roles/agentidentity.user` on the auth
+   gives the binding that this Terraform does not have (`roles/agentidentity.user` on the auth
    provider). It also gives everything else again, and this second grant is idempotent.
 5. Turn on the opt-ins one at a time. Turn on `enable_agent_gateway` first, then `enable_vpc_sc` (with
    `access_policy_id`), then `enable_org_policy` / `enable_pab`. Each opt-in is independent.
 
 ## Why the opt-ins are opt-in
 
-* **Agent Gateway** must have a network attachment for private destinations. Every destination must
-  also have a publicly trusted certificate, and you must register every destination.
-  VPC-SC itself does not cover the gateway. Turn on the gateway when the direct path works and you want
+* **Agent Gateway** must have a network attachment for private destinations. By default, every destination must
+  also have a publicly trusted certificate, and you must register every destination. An agent connectivity
+  template with a trust config lets the gateway accept a private CA (verify). Turn on the gateway when the direct path works and you want
   mTLS, DPoP, IAP per SPIFFE ID and Model Armor on egress. `agent_gateway.tf` configures all of
   these.
 * **VPC Service Controls** must have an organisation access policy. If the perimeter is incorrect,
   VPC Service Controls can lock *you* out of the project. Start with the gcloud dry-run YAML in
-  `../scripts/vpc_sc_mcp_rule.yaml` for the MCP-attribute rule.
+  `../scripts/vpc_sc_mcp_rule.yaml`. Its MCP conditions are comments, because neither shape is the documented one.
 * **Org policy custom constraints / PAB** are organisation-scoped. One of the constraints
   (`aiplatform.googleapis.com/ReasoningEngine`) is illustrative, and it has the mark `# VERIFY:`.
 * **Terraform-deployed engine** (`deploy_agent_with_terraform`) must have a source archive and a
@@ -90,6 +90,24 @@ snapshot in `docs/sources.md` (5 Sep 2026) did not confirm. These facts are:
 * the TOOL_SPEC JSON shape,
 * the version segment of the registry URI,
 * the illustrative custom constraint.
+
+## Second check of the versions, 27 December 2026
+
+* `terraform validate` accepts this folder with Terraform 1.17.3 and the google and google-beta providers 8.12.0,
+  with no warning. In September 2026, the check used Terraform 1.13.3 and provider 8.4.0. Nobody ran `terraform apply`.
+* Terraform can now do two steps that this lab does with scripts (verify):
+  * `google_cloud_run_v2_service` has `template.workload_identity_config` from provider 8.4.0. It also has
+    `functional_type`, but only in `google-beta`. After you set the identity type or `functional_type`, you cannot change it.
+  * `google_agent_identity_auth_provider_iam_member` gives `roles/agentidentity.user` on an auth provider, from
+    provider 8.9.0.
+* The scripts stay the path of this lab, because nobody applied these resources on that date.
+* The `lifecycle` block in `cloudrun_mcp.tf` now ignores `template.workload_identity_config`. Thus a second `terraform apply`
+  does not remove the identity that `../scripts/deploy_mcp_cloud_run.sh` sets. The field does not exist before provider 8.4.0,
+  thus the minimum provider version is now 8.4. We read this plan behavior from the provider schema, where the field is
+  optional and not computed. Nobody ran a plan against a project (verify).
+* VPC-SC supports only a gateway that you created after 2026-09-08 (platform release notes, 2026-09-09). The gateway
+  must use an agent connectivity template in `ALL_TRAFFIC` egress mode. The gateway in this folder has no template.
+* The default of `agent_model` is `gemini-3.8-flash`. The Gemini 2.5 line passed its retirement date on 2026-10-20 (verify).
 
 ## Cost and cleanup
 

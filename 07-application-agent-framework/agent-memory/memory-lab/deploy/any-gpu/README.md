@@ -1,7 +1,7 @@
 # deploy/any-gpu — a real model with tool calls, and a real embedder, on one GPU (T1)
 
 **Tier:** T1, that is one small GPU: a free Colab or Kaggle T4, or any rented 24 GB card. **Cost:** free on
-Colab/Kaggle. A rented 24 GB GPU costs about $0.3–0.7 per hour (verify, and see
+Colab/Kaggle. A rented 24 GB GPU costs about $0.35–0.9 per hour (verify, and see
 [`COMPUTE.md`](../../../../../COMPUTE.md)).
 
 This lab adds no server of its own. It uses the
@@ -57,13 +57,17 @@ python -m memlab cachebench --url $MEMLAB_LLM_URL --gpu T4   # notebook 03's tab
 jupyter lab notebooks                  # 02 (real tool calls), 03 (measured cached tokens), 05 (real embedder)
 ```
 
+The predicted column of notebook 03 uses 16-token blocks, the default of the pinned vLLM v0.30.0. From v0.34.0 the
+default is 64 tokens (checked 2026-12-27, verify). If you move the pin, add `--block-size 16` to `EXTRA_ARGS`. If not,
+the measured hits are different from the predicted hits.
+
 On Colab, run the pip path of `serve.sh` in a cell (see the README of the serving lab). Then, before you run the
 first cell of the notebook, set the two environment variables with `os.environ[...]`.
 
 ## Cost
 
 A free T4 costs only session time. Colab and Kaggle limit weekly GPU hours (verify). A rented 24 GB card at about
-$0.3–0.7 per hour runs notebooks 02, 03 and 05 in much less than an hour.
+$0.35–0.9 per hour runs notebooks 02, 03 and 05 in much less than an hour.
 
 ## Cleanup
 

@@ -1,0 +1,43 @@
+# SAMPLE OUTPUT (illustrative values, not a real scrape): the field names and units of the default counters file
+# of dcgm-exporter 4.9.0 and later (etc/default-counters.csv, read 2026-12-27), a subset of its fields.
+# node-a = LLM decode, node-b = a GPU whose last XID is 79. This default file has no SM activity field.
+# HELP DCGM_FI_DEV_GPU_TEMP_CELSIUS GPU temperature (in C).
+# TYPE DCGM_FI_DEV_GPU_TEMP_CELSIUS gauge
+DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 71
+DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 58
+# HELP DCGM_FI_DEV_BOARD_POWER_WATTS Power draw (in W).
+# TYPE DCGM_FI_DEV_BOARD_POWER_WATTS gauge
+DCGM_FI_DEV_BOARD_POWER_WATTS{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 68.5
+DCGM_FI_DEV_BOARD_POWER_WATTS{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 34.2
+# HELP DCGM_FI_DEV_GPU_UTIL_RATIO GPU utilization as a ratio.
+# TYPE DCGM_FI_DEV_GPU_UTIL_RATIO gauge
+DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 0.98
+DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 0.03
+# HELP DCGM_FI_DEV_XID_ERROR Value of the last XID error encountered.
+# TYPE DCGM_FI_DEV_XID_ERROR gauge
+DCGM_FI_DEV_XID_ERROR{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0",err_code="0",err_msg="No Error"} 0
+DCGM_FI_DEV_XID_ERROR{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1",err_code="79",err_msg="GPU has fallen off the bus"} 79
+# HELP DCGM_FI_DEV_FB_FREE_BYTES Free framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_FREE_BYTES gauge
+DCGM_FI_DEV_FB_FREE_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 2147483648
+DCGM_FI_DEV_FB_FREE_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 12884901888
+# HELP DCGM_FI_DEV_FB_USED_BYTES Used framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_USED_BYTES gauge
+DCGM_FI_DEV_FB_USED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 19327352832
+DCGM_FI_DEV_FB_USED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 8589934592
+# HELP DCGM_FI_DEV_FB_RESERVED_BYTES Reserved framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_RESERVED_BYTES gauge
+DCGM_FI_DEV_FB_RESERVED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 0
+DCGM_FI_DEV_FB_RESERVED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 0
+# HELP DCGM_FI_DEV_ROW_REMAP_FAILED Whether remapping of rows has failed
+# TYPE DCGM_FI_DEV_ROW_REMAP_FAILED gauge
+DCGM_FI_DEV_ROW_REMAP_FAILED{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 0
+DCGM_FI_DEV_ROW_REMAP_FAILED{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 0
+# HELP DCGM_FI_PROF_TENSOR_UTIL_RATIO Ratio of cycles the tensor (HMMA) pipe is active.
+# TYPE DCGM_FI_PROF_TENSOR_UTIL_RATIO gauge
+DCGM_FI_PROF_TENSOR_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 0.08
+DCGM_FI_PROF_TENSOR_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 0.0
+# HELP DCGM_FI_PROF_DRAM_UTIL_RATIO Ratio of cycles the device memory interface is active sending or receiving data.
+# TYPE DCGM_FI_PROF_DRAM_UTIL_RATIO gauge
+DCGM_FI_PROF_DRAM_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000a",device="nvidia0",modelName="NVIDIA L4",Hostname="node-a",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="vllm",namespace="serving",pod="vllm-0"} 0.71
+DCGM_FI_PROF_DRAM_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-00000000000b",device="nvidia0",modelName="NVIDIA L4",Hostname="node-b",DCGM_FI_SYSTEM_DRIVER_VERSION="620.85.02",container="worker",namespace="batch",pod="embedder-1"} 0.01

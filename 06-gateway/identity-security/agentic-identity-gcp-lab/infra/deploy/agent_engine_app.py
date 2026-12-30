@@ -156,7 +156,7 @@ def build_security_plugin() -> SecurityPlugin:
 
 def build_agent():
     return build_support_agent(
-        model=os.environ.get("AGENTSEC_MODEL", "gemini-2.5-flash"),
+        model=os.environ.get("AGENTSEC_MODEL", "gemini-3.8-flash"),
         extra_tools=[
             make_crm_lookup_tool(
                 _auth_provider_name(),

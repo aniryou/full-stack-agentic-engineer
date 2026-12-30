@@ -12,7 +12,7 @@
 # The subset is sufficient to explain every hop in a design review.
 # It is not a conformant implementation.
 #
-# The check against the spec repository was on 2026-09-26 (verify).
+# The check against the spec repository was on 2026-09-26, with a second check on 2026-12-27 (verify).
 # The file [docs/MCP_REVISIONS.md](../docs/MCP_REVISIONS.md) tells you two things:
 #
 # - What is different from the 2025-03-26, 2025-06-18 and 2025-11-25 revisions.
@@ -113,7 +113,7 @@ print("server/discover →", json.dumps(await client.discover(), indent=1))
 
 # %%
 for t in await client.list_tools():
-    print(f"{t['name']:16s} annotations={t['annotations']}  execution={t.get('execution')}")
+    print(f"{t['name']:16s} annotations={t['annotations']}")
 
 # %%
 headers, body = client.build_request("tools/call", {"name": "get_order", "arguments": {"order_id": "ORD-1001"}})
@@ -162,6 +162,8 @@ print("after the round trip:", final["structuredContent"])
 # The declaration of `reconcile_batch` marks it as long-running.
 # This client advertised the tasks extension in `_meta`.
 # Thus the server answers `tools/call` immediately with a **task handle**, and it does the work in the background.
+# The task fields, such as `taskId` and `status`, are at the top level of the result, beside `resultType: "task"`.
+#
 # The client polls `tasks/get` at the interval that the server suggests.
 # The client uses `tasks/update` to answer the questions that come while the work runs.
 # The Tasks extension is the answer at the protocol level to approvals, and to backends that already think in job ids.
@@ -169,7 +171,7 @@ print("after the round trip:", final["structuredContent"])
 # %%
 raw = await client.request("tools/call", {"name": "reconcile_batch", "arguments": {"batch_id": "B-77"}})
 print("immediate answer:", raw)
-task_id = raw["task"]["taskId"]
+task_id = raw["taskId"]
 while True:
     snapshot = await client.get_task(task_id)
     print(f"  tasks/get → {snapshot['status']:15s} {snapshot['statusMessage']}")
@@ -335,9 +337,9 @@ def export_statements(account_id: str, months: int) -> LongRunning:
 exports_server = McpServer("exports", [export_statements], poll_interval_ms=10)
 task_client = McpClient(InProcessTransport(exports_server))
 raw = await task_client.request("tools/call", {"name": "export_statements", "arguments": {"account_id": "acc-1", "months": 3}})
-assert raw.get("resultType") == "task" and raw["task"]["statusMessage"] == "exporting", raw
+assert raw.get("resultType") == "task" and raw["statusMessage"] == "exporting", raw
 messages = []
-while (snap := await task_client.get_task(raw["task"]["taskId"]))["status"] == "working":
+while (snap := await task_client.get_task(raw["taskId"]))["status"] == "working":
     messages.append(snap["statusMessage"])
     await asyncio.sleep(0.002)
 assert snap["status"] == "completed" and snap["result"]["structuredContent"] == {"account_id": "acc-1", "months": 3, "pages": 9}, snap
@@ -389,7 +391,7 @@ print("✅ condition enforced deny-by-default:", [a.decision for a in refunds_ga
 # ### Exercise 6.3 — implement the task polling loop yourself
 #
 # `McpClient.call_tool` hides the loop. Write the loop again against the raw JSON-RPC methods (`client.request`).
-# `poll_task(client, task, answer)` gets the `task` object from a `tools/call` response. It must do these steps:
+# `poll_task(client, task, answer)` gets the task result of a `tools/call` response. It must do these steps:
 #
 # 1. When `status == "completed"`, return `task["result"]`.
 # 2. When the status is `failed` or `cancelled`, raise `RuntimeError`.
@@ -419,12 +421,12 @@ async def poll_task(client: McpClient, task: dict, answer) -> dict:
 # %% check
 poll_client = McpClient(InProcessTransport(orders_server))
 started = await poll_client.request("tools/call", {"name": "reconcile_batch", "arguments": {"batch_id": "B-80"}})
-result = await poll_task(poll_client, started["task"], ask_user)
+result = await poll_task(poll_client, started, ask_user)
 assert result["structuredContent"] == {"batch_id": "B-80", "matched": 1237, "adjustments": 3, "posted": True}, result
 started = await poll_client.request("tools/call", {"name": "reconcile_batch", "arguments": {"batch_id": "B-81"}})
-await poll_client.cancel_task(started["task"]["taskId"])
+await poll_client.cancel_task(started["taskId"])
 try:
-    await poll_task(poll_client, started["task"], ask_user)
+    await poll_task(poll_client, started, ask_user)
     raise AssertionError("a cancelled task must raise")
 except RuntimeError as e:
     assert "cancelled" in str(e)

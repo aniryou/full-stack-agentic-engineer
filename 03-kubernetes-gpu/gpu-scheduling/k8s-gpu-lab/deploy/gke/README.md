@@ -13,7 +13,9 @@ example is one file, generated from `k8sgpu/gke.py`. You apply each one with `ap
 | `50-time-sharing-l4.yaml` | Four 1-GPU pods on one time-shared L4 (primer §9). The node advertises 4 `nvidia.com/gpu`. Every pod sees the same GPU. Nothing isolates the pods | `enable_time_sharing_pool = true` |
 
 **Cost.** Each GPU example creates one or two `g2-standard-4` L4 nodes. The nodes stay while the pods of the
-example run. A Spot node costs ~$0.25/h, an on-demand node costs ~$0.70/h, and flex-start has a discount (all verify).
+example run. A Spot node costs ~$0.42/h and an on-demand node costs ~$0.71/h. Flex-start gives no discount on the L4
+(us-central1, 2026-12-27, verify).
+
 The DWS Job ends after 5 minutes. The serving Deployment runs until you delete it.
 
 **Clean up.** `deploy/gke/apply-examples.sh delete` drains the GPU nodes back to zero. Then run `terraform destroy`
@@ -109,3 +111,12 @@ These items are not yet confirmed. Make sure of them:
 - The driver branch that the `DEFAULT` of GKE installs.
 - If G2/L4 nodes have GCE topology labels.
 - The resource annotations of the GCS FUSE sidecar of GKE.
+
+A second check on 2026-12-27 found these changes (verify):
+
+- `install-addons.sh` installs Kueue v0.19.6 and JobSet v0.12.0. These are the newest versions that Google's Cluster
+  Toolkit v1.111.0 accepts. Upstream is at Kueue v0.21.2, which is tested on Kubernetes 1.35 or later.
+- GKE 1.37 is the default on the Rapid channel only. From 1.37.1-gke.3020000, GKE has capacity buffers for warm nodes
+  and scale to zero for a full cluster. No example here uses them.
+- The security bulletin GCP-2026-097 (2026-12-11) is about ComputeClass. A person who can edit one can attach a node
+  service account with more permissions, until you turn on a permission check. Limit who can edit `30-computeclass-l4.yaml` objects.

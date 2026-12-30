@@ -1,6 +1,8 @@
 """Pseudo-tokens, chained block hashes and the approximate prefix index."""
 import random
 
+from igwlab.router import Endpoint, EndpointMetrics
+from igwlab.router.plugins import ApproxPrefixCacheProducer, RequestCtx
 from igwlab.router.prefix import (PrefixIndex, PrefixMatch, block_hashes, effective_block_size, max_blocks_for)
 from igwlab.router.tokens import estimate_tokens, pack_bytes, request_bytes
 
@@ -59,7 +61,7 @@ def test_lru_evicts_the_tail_first_and_an_oversized_prompt_keeps_its_head():
 
 def test_head_first_insertion_of_v0_10_evicts_the_head_and_the_greedy_scan_undercounts():
     h = block_hashes(list(range(64 * 6)), 64)
-    lab = PrefixIndex(capacity_per_endpoint=4)                     # tail-first (llm-d-router main)
+    lab = PrefixIndex(capacity_per_endpoint=4)                     # tail-first (llm-d-router v1.1.0)
     v010 = PrefixIndex(capacity_per_endpoint=4, head_first=True)   # llm-d-router v0.10.0
     lab.add(h, "A")
     v010.add(h, "A")
@@ -69,6 +71,16 @@ def test_head_first_insertion_of_v0_10_evicts_the_head_and_the_greedy_scan_under
     roomy = PrefixIndex(head_first=True)              # with room to spare, the order does not matter
     roomy.add(h, "A")
     assert roomy.match(h) == {"A": 6}
+
+
+def test_capacity_follows_the_first_scrape():
+    """An endpoint routed to before its first scrape starts on the default capacity; as in
+    llm-d-router v1.1.0 (`resizeIfNeeded`), the metrics-based capacity applies once it is known."""
+    idx = PrefixIndex()
+    h = block_hashes(list(range(64 * 6)), 64)
+    idx.add(h, "A")
+    idx.add(h, "A", capacity=4)
+    assert idx.match(h) == {"A": 4}
 
 
 def test_ttl_expires_entries(monkeypatch):
@@ -82,8 +94,23 @@ def test_ttl_expires_entries(monkeypatch):
     assert idx.match(h) == {}                         # expired entries are purged lazily on lookup
 
 
+def test_a_scrape_without_the_metric_keeps_the_measured_capacity():
+    """v1.1.0 `resizeIfNeeded`: a fallback capacity never replaces a capacity from metrics."""
+    prod = ApproxPrefixCacheProducer(lruCapacityPerServer=2)
+    ep = Endpoint("a", "http://a", metrics=EndpointMetrics(num_gpu_blocks=8, block_size=64, update_time=1.0))
+    ctx = RequestCtx("r", "m", list(range(64 * 6)))
+    prod.produce(ctx, [ep]); prod.pre_request(ctx, ep)
+    assert prod.index.longest_prefix(ctx.state[prod.name][0], "a") == 6
+    ep.metrics = EndpointMetrics()                                    # the metric is missing for one scrape
+    prod.produce(ctx, [ep]); prod.pre_request(ctx, ep)
+    assert prod.index.longest_prefix(ctx.state[prod.name][0], "a") == 6
+    new = Endpoint("b", "http://b", metrics=EndpointMetrics())        # never measured: the fallback applies
+    prod.pre_request(ctx, new)
+    assert prod.index.longest_prefix(ctx.state[prod.name][0], "b") == 2
+
+
 def test_greedy_union_match_equals_per_endpoint_longest_prefix():
-    """The lab's tail-first insertion (llm-d-router main; v0.10.0 inserts head-first) keeps every
+    """Tail-first insertion (llm-d-router v1.1.0; v0.10.0 inserted head-first) keeps every
     endpoint's chain hole-free, so the greedy scan gives the same count as a per-endpoint
     contiguous match (randomized check)."""
     rng = random.Random(1)

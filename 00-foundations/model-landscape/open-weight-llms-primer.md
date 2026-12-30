@@ -2,6 +2,8 @@
 
 **State of play as of 29 August 2026.** This field changes in weeks. The specs, dates and benchmark figures in this primer come from the best public sources on that date. The primer uses primary sources where they exist, and it marks vendor claims as vendor claims. Make sure that a number is correct before you put it in a design document or a sizing decision.
 
+**Checked again on 2026-12-27.** The text and the tables still describe late August 2026. The new models, the corrections and the current prices have a date of their own beside them. The end of §1 lists what changed.
+
 ---
 
 ## 1. The short version
@@ -11,10 +13,18 @@
 - **The capability gap is approximately one release cycle.** Epoch AI measures approximately four months, or ~8 points on its capability index, for 2026 to date. On Artificial Analysis, the top closed model (Claude Opus 5, 63) is six points ahead of the top open model (Kimi K3, ~57).
 - **The gap is jagged, not uniform.** Open models are equal or almost equal to closed models on agentic coding and computer use. They are behind on hard knowledge reasoning (HLE, GPQA, ARC-AGI).
 - **August 2026 broke two patterns.** Alibaba opened a Max-class flagship for the first time (Qwen3.8-2.4T-A95B). Meta made a commitment to open Muse Spark 1.2. The pattern "closed frontier tier, open tier one generation behind" is now not the only pattern.
-- **The most consequential tier for practitioners is 27–35B dense.** Qwen3.8-27B gets 52 on Artificial Analysis, in a checkpoint that runs on one 24 GB GPU.
+- **The most consequential tier for practitioners is 27–35B dense.** Qwen3.8-27B gets 52 on Artificial Analysis, in a checkpoint that runs on one 24 GB GPU. But Epoch AI reports that small open models are further behind the closed frontier than the large ones (§6, verify).
 - **Enterprise adoption is paradoxical.** Menlo Ventures measured the share of open-source models in enterprise LLM usage in 2025. That share decreased from 19% to 11%, but the capability gap became smaller at the same time. The constraint is governance, TCO and operations, not model quality.
 - **Licenses become more different again.** Apache 2.0 and MIT are still the most common licenses. But several 2026 flagships have custom licenses with revenue thresholds (Qwen3.8-Max, MiniMax M3, Kimi K3). Read the actual license file.
 - **Policy has split.** The enforcement powers of the EU AI Act became active on 2 August 2026. On 4 August 2026, the US excluded open-weight models from its voluntary frontier test program.
+
+**What the second check found (2026-12-27, verify):**
+
+- **New open flagships came from both sides.** They are Kimi K3.1 Pro, DeepSeek V4.1-Flash, Mistral Large 4, Muse Spark Open, Amazon Ergo and Tencent Hy4 (§4, §6).
+- **Meta shipped the weights that it promised in August**, as Muse Spark Open on 2026-10-15 (§4.8).
+- **Attention changed fastest.** The new flagships in §5 do not use full softmax attention in every layer.
+- **The scores in this primer are from Artificial Analysis index v4.1.1.** The board now uses index v5, which has a new scale. Do not compare a score of one version with a score of the other.
+- **The closed tier moved also.** The Google Cloud price pages list Gemini 4, Claude Fable 5.2 and GPT 6.3 Astra ([On Google Cloud](#on-google-cloud)).
 
 ---
 
@@ -24,8 +34,8 @@ Openness is a spectrum. These are the useful distinctions:
 
 | Tier | What the lab releases | Typical license | Examples |
 |---|---|---|---|
-| Closed / API-only | Nothing that you can download | Terms of service | Claude Opus 5, GPT-5.6 Sol, Gemini 3.x, Grok 4.6, Muse Spark 1.2 (for now), Mistral Medium 3.5 |
-| Open weights, conditional | Weights under a custom license with scale, revenue or field-of-use conditions | Qwen3.8-Max License, MiniMax Community License, Modified MIT, Llama Community License | Qwen3.8-2.4T-A95B, MiniMax M3, Kimi K3, Llama 4 |
+| Closed / API-only | Nothing that you can download | Terms of service | Claude Opus 5, GPT-5.6 Sol, Gemini 3.x and Gemini 4, Grok 4.6, Muse Spark 1.2 |
+| Open weights, conditional | Weights under a custom license with scale, revenue or field-of-use conditions | Qwen3.8-Max License, MiniMax Community License, Modified MIT, Llama Community License | Qwen3.8-2.4T-A95B, MiniMax M3, Kimi K3, Llama 4, Mistral Medium 3.5, Mistral Large 4, Muse Spark Open |
 | Open weights, permissive | Weights under an OSI-approved license | Apache 2.0, MIT | DeepSeek V4, GLM-5.2, Qwen3.8-27B, Gemma 4, gpt-oss, Mistral Large 3, Inkling, Muse Glimmer |
 | Open source (per OSI's definition) | Weights, code and sufficient data information to make almost the same model again | Permissive license and data disclosure | Few frontier-class models meet this definition |
 | Fully open | Weights, data, code, checkpoints and recipe | Apache 2.0 or a license like it | AI2 OLMo 3, NVIDIA Nemotron 3, Swiss Apertus, HF SmolLM |
@@ -55,6 +65,7 @@ These points are important in practice:
 | May–Jun 2026 | Qwen 3.7 closed (May), MiniMax M3 (1 Jun), Nemotron 3 Ultra (4 Jun), Kimi K2.7 Code (12 Jun), GLM-5.2 (13 Jun) | Three frontier open code models in two weeks |
 | Jul 2026 | Inkling (15 Jul), Kimi K3 (16 Jul, weights 27 Jul), Inkling-Small (30 Jul), Mistral open family in early access, Muse Spark 1.1 (9 Jul) | The largest open release ever. A credible new US entry at the open frontier |
 | Aug 2026 | Muse Spark 1.2 and Muse Code (5 Aug). US exempts open weights from tests (4 Aug). EU enforcement powers (2 Aug). Muse Glimmer (10 Aug). Qwen3.8-2.4T-A95B (12 Aug). DeepSeek V4-Pro GA (13 Aug). Qwen3.8-27B (14 Aug) | Alibaba opens a Max-class model. Meta goes back to open weights. Governments draw policy lines |
+| Sep–Dec 2026 | DeepSeek V4.1-Flash (9 Sep). Gemini 4 Argon, closed (13 Oct). Muse Spark Open (15 Oct). Mistral Large 4 (28 Oct). Kimi K3.1 Pro (4 Nov, verify). Amazon Ergo (1 Dec). Qwen4-35B-A3B (4 Dec) | Meta opens a flagship. Amazon releases its first open-weight model. Linear, sparse and sliding-window attention become common |
 
 ---
 
@@ -90,6 +101,8 @@ flowchart LR
 
 **License watch:** Modified MIT. Attribution obligations start above approximately 100M monthly users or $20M monthly revenue.
 
+**By 2026-12-27:** Kimi K3.1 Pro is the current model (weights 2026-11-04, verify). It keeps 2.8T total parameters, and 896 experts with 16 active. It adds a sparse indexer to its 24 MLA layers, which selects 2,048 entries. Its experts are in MXFP4. A search extract says that its custom license has a \$20M condition for companies that host the model (verify).
+
 ### 4.2 DeepSeek (China)
 
 **Current:** V4-Pro (1.6T / ~49B active) and V4-Flash (284B / ~13B active). DeepSeek released both on 24 Apr 2026 under **MIT**. Both have 1M context with 384K max output, and both are **text-only**. V4-Pro reached GA on 13 Aug 2026 (checkpoint V4-Pro-0813). The technical report is arXiv:2606.19348.
@@ -117,6 +130,10 @@ flowchart LR
 
 **Operational note:** the legacy `deepseek-chat` and `deepseek-reasoner` aliases went out of service on 24 Jul 2026. Also, most serverless hosts quantize the V4 activations to FP8. This quantization moves the outputs away from the reference weights. If reproducibility is important to you, pin the precision of your host.
 
+**By 2026-12-27:** V4.1-Flash (2026-09-09, weights updated on 2026-10-17) adds vision and the Engram memory that V4 does not have. It has a backbone of 552B parameters and an Engram table of 196B. Thus "total parameters" has two values, 552B and ~748B, and press reports use the two. The table adds parameters but almost no FLOPs.
+
+The active count also has two values: 8B in prefill and 16B in decode, because the model has 20 encoder and 20 decoder layers. Each token uses 6 of 384 experts plus one shared expert. The context is 1M. A search extract gives the license as MIT (verify).
+
 ### 4.3 Alibaba — Qwen (China)
 
 **Current:** Qwen has the broadest ladder in the ecosystem. It is also the family that changed its posture in August.
@@ -138,9 +155,11 @@ Independent results are now available. Qwen3.8-27B is #1 open-weight on Harvey's
 
 **License watch:** Qwen3.8-27B is clean Apache 2.0. The 2.4T checkpoint is not. Its license is an MIT-style grant with an attribution rider above 100M MAU or $20M monthly revenue. It also has a **separate paid license for model-as-a-service or AI-work-assistant businesses above $50M trailing-twelve-month revenue, affiliates included**. The paid license does not apply to use that is only internal. Send that paid-license clause to your legal team.
 
+**By 2026-12-27:** two smaller MoE models came, Qwen3.8-Flash-Next (2026-08-26) and Qwen4-35B-A3B (2026-12-04). Qwen4-35B-A3B has 35B total and 3B active parameters, plus an n-gram table of 20B that vLLM keeps in host RAM. In FP8, it needs 39.7 GB of GPU memory for the weights and 20.5 GB of host RAM. It has a 1M context. A search extract gives the license as Apache 2.0 (verify).
+
 ### 4.4 Z.ai / Zhipu — GLM (China)
 
-**Current:** GLM-5.2 (13 Jun 2026), a ~744–753B MoE under **MIT**. It is text-only, with 1M context and explicit reasoning-effort presets.
+**Current:** GLM-5.2 (13 Jun 2026), a ~744–753B MoE under **MIT**. The vLLM recipe gives 743B total and 39B active (verify). It is text-only, with 1M context and explicit reasoning-effort presets.
 
 **Position:** GLM-5.2 is the pragmatic default when you host a model yourself. It does not have the top score. But it has an unambiguous MIT license, the most mature quantization tools of the Chinese flagships, and heavy routing traffic in practice. This combination makes it the model that teams actually run. One gateway reported that GLM-5.2 carried ~4.5x the traffic of Muse Spark 1.2 over the same week, but Muse Spark 1.2 has a higher score.
 
@@ -149,6 +168,8 @@ Independent results are now available. Qwen3.8-27B is #1 open-weight on Harvey's
 **Numbers:** SWE-bench Pro 62.1, Terminal-Bench 2.1 81.0 (vendor). Artificial Analysis v4.1.1 gives it 53. For a short time, that was the highest open-weights score on that board. On the LLM Stats open leaderboard, its total score is 46.8. On hosted endpoints, it costs approximately $1.40 / $4.40 per million.
 
 **Corporate context:** Zhipu was the first Chinese AI lab to list publicly, in Hong Kong in January 2026. From that time, its market cap increased to record levels.
+
+**By 2026-12-27:** GLM-5.3 (2026-08-28) has the same size, ~743B total and 39B active, and its default checkpoint is native FP8. GLM-5.3-Flash (2026-08-27) is 321B total and 18B active, and it takes text, image and video. This check did not read their licenses (verify).
 
 ### 4.5 MiniMax (China)
 
@@ -160,25 +181,35 @@ Independent results are now available. Qwen3.8-27B is #1 open-weight on Harvey's
 
 **An important license correction:** M3 is **not** MIT. Its license is the custom **MiniMax Community License** (`license: other`, `license_name: minimax-community`). For commercial use, you must show "Built with MiniMax M3" prominently. **An organization that earns over $20M USD annually** from products built on M3 **must get separate prior written authorization from MiniMax**. The permissive MIT license on the MSA kernel repository does not apply to the weights. This is a real compliance gate, not a formality.
 
+**By 2026-12-27:** MiniMax M3.1-Flash (2026-10-23) keeps the MoE design of M3, ~428B total and ~23B active. It has quantization-aware training, and its experts are in NVFP4 (verify).
+
 ### 4.6 Mistral AI (France)
 
-**Current lineup:** Mistral Large 3 (2 Dec 2025) is a 675B total / 41B active MoE under Apache 2.0. It is still the largest Apache-licensed MoE from a Western lab.
+**Current lineup:** Mistral Large 3 (2 Dec 2025) is a 675B total / 41B active MoE under Apache 2.0. Inkling (975B, §4.10) is a larger MoE from a Western lab under the same license.
 
 Mistral Small 4 (16 Mar 2026) puts reasoning (Magistral), vision (Pixtral) and code (Devstral) into one model. It is a 119B-total, ~6.5B-active MoE under Apache 2.0 (Hugging Face `mistralai/Mistral-Small-4-119B-2603`; verify, 2026-09). "Small" is now the name of the tier, not the footprint. Its FP8 weights are about 120 GB. That size needs two H100s or one H200. By contrast, Small 3.x was a 24B dense model that fits one H100.
 
-Ministral 3 comes in 3B / 8B / 14B, all Apache 2.0. The 14B reasoning variant gets 85% on AIME 2025. There are also specialists: Devstral 2 (code), Voxtral (audio/TTS), Leanstral 1.5 (Lean 4 formal proofs), Mistral OCR and Shieldstral. Shieldstral is a 3B open-weights multimodal safety classifier. It accepts plain-language policies at inference time and runs on a single 16 GB GPU. Mistral Medium 3.5 is closed.
+Ministral 3 comes in 3B / 8B / 14B, all Apache 2.0. The 14B reasoning variant gets 85% on AIME 2025. There are also specialists: Devstral 2 (code), Voxtral (audio/TTS), Leanstral 1.5 (Lean 4 formal proofs), Mistral OCR and Shieldstral. Shieldstral is a 3B open-weights multimodal safety classifier. It accepts plain-language policies at inference time and runs on a single 16 GB GPU.
 
-**What comes next:** Mensch confirmed a new open-weight family, in **early access from July 2026**. The family is described as a "fat but sparse" MoE. A broader release is expected. The parameter count, the benchmarks and the license terms are still not public. Separately, the **first Nemotron Coalition model is a base model co-developed by Mistral and NVIDIA on DGX Cloud**. **The plan is to release it as open source on completion, and to make it the foundation of Nemotron 4.**
+Mistral Medium 3.5 is a 128B dense model with a 256K context, and its weights are downloadable in FP8. Search extracts give its license as a Modified MIT with a revenue condition, $20M a year (verify, 2026-12-27). They also say that Mistral deprecated its API model on 2026-10-31, in favor of Large 4 (verify).
+
+**The new family:** Mensch confirmed a new open-weight family, in **early access from July 2026**. The family is described as a "fat but sparse" MoE. Its flagship is **Mistral Large 4** (`mistralai/Mistral-Large-4-1T-A52B`, weights 2026-10-28). It has 1T total and 49B active parameters, in 72 layers. Each token uses 4 of 128 routed experts plus one shared expert.
+
+Large 4 has MLA with a sparse indexer, a vision encoder and a built-in drafter for speculative decoding. The checkpoint is ~610 GB in NVFP4 and ~1.06 TB in FP8. Its config has 1,048,576 positions, and vLLM validated 256K (verify). A search extract gives its license as the "Mistral Ecosystem Open-Weight License". That license starts from MIT and adds a condition for companies that host the model as a service (verify).
+
+Separately, the **first Nemotron Coalition model is a base model co-developed by Mistral and NVIDIA on DGX Cloud**. **The plan is to release it as open source on completion, and to make it the foundation of Nemotron 4.**
 
 **Position:** Mistral is the European open-weight option. It is the only European frontier lab that releases open weights at scale. It is also a signatory to the EU GPAI Code of Practice. This is important when a deployment is subject to EU rules, or when you must host the weights in a specific jurisdiction.
 
-**Honest read on capability:** Large 3 is a strong non-reasoning model (MMLU-Pro ~73.1, MATH-500 ~93.6 on independent evaluation). But its scores are much lower on reasoning-heavy benchmarks (~40% AIME 2025, ~44% GPQA Diamond). It is also slow for its class, at ~38 tok/s. The summer release will decide if Mistral is at the open frontier or one tier below it.
+**Honest read on capability:** Large 3 is a strong non-reasoning model (MMLU-Pro ~73.1, MATH-500 ~93.6 on independent evaluation). But its scores are much lower on reasoning-heavy benchmarks (~40% AIME 2025, ~44% GPQA Diamond). It is also slow for its class, at ~38 tok/s. Large 4 will show if Mistral is at the open frontier or one tier below it. This check did not read independent scores for Large 4.
 
 **License watch:** most releases are Apache 2.0, but not all. A few releases (some audio models and older research models) use CC-BY-NC or the Mistral Research License. Examine the license of each model.
 
 ### 4.7 Google DeepMind — Gemma (US)
 
-**Current:** Gemma 4 (2 Apr 2026) comes in five sizes. The sizes are E2B (2.3B effective), E4B (4.5B effective), a 12B unified multimodal, a 26B MoE with ~4B active, and a 31B dense. Google built it on Gemini 3 research. The small variants have 128K context, and the larger variants have 256K. All variants have vision, and E2B and E4B also have audio. It covers 140+ languages.
+**Current:** Gemma 4 comes in five sizes. Four came on 2 April 2026, and the 12B came on 3 June 2026. The sizes are E2B (2.3B effective), E4B (4.5B effective), a 12B unified multimodal, a 26B MoE with ~4B active, and a 31B dense. Google built it on Gemini 3 research. The small variants have 128K context, and the larger variants have 256K (verify: read `max_position_embeddings` in the checkpoint).
+
+All variants have vision. E2B, E4B and the 12B also have audio. It covers 140+ languages.
 
 **The headline is the license, not the benchmarks.** Gemma 4 is the first Gemmaverse release under the **OSI-approved Apache 2.0** license. It replaces the custom Gemma Terms of Use, with their updatable prohibited-use policy and flow-down obligations. There is no compete clause: you can build a product that competes directly with Google's own. If you examined an earlier Gemma and rejected it for legal reasons, examine this version again.
 
@@ -199,13 +230,15 @@ Muse Spark 1.2 gets **57 on Artificial Analysis**. In index v4.1.1, its score we
 - a call for lower US barriers on open-source AI
 - a commitment to **open the weights of Muse Spark 1.2 itself**
 
-**Status as of late August: Muse Spark 1.2 weights have not shipped.** On 10 August, Wang said "coming soon". There is no repository, no license file and no date. If the release occurs, Muse Spark 1.2 will be the strongest US open-weight model by a large margin. It will also be a real rival to the Chinese tier. Until then, the release is a promise.
+**The weights shipped on 2026-10-15, as Muse Spark Open.** At the end of August, there was no repository, no license file and no date. The model is `meta-models/Muse-Spark-Open-816B-A42B`: 816B total, 42B active, 1M context. It takes images, audio and video. A search extract says that it comes from the base model of Muse Spark 1.3, not 1.2 (verify).
 
-**Also know this:** there is **no Llama 5**. Meta's model site now shows Muse first and lists Llama 4 after it. Third-party forecasts move Llama 5 to 2027. Llama 4 Maverick is still the last Llama flagship, and much of the "Llama 5 spec sheet" content in search results is fiction. Meta's contributor API tier ($0.10 / $0.20) gives the discount in exchange for permission to train on your prompts and completions. Read those terms before you send private code through it.
+All of its 62 layers are MoE layers, with 256 experts, 8 active and no shared expert. 46 layers use a sliding window of 2,048 tokens, and 16 layers use full attention. It is ~1.64 TB in BF16 and ~533 GB in NVFP4, so the NVFP4 checkpoint fits one 8-GPU node. A search extract gives the license as the custom "Muse Model License" with commercial limits, not Apache 2.0 (verify).
+
+**Also know this:** there is **no Llama 5** (the same on 2026-12-27, verify). Meta's model site now shows Muse first and lists Llama 4 after it. Third-party forecasts move Llama 5 to 2027. Llama 4 Maverick is still the last Llama flagship, and much of the "Llama 5 spec sheet" content in search results is fiction. Meta's contributor API tier (\$0.10 / \$0.20) gives the discount in exchange for permission to train on your prompts and completions. Read those terms before you send private code through it.
 
 ### 4.9 NVIDIA — Nemotron (US)
 
-**Current:** the Nemotron 3 family: Nano (~31.6B total / 3.2B active), Super (~120B / 12B active) and **Ultra (4 Jun 2026, ~550B total / up to ~55B active)**. There is also Nemotron 3.5 Lightning (Aug 2026) for high-volume always-on agents. NVIDIA also has specialist models for robotics, AVs, drug discovery and voice.
+**Current:** the Nemotron 3 family: Nano (~31.6B total / 3.2B active), Super (~120B / 12B active) and **Ultra (4 Jun 2026, ~550B total / up to ~55B active)**. There is also Nemotron 3.5 Lightning (Aug 2026) for high-volume always-on agents, and Nemotron 3.5 Super VL (2026-10-15). On 2026-12-27 there was no Nemotron 4 (verify). NVIDIA also has specialist models for robotics, AVs, drug discovery and voice.
 
 **Position:** Nemotron is the most truly open of the large-lab releases. NVIDIA publishes **weights, training data and recipes**. Its technical reports are sufficient to build the models again. This is the nearest thing to OSI-style openness at this scale. For a regulated deployment, that is an important difference in governance.
 
@@ -248,17 +281,19 @@ But it loses badly on factuality (SimpleQA Verified 20.6 against 43.9, AA-Omnisc
 
 **Deployment:** at BF16, Inkling-Small must have ≥600 GB aggregated VRAM (4x B300 or 8x H200). The NVFP4 checkpoint decreases the floor to 180 GB. For Inkling itself, almost 2 TB is necessary. The models are available through Tinker, Databricks, Together, Fireworks, Modal, Baseten, and a free rate-limited OpenRouter endpoint.
 
+**By 2026-12-27:** the lab released two Inkling 2 models. Inkling 2 Small (2026-11-12) has 594B total and 17B active parameters, 384 experts with 8 active, and no audio input. Inkling 2 Mini (2026-11-20) has 26B total and 3.5B active. It runs 12 of its 24 layers three times with shared weights, and each pass has its own KV cache. This check did not read their licenses (verify).
+
 ### 4.11 OpenAI (US)
 
 **Current:** gpt-oss-120b (116.8B total / 5.1B active) and gpt-oss-20b (21B / 3.6B). OpenAI released them in Aug 2025 under **Apache 2.0**, and it also released gpt-oss-safeguard (Oct 2025). They have 128K context, low/medium/high reasoning effort and attention sinks. OpenAI released them natively **MXFP4-quantized**. Thus the 120b fits one 80 GB GPU, and the 20b runs in ~16 GB.
 
 **Position:** gpt-oss became infrastructure, not a headline. MLCommons added gpt-oss-120b as a standard **MLPerf Inference v6.0 benchmark in March 2026**. The hardware industry now treats it as a reference workload. It is still a common default for self-hosted agent stacks with zero budget.
 
-**The notable absence:** a year later, there is no gpt-oss-2 and no announced successor. OpenAI's open contribution now looks like a one-off strategic release, and also a durable contribution to safety methodology. That contribution is the **worst-case fine-tuning evaluation**: you post-train your own model adversarially, to see what a malicious actor can extract. This evaluation is the nearest thing that the field has to a norm for open releases, and that norm is still in development.
+**The notable absence:** a year later, there is no gpt-oss-2 and no announced successor (the same on 2026-12-27, verify). OpenAI's open contribution now looks like a one-off strategic release, and also a durable contribution to safety methodology. That contribution is the **worst-case fine-tuning evaluation**: you post-train your own model adversarially, to see what a malicious actor can extract. This evaluation is the nearest thing that the field has to a norm for open releases, and that norm is still in development.
 
 ### 4.12 The rest of the field, briefly
 
-- **AI2 OLMo 3** (7B / 32B, with Think variants, Apache 2.0): the reference fully-open model. AI2 publishes all of these: the data (Dolma 3), the code, the intermediate checkpoints and the recipe. It is the correct choice when reproducibility is the requirement.
+- **AI2 OLMo 3** (7B / 32B, with Think variants, Apache 2.0): the reference fully-open model. AI2 publishes all of these: the data (Dolma 3), the code, the intermediate checkpoints and the recipe. It is the correct choice when reproducibility is the requirement. Google and AI2 announced a research preview of the next OLMo in December 2026 (§5).
 - **IBM Granite 4** (small dense and hybrid Mamba-2 MoE, Apache 2.0): the emphasis is on enterprise governance, with an ISO 42001-certified pipeline. It is a sensible default for regulated, low-risk workloads.
 - **Microsoft Phi-4** (4B–15B, MIT): small-model specialists for reasoning and multimodal.
 - **xAI**: Grok 4.5 / 4.6 are closed and near the frontier (4.6 at AA 61). The stated policy of xAI is to open earlier generations. It did this with Grok 2.5 in Aug 2025.
@@ -267,6 +302,11 @@ But it loses badly on factuality (SimpleQA Verified 20.6 against 43.9, AA-Omnisc
 - **Sovereign and regional:** TII Falcon-H1 (UAE), LG EXAONE and Naver HyperCLOVA X (Korea), Sarvam (India), Apertus (Switzerland), AI Singapore's SEA-LION (Southeast Asian languages). Most APAC enterprise demand for open models is actually in this group.
 - **Builders on top:** Arcee AI (post-training specialists), Nous Research (Hermes agents), Reflection AI (US open-frontier startup, Coalition member), Liquid AI (LFM2 edge), Hugging Face (SmolLM).
 - **Anthropic** releases no open weights.
+- **New by 2026-12-27** (verify):
+    - Amazon Ergo (2026-12-01, 1.1T / 55B active) is the first open-weight model of Amazon. A search extract says that it has its own license.
+    - Tencent Hy4 (2026-11-20) is 770B / 49B active, with 1M context.
+    - Reflection Beam 1.0 (2026-10-16) is 501B / 23B active, and its NVFP4 checkpoint is 294 GB.
+    - Baidu ERNIE-5.5-Flash (2026-11-05) is 280B / 14B active.
 
 ---
 
@@ -283,11 +323,24 @@ Five threads go across every family in §4.
 
 There is no convergence yet, and the choice directly sets your serving cost. The choice also decides if a GGUF fallback keeps the advantage. MiniMax M3 shows this: its sparse attention advantage mostly disappears on the dense-attention local inference path. Most people without a GPU rack will actually take that path.
 
+**The December 2026 flagships continue this change.** The vLLM v0.36.0 recipes show the attention of each new model (verify, 2026-12-27). None of the models in this list uses full softmax attention in every layer:
+
+- *Linear with periodic full or sparse attention*: Kimi K3.1 Pro (KDA with MLA) and Qwen4-35B-A3B (Gated DeltaNet and Qwen Sparse Attention, 3:1).
+- *A sparse selection on MLA or GQA*: Mistral Large 4, Hy4 and MiniMax M3.1-Flash.
+- *A sliding window with some full layers*: Muse Spark Open, Reflection Beam, Amazon Ergo and Inkling 2 Small.
+- *State-space hybrid*: Nemotron 3.5 Super VL.
+
+> **New on Google Cloud (research preview, December 2026).** Ai2 and Google designed the next OLMo together for TPUs: a 72.6B / 4.1B-active MoE with 35 linear-attention (KDA) layers and 5 full-attention layers. Google reports 9,241 output tokens/s on one Ironwood chip, with vLLM and 1K tokens in and out. The preview is non-commercial and by application, and Ai2 plans the full open release for early 2027. (verify)
+
 **2. MoE sparsity increases fast, and stability is the bottleneck.** In one generation, Kimi went from 384 experts / 8 active to 896 / 16 (~56x sparsity). DeepSeek V4-Pro has ~3% of 1.6T active, and Qwen3.8-Max has ~4% of 2.4T active. Each lab that pushed sparsity had to solve activation explosions and expert-utilisation collapse. That is the reason for Stable LatentMoE, Quantile Balancing, SiTU-GLU (Moonshot), LatentMoE with low-rank routing (NVIDIA) and shared-plus-fine-grained expert designs in general.
+
+From August 2026, some models also have a lookup table with n-grams as its index. Examples are DeepSeek V4.1-Flash (196B), Qwen3.8-Flash-Next (51B) and Qwen4-35B-A3B (20B). The table adds parameters without compute, and vLLM keeps it in host RAM (verify, 2026-12-27).
 
 **3. The residual stream itself is now a design surface.** DeepSeek's mHC makes it wider under a manifold constraint, and Kimi's AttnRes lets layers reach back across depth. Both attack the same problem: in deep, wide models, one narrow residual path is a bottleneck for the information flow. Labs validated both ideas at scale in the same quarter. Expect more work in this area.
 
 **4. Quantization moved from post-hoc to native.** OpenAI released gpt-oss in MXFP4, and Nemotron 3 pretrains in NVFP4. Kimi K3 does quantization-aware training from the SFT stage. The difference between "full precision" and "quantized" becomes smaller. This change quietly removes one of the standard objections to a self-hosted deployment.
+
+By December 2026, the usual checkpoint of a new flagship has 4-bit or FP8 experts. A drafter for speculative decoding comes in the checkpoint or beside it. Examples are Kimi K3.1 Pro, Mistral Large 4, DeepSeek V4.1-Flash and Muse Spark Open (verify).
 
 **5. The headroom that still exists is in post-training.** The cleanest evidence of the year: **Qwen3.8-27B gained 14 Artificial Analysis points over Qwen3.6-27B on an architecturally identical model**. The cost was approximately 2x the tokens per task. Inkling-Small beat its own 3.5x-larger teacher on agentic rows after two more weeks of RL on agentic-coding tasks.
 
@@ -305,8 +358,12 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 | Claude Fable 5 | Anthropic | 62 | #1 Arena text (1508.6), HLE 53.3%, AA-Omniscience 40, ARC-AGI-1 leader |
 | GPT-5.6 Sol | OpenAI | 61 | ARC-AGI-2 92.5% verified, Terminal-Bench 2.1 88.8% |
 | Grok 4.6 | xAI | 61 | Back in the frontier group |
-| Muse Spark 1.2 | Meta | 57 | Weights promised, not released |
+| Muse Spark 1.2 | Meta | 57 | Weights promised in August. Muse Spark Open came on 2026-10-15 (§4.8) |
 | Gemini 3.7 Flash | Google | — | The price-performance outlier: ARC-AGI-2 84.6% at ~$0.25/task |
+
+The scores in this table are from index v4.1.1. On 2026-12-27 the board used index v5 with a new scale, so do not put a v5 score in this table. The closed tier also has newer models. The Google Cloud price pages list Claude Fable 5.2 and Opus 5.6, GPT 6.3 Astra, Grok 4.7, Muse Spark 1.3 and Gemini 4 (verify).
+
+> **New on Google Cloud (GA, October to December 2026).** The platform has four Gemini 4 models, each GA: Argon (2026-10-13), Carbon (2026-11-10), Hydrogen (2026-11-12) and Neon (2026-11-18). The dates are in the release notes and on the model pages. Gemini Helium (`gemini-helium`) is GA from 2026-12-18 for verified enterprise customers in select regions. The start page for the latest models lists it with these four. The four Gemini 4 models have a 1M context and 64K output tokens, or up to 1M output tokens with Long Decode.
 
 **The open frontier:**
 
@@ -320,10 +377,22 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 | MiniMax M3 | MiniMax | 428B / 23B | Community | 80.5% SWE-bench Verified. Only open model with native multimodality, 1M and frontier agentic coding |
 | Inkling-Small | Thinking Machines | 276B / 12B | Apache 2.0 | 80.2% SWE-bench Verified. Beats its own parent on agentic rows |
 | Qwen3.8-27B | Alibaba | 27.8B dense | Apache 2.0 | AA 52 on a single 24 GB GPU. The best intelligence-per-gigabyte available |
+| Kimi K3.1 Pro (2026-11-04) | Moonshot | 2.8T / 104B | Custom (verify) | Successor of K3. Experts in MXFP4 |
+| Amazon Ergo (2026-12-01) | Amazon | 1.1T / 55B | Custom (verify) | First open-weight model of Amazon. 256 experts, 8 active |
+| Mistral Large 4 (2026-10-28) | Mistral | 1T / 49B | Custom (verify) | ~610 GB in NVFP4 |
+| Muse Spark Open (2026-10-15) | Meta | 816B / 42B | Custom (verify) | ~533 GB in NVFP4, one 8-GPU node |
+| Tencent Hy4 (2026-11-20) | Tencent | 770B / 49B | Not read | 1M context. 256 experts, 8 active |
+| DeepSeek V4.1-Flash (2026-09-09) | DeepSeek | 552B + 196B table / 8B prefill, 16B decode | MIT (verify) | Vision and Engram memory |
+| Inkling 2 Small (2026-11-12) | Thinking Machines | 594B / 17B | Not read | 384 experts, 8 active. No audio input |
+| Reflection Beam 1.0 (2026-10-16) | Reflection AI | 501B / 23B | Not read | 294 GB in NVFP4 |
+| MiniMax M3.1-Flash (2026-10-23) | MiniMax | ~428B / 23B | Not read | Experts in NVFP4 |
+| Qwen4-35B-A3B (2026-12-04) | Alibaba | 35B + 20B table / 3B | Apache 2.0 (verify) | 39.7 GB of GPU memory for the weights in FP8, 1M context |
+
+The rows with a date came after the August snapshot. Their sizes come from the vLLM v0.36.0 recipes, but the active count of Kimi K3.1 Pro comes from a search extract. They have no score here, because this check did not read scores on the scale of this section.
 
 **How wide is the gap, measured three ways:**
 
-- **Epoch AI:** from January 2026 to now, the best open models are behind the closed frontier. The average gap is **four months, or ~8 ECI points** (90% CI 7–11). That gap is wider than the three-month average measured over 2023–2025. Under a stricter comparison rule, the gap is ~six months. Epoch's July index put Kimi K3 at 156 against GPT-5.6 Sol at 162, with **confidence intervals that overlap**.
+- **Epoch AI:** from January 2026 to now, the best open models are behind the closed frontier. The average gap is **four months, or ~8 ECI points** (90% CI 7–11). That gap is wider than the three-month average measured over 2023–2025. Under a stricter comparison rule, the gap is ~six months. Epoch's July index put Kimi K3 at 156 against GPT-5.6 Sol at 162, with **confidence intervals that overlap**. On 2026-12-22, Epoch published a second number, for open models that run on a 48 GB laptop. They are 11.2 months behind on average, and 16.2 months in December 2026 (from a search extract, verify).
 - **Artificial Analysis:** Opus 5 at 63 against Kimi K3 at ~57, a gap of six points. Of 170–185 tracked models, approximately 95 are open weight.
 - **Stanford AI Index (March 2026 snapshot):** 1,503 Arena points for the top closed model against 1,454 for the top open model. That is a 3.3% gap, against 0.5% in August 2024. The US–China gap at the top is ~2.7%.
 
@@ -339,7 +408,7 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 **The three structural shifts to take away:**
 
 1. **Scale has divided into two groups.** The open flagships are 0.4–2.8T MoE models that almost nobody hosts on their own hardware. People use them through hosted endpoints. There, the open/closed difference becomes only a question of licenses and provenance, not of deployment. The models that people actually run are 4–35B. That tier got much better in 2026.
-2. **The pattern of tiers starts to break down, and the change is uneven.** Alibaba opened a Max-class model, and Meta made a commitment to open its flagship. NVIDIA and Thinking Machines open everything. Google, Mistral and Alibaba still keep a closed top tier. Treat open weights as a strategic lever that any lab can withdraw, not as a principle. For example, Alibaba released its 3.7 generation fully closed, one generation before it opened a 2.4T flagship.
+2. **The pattern of tiers starts to break down, and the change is uneven.** Alibaba opened a Max-class model, and Meta made a commitment to open its flagship. NVIDIA and Thinking Machines open everything. Google and Alibaba still keep a closed top tier. In October 2026, Meta and Mistral released the weights of Muse Spark Open and Mistral Large 4. Treat open weights as a strategic lever that any lab can withdraw, not as a principle. For example, Alibaba released its 3.7 generation fully closed, one generation before it opened a 2.4T flagship.
 3. **America re-entered, but China still sets the pace.** Muse Glimmer, Inkling, Nemotron 3 Ultra and gpt-oss are real US open contributions. Nemotron is the most transparent release from any large lab. But the top of the open leaderboard is Moonshot, DeepSeek, Alibaba, Z.ai and MiniMax. The architectural innovations that everyone now copies are MLA/CSA, mHC, KDA, LatentMoE, MSA and Muon at scale. They came mostly from labs that operate under GPU export constraints.
 
 ---
@@ -356,6 +425,9 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 | Open model license with data and recipes | Yes | It covers weights and training data. It is permissive | Nemotron 3 family |
 | Llama Community License | Yes, with limits | 700M-MAU threshold, "Built with Llama" name requirement, AUP. Llama 4 restricts EU-domiciled multimodal use | Llama 2–4 |
 | Gemma Terms of Use | Yes, with limits | Updatable prohibited-use policy, flow-down | Gemma 1–3 (Gemma 4 is Apache 2.0) |
+| Modified MIT (Mistral) | Yes, with limits | Revenue condition, $20M a year (from a search extract, verify) | Mistral Medium 3.5 |
+| Mistral Ecosystem Open-Weight License | Yes, with limits | Based on MIT, with a condition for companies that host the model as a service (from a search extract, verify) | Mistral Large 4 |
+| Muse Model License | Yes, with limits | Commercial limits (from a search extract, verify) | Muse Spark Open |
 | CC-BY-NC 4.0 | No | Non-commercial only | Cohere Command A, some Mistral audio releases |
 | Mistral Research License | No | Research only. Commercial use through Mistral | Older Mistral models |
 
@@ -371,7 +443,7 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 8. **Jurisdiction and export controls**: geographic exclusions (Llama 4's EU restriction) and your own export exposure.
 9. **Data you add**: fine-tuning datasets have their own licenses. Synthetic data from closed APIs can have terms that restrict the training of models that compete with the provider.
 10. **Hygiene**: in May 2026, approximately 70% of scanned Hugging Face repositories had no license tag. The absence of a tag is not permission. Examine the LICENSE file on the exact checkpoint. Also, a permissively licensed kernel repository (MiniMax's MSA) does not give a license for the weights.
-11. **Indemnity and support**: cloud catalogs (Bedrock, Vertex, Azure AI Foundry) sell indemnified versions. Vendors such as Mistral, IBM and NVIDIA also sell them. That is usually what compliance actually wants.
+11. **Indemnity and support**: cloud catalogs (Bedrock, Google Cloud's Model Garden, Azure AI Foundry) sell indemnified versions. Vendors such as Mistral, IBM and NVIDIA also sell them. That is usually what compliance actually wants.
 
 ---
 
@@ -402,6 +474,8 @@ The ladder is now standard: SFT, then RL with verifiable rewards (the GRPO linea
 | Single server | 1–8 × 80–192 GB datacenter GPUs | gpt-oss-120b, V4-Flash, Nemotron Super, Mistral Large 3, Inkling-Small (NVFP4) |
 | Cluster | Multi-node H100/H200/B200/GB300 | V4-Pro, GLM-5.2, Kimi K3, Nemotron 3 Ultra, Inkling, Qwen3.8-Max |
 | Hosted open endpoints | None of your own | Everything in the other rows. But quantization and version policies are different from host to host |
+
+> **New on Google Cloud (available, checked 2026-12-27).** Model Garden sells some open models per token, and you operate no GPU. Input and output prices per 1M tokens are \$0.30 / \$1.20 for DeepSeek-V4.1-Flash, \$1.40 / \$4.40 for GLM-5.2 and \$0.09 / \$0.36 for gpt-oss-120b. The price page has no Kimi K3.1, Mistral Large 4 or Qwen4. (verify)
 
 ### The serving stack
 
@@ -507,16 +581,58 @@ An inspection of the weights cannot exclude backdoors. Thus provenance and lab r
 
 ## 11. What to watch over the next six to twelve months
 
-- **If Muse Spark 1.2 weights actually ship.** If Meta releases them, Muse Spark 1.2 will be the strongest US open model by a large margin. At this time, the release is a promise with no date.
-- **Mistral's new open family**, and the NVIDIA–Mistral Coalition base model that will be the foundation of Nemotron 4. The Coalition base model is the first open frontier model that labs truly develop together.
+On 2026-12-27, some items of this list had an answer. The item gives it.
+
+- **If Muse Spark 1.2 weights actually ship.** Answered: Meta released Muse Spark Open on 2026-10-15 (§4.8). The next question is its license, which this check did not read in full.
+- **Mistral's new open family**, and the NVIDIA–Mistral Coalition base model that will be the foundation of Nemotron 4. The Coalition base model is the first open frontier model that labs truly develop together. The first part has an answer: Mistral Large 4 (§4.6).
 - **If Alibaba's release of a Max-class model becomes a pattern**, or was a one-off competitive response to Kimi K3. Also watch if Alibaba continues to remove vision and long context from the open checkpoints.
-- **DeepSeek after V4**: multimodality (DeepSeek released V4 text-only), and if Engram appears in a future architecture.
-- **A gpt-oss successor**: OpenAI said nothing about it for a year.
-- **If linear attention wins.** Kimi K3 proved that it works at 2.8T. If the next generation from DeepSeek and Alibaba also uses it, softmax attention will no longer be the default.
+- **DeepSeek after V4**: multimodality (DeepSeek released V4 text-only), and if Engram appears in a future architecture. Answered: V4.1-Flash has the two (§4.2).
+- **A gpt-oss successor**: OpenAI said nothing about it for a year. This check found no successor (verify).
+- **If linear attention wins.** Kimi K3 proved that it works at 2.8T. If the next generation from DeepSeek and Alibaba also uses it, softmax attention will no longer be the default. The answer of December 2026 is that three designs share the place: linear, sparse and sliding-window attention (§5).
 - **Open agentic RL environments and reward models**: the last major part of the post-training stack that is still mostly closed. No other change can decrease the gap that is still there as much as open versions of them.
 - **US policy**: if open weights stay outside the test regime, and if any restriction on Chinese-origin models in government or critical infrastructure appears.
 - **EU enforcement in practice**: the first information requests and model-access demands under the AI Act.
 - **Hardware**: 128 GB unified-memory boxes and NVFP4 push the "runs locally" line from 30B toward 100B-class MoE.
+
+---
+
+## On Google Cloud
+
+On Google Cloud, an open model has two forms. It is a managed endpoint with a price per token, or it is weights that you deploy yourself on GPUs or TPUs. Model Garden, on the Gemini platform (the former Vertex AI), is the catalog for the two forms, and it also lists the closed models.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Select an open-weight model (§4) | Model Garden, "over 200 models" from Google, partners and open labs | available | not in a lab |
+| Google's open family (§4.7) | Gemma 4: a Model Garden endpoint, a managed 26B MoE, Cloud Run, GKE, or TPU | available, 2026-04-02 | not in a lab |
+| Closed frontier models (§6) | Gemini 4: Neon, Hydrogen, Carbon, Argon. Also Gemini Helium. | GA. Gemini 4: October to November 2026. Helium: 2026-12-18, for verified enterprise customers in select regions | not in a lab. The agent labs of layer 07 use a Gemini Flash model. |
+| Closed models of other labs (§6) | Claude, Grok, Muse Spark and GPT models in Model Garden | GPT: limited GA, with access on application (the partner page, 2026-12-23). Private preview from 2026-10-21. | not in a lab |
+| Hosted open endpoints (§8) | managed open models, with a price per token | available | not in a lab |
+| Self-hosted open model (§8) | `gcloud ai model-garden models deploy` to an endpoint of the Gemini platform | in gcloud from 523.0.0, 2025-05-20 | not in a lab |
+| Self-hosted open model, your own engine (§8) | vLLM on Cloud Run GPUs or on GKE | GA | [`deploy/gcp/cloud-run`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/cloud-run/) and [`deploy/gcp/gke`](../../04-inference-engine/serving-engine/vllm-serving-lab/deploy/gcp/gke/) |
+| Weights that you adapted (§8) | the same `deploy` command, with custom weights | in gcloud from 532.0.0, 2025-07-29 | not in a lab |
+| Adaptation ladder on a closed model (§8) | managed tuning of Gemini 3.8 Flash. The tuned model has the price per token of the base model. | available, blog of 2026-12-10 | not in a lab |
+
+**Prices.** These are input and output prices per 1M tokens on the global endpoint, read on 2026-12-27. Grok 4.7 and GPT 6.3 Astra cost more for long inputs (above 200K and 272K tokens):
+
+- **Gemini 4**: \$1.50 / \$7.50 for Hydrogen, \$3.00 / \$15.00 for Neon, and \$4.00 / \$20.00 for Carbon and Argon.
+- **Gemini 3.6 to 3.8 Flash**: \$0.75 / \$3.75 until 2026-12-31, then \$1.50 / \$7.50. The comparison in §6 used Gemini 3.7 Flash.
+- **Claude and GPT**: \$8 / \$40 for Claude Fable 5.2 and GPT 6.3 Astra, and \$4 / \$20 for Claude Opus 5.6.
+- **Grok and Muse Spark**: \$2 / \$6 for Grok 4.7 and \$1.25 / \$4.25 for Muse Spark 1.3.
+- **More managed open models**: \$0.15 / \$0.60 for Gemma 4 26B, \$0.15 / \$0.50 for GLM-5.3-Flash and \$0.07 / \$0.25 for gpt-oss-20b.
+
+**Managed endpoint or your own GPU.** Use the managed endpoint when the model is on the price list and your traffic does not keep a GPU full. For example, gpt-oss-120b costs \$0.36 per 1M output tokens. One `g4-standard-48` (one 96 GB GPU) costs \$5.17 per hour as a Model Garden deployment. If you count only the output tokens, the GPU must write 14.4M tokens per hour, or ~4,000 tokens/s, to have the same cost.
+
+The input tokens decrease this number, because the managed endpoint also sells them, at \$0.09 per 1M. With 4 input tokens for each output token, one output token and its input cost \$0.72 per 1M. The same cost is then at ~2,000 output tokens/s, plus ~8,000 input tokens/s. These are averages for the full hour, so each idle minute increases the necessary rate.
+
+Deploy the weights yourself in these cases:
+
+- The model is not on the list, for example Mistral Large 4.
+- You adapted the weights.
+- You must control the version, the quantization or the engine.
+
+The license gate of §7 applies to each checkpoint that you deploy. The [capacity primer](../gpu-capacity-planning/PRIMER.md) calculates how many GPUs you need.
+
+Checked 2026-12-27 (verify).
 
 ---
 
@@ -543,6 +659,15 @@ An inspection of the weights cannot exclude backdoors. Thus provenance and lab r
 ---
 
 ## 13. Sources and further reading
+
+**Read for the second check, 2026-12-27**
+
+- vLLM v0.36.0: `docs/models/supported_models.md` and the files in `recipes/models/`. They give the sizes, the experts, the attention and the dates of the new models. The other vendor pages were not readable. Statements from search extracts say so.
+- Google Cloud prices: https://cloud.google.com/model-garden/pricing · https://cloud.google.com/model-garden/partner-models/pricing · Machines for a deployment: https://cloud.google.com/products/gemini-enterprise-agent-platform/pricing · Gemini platform: https://cloud.google.com/gemini/platform
+- Google Cloud documentation, release notes: https://docs.cloud.google.com/gemini-enterprise-agent-platform/release-notes · Latest Gemini models, with their model pages: https://docs.cloud.google.com/gemini/platform/models/start/get-started-with-gemini-4 · OpenAI partner models: https://docs.cloud.google.com/gemini/platform/models/partner-models/openai. This check read no other page of the documentation.
+- Google Cloud blog, the next OLMo on TPUs: https://cloud.google.com/blog/products/ai-machine-learning/co-designing-the-next-olmo-model-on-google-cloud-tpus
+- Google Cloud blog, Gemma 4: https://cloud.google.com/blog/products/ai-machine-learning/gemma-4-available-on-google-cloud
+- Google Cloud blog, OpenAI models: https://cloud.google.com/blog/products/ai-machine-learning/google-cloud-brings-openai-models-to-customers
 
 **Primary: model and technical reports**
 

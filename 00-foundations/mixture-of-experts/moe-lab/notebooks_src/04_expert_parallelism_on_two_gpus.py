@@ -22,7 +22,8 @@
 # * What crosses the link: with DP = 1, the tokens are already on both GPUs after attention. Thus vLLM runs
 #   **no all-to-all**. Each GPU applies its experts, and one all-reduce combines the results (as in TP). With
 #   DP = 2, the default `--all2all-backend allgather_reducescatter` gathers the tokens and scatters the
-#   results. Dedicated all-to-all kernels (DeepEP: SM90+, NVLink + RDMA) move the
+#   results. From vLLM v0.35.0, the default is `auto`, which selects the same backend on T4 and L4 (verify).
+#   Dedicated all-to-all kernels (DeepEP: SM90+, NVLink + RDMA) move the
 #   $\text{tokens} \times k \times \text{hidden} \times \text{bytes}$ dispatch/combine of layer 02 §5.6 at
 #   scale. They do not do this on T4s.
 # * Decode messages are small (32 tokens × 2,048 × 2 B = 128 KiB). Thus on PCIe they are **latency-bound**:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install gVisor (runsc) from its apt repository and register it with Docker as the runtime "runsc".
 # Steps from gVisor's install guide (g3doc/user_guide/install.md, 2026-09); Debian/Ubuntu, x86_64 or arm64,
-# Linux 5.6+. Needs sudo. Not for Colab or Docker Desktop's VM (no systemd/dockerd you control).
+# Linux 5.9+ (5.6+ until 2026-09; checked 2026-12-27). Needs sudo. Not for Colab or Docker Desktop's VM (no systemd/dockerd you control).
 #   DRY_RUN=1 deploy/docker/install-gvisor.sh     # read it first
 #   deploy/docker/install-gvisor.sh
 set -euo pipefail

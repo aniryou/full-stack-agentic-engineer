@@ -21,7 +21,7 @@ resource "google_agent_registry_service" "mcp" {
   }
 
   # TOOL_SPEC advertises the tools and their annotations. Gateways and VPC-SC key `readOnlyHint`
-  # to mcp.tool.isReadOnly, which is why the server sets the hints truthfully.
+  # to mcp.tool.is_read_only, which is why the server sets the hints truthfully.
   # VERIFY: the exact JSON schema expected for TOOL_SPEC content (this mirrors the MCP
   # tools/list result shape; the provider example uses {"tools":[]}).
   mcp_server_spec {

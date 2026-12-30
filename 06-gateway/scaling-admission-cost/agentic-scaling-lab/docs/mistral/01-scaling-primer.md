@@ -1,6 +1,6 @@
 # Scaling Agentic Solutions on Mistral — a primer
 
-*This primer explains how to size and deploy an agentic solution on Mistral models. The models run on Mistral's API (hosted) or on your own GPUs (self-hosted). The worked example is the support agent of a Singapore telco. The date of the fact check is 19 September 2026. The sections have numbers so that you can use them in drills. The callouts give anchors to keep in your head (**Numbers**), facts that change (**Verify**) and the mistake that occurs most often in actual designs (**Pitfall**).*
+*This primer explains how to size and deploy an agentic solution on Mistral models. The models run on Mistral's API (hosted) or on your own GPUs (self-hosted). The worked example is the support agent of a Singapore telco. The date of the fact check is 19 September 2026, with a second check of the list prices on 2026-12-27 in a third-party price file. The sections have numbers so that you can use them in drills. The callouts give anchors to keep in your head (**Numbers**), facts that change (**Verify**) and the mistake that occurs most often in actual designs (**Pitfall**).*
 
 > **How this is different from [the primer](../01-scaling-primer.md).** This is the primer of the Mistral provider. It is a rewrite, not a copy: the two primers share about a quarter of their lines. The thesis, the turn as the unit of work and the mechanisms of §5 are the same ideas, worked again. The new part is the second way to pay for tokens, which an open-weight model permits: your own vLLM fleet. This new part contains these topics:
 >
@@ -205,7 +205,7 @@ The anchor scenario is a fictional Singapore mobile operator, Meridian Mobile, w
 | Hosted models | Small 4 (`mistral-small-2603`) for 90 % of calls. Medium 3.5 (`mistral-medium-3-5`) for the 10 % that escalate. Ministral 3 8B as the degrade model. |
 | Hosted limit | 20 M TPM and 60 RPS on Small 4. The plan assumes that Mistral grants this limit (paid-tier numbers are console-only). |
 | Self-hosted model | Ministral 3 14B (FP8, Apache 2.0) on vLLM 0.29, one H100 SXM 80 GB per replica. Target 20 ms per output token, a minimum of two replicas. |
-| GPU price | AWS p5 on-demand, $6.88 per GPU-hour (the US list price, Singapore's price not confirmed, verify). The plan compares committed and neocloud prices. |
+| GPU price | AWS p5 on-demand, $6.88 per GPU-hour (the US list price of 19 September 2026, Singapore's price not confirmed, verify). The plan compares committed and neocloud prices. |
 | Downstream limits | CRM 200 QPS, billing mainframe 40 QPS |
 | Residency | customer personal data stays in Singapore (from the operator's risk function, which cites the MAS guidelines) |
 
@@ -282,6 +282,8 @@ The other half of the hosted plan is the rate-limit request. Peak demand with 30
 > - Priority: ×1.75.
 >
 > The id `mistral-medium-3-5` is the form in the changelog. Do a check with `GET /v1/models`. Mistral does not publish the cache-write price and the cache lifetime.
+>
+> On 2026-12-27, the price file of LiteLLM 1.115.1 gives the same prices for Small 4, Large 3 and Medium 3.5. It adds Mistral Large 4 at \$0.70 / \$2.10 / \$0.07 cached, with a context of 1 M tokens. It gives 2027-04-30 as the retirement date of Medium 3.5. This check did not read Mistral's own pages.
 
 ### 3.5 Self-hosted: the replica, then the fleet
 
@@ -904,6 +906,7 @@ The official pages read on 19 September 2026:
 Examine these items again before you rely on any of this information:
 
 - list prices (the pricing page carries no date), the cached-input rule, cache-write price and cache lifetime.
+- the price of Mistral Large 4, and the retirement date of Medium 3.5 (2027-04-30 in the price file of LiteLLM 1.115.1, 2026-12-27). Medium 3.5 is the escalation model of this primer.
 - model ids: Medium 3.5's `mistral-medium-3-5` against the `mistral-medium-2604` form seen on third-party sites, and what the `-latest` aliases resolve to.
 - paid-tier RPS and TPM numbers in the console, how Mistral numbers the tiers, and if the limit applies to the workspace or to the organisation.
 - the 429 response headers.

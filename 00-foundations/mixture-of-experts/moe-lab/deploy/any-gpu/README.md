@@ -1,6 +1,6 @@
 # deploy/any-gpu — serve a small MoE with vLLM on the GPUs you have (T1, T2)
 
-**Tier:** T1 with one GPU (a free Colab or Kaggle T4, or a rented 24 GB card for ~$0.3–0.7/hr). T2 with two
+**Tier:** T1 with one GPU (a free Colab or Kaggle T4, or a rented 24 GB card for ~$0.35–0.9/hr). T2 with two
 (Kaggle's free "GPU T4 x2", or a rented pair for about an hour). The purpose is to change the *simulated* numbers
 of the notebooks into *measured* ones. The notebooks find a server through `MOELAB_URL`, or start one themselves
 with `MOELAB_START_VLLM=1`. Then they run the same code against it.
@@ -43,6 +43,13 @@ MOELAB_URL=http://127.0.0.1:8000 jupyter lab ../../notebooks
 sub-optimal!"* in the log. Generate a config with vLLM's `benchmarks/kernels/benchmark_moe.py`. Then set `VLLM_TUNED_CONFIG_FOLDER` to
 the folder of that config (verify the script's flags for your version).
 
+**If you move the pin.** The current release on 2026-12-27 is v0.36.0 (2026-12-24). From v0.35.0, `--all2all-backend`
+defaults to `auto`, which is `allgather_reducescatter` on T4, L4, A100 and H100. From v0.35.0, the L4 also has one tuned config, for
+`E=128,N=384` in FP8, and OLMoE does not have that shape (verify).
+
+From v0.34.0, vLLM on CUDA sizes the KV cache from measured memory, not
+from 0.92 of the GPU. Thus the smallest `--cpu-offload-gb` can be different. Nobody ran these paths on v0.36.0 (verify).
+
 ## Which models fit where (weights only; `python -m moelab fit` does the arithmetic)
 
 | Model (id: verify on the Hub) | 16-bit | 4-bit | One T4 (16 GB) | 24 GB (L4, 4090) | 2 × T4 |
@@ -63,7 +70,7 @@ rented GPU or VM), make the checkout yourself first. On Kaggle, do these steps:
    [`notebooks/04_expert_parallelism_on_two_gpus.ipynb`](../../notebooks/04_expert_parallelism_on_two_gpus.ipynb)
    (or 02, 03 or 05, and verify the current menu).
 2. Select *Settings*, then *Accelerator*, then ***GPU T4 x2***. Do not select "GPU P100". Its compute capability
-   6.0 is below vLLM's minimum.
+   6.0 is below vLLM's minimum. Kaggle retired the P100 on 2026-09-15 (search extract, verify).
 3. Set *Internet* on. For this, a verified phone number is necessary (verify current rules).
 
 Then add this as the first cell:
@@ -106,7 +113,7 @@ in fp16 uses about 6.5 GiB per GPU, and no offload is necessary.
 
 * **RunPod / Vast.ai** give a *container*. Select the `vllm/vllm-openai:v0.30.0` image. Put the model and flags
   in the container arguments. Expose port 8000. Set `--api-key`, because the port is public. A 24 GB RTX 4090 is
-  ~$0.3–0.4/hr, and a 2-GPU pod is more than two times that, but not by much (verify in
+  ~$0.35–0.9/hr, and a 2-GPU pod is more than two times that, but not by much (verify in
   [`COMPUTE.md`](../../../../../COMPUTE.md)).
 * **Lambda** and Compute Engine give a *VM*. Install the NVIDIA Container Toolkit (layer 02), or run
   `pip install "vllm==0.30.0"`. Then run the scripts in this folder.

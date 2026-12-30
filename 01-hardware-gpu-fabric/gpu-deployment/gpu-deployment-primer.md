@@ -2,7 +2,7 @@
 
 **A primer for people who know models but not the machines that the models run on.**
 
-*Written August 2026. The hardware details change fast. The physics and the mental models do not change.*
+*Written August 2026, with a second check of the hardware facts on 2026-12-27. The hardware details change fast. The physics and the mental models do not change.*
 
 ---
 
@@ -171,7 +171,7 @@ This is the actual "architecture" in GPU deployment architecture. These are orde
 
 | Link | Where | Rough bandwidth |
 |---|---|---|
-| HBM (on-package memory) | Between the GPU and its own memory | 3.4 TB/s (H100), then 8 TB/s (Blackwell), then 22 TB/s (Rubin) |
+| HBM (on-package memory) | Between the GPU and its own memory | 3.4 TB/s (H100), then 8 TB/s (Blackwell), then 19.2 TB/s (Rubin, verify) |
 | **NVLink / NVSwitch** (scale-up) | Between two GPUs in the same node/rack | 900 GB/s (H100), then 1.8 TB/s (Blackwell), then 3.6 TB/s (Rubin). These are bidirectional totals: half in each direction. |
 | PCIe Gen5 ×16 | Between the GPU and the CPU/NIC | ~64 GB/s |
 | **InfiniBand / RoCE** (scale-out) | Between two nodes | ~50–100 GB/s per NIC per direction (400–800 Gb/s) |
@@ -180,6 +180,8 @@ This is the actual "architecture" in GPU deployment architecture. These are orde
 Note the cliff. Compare like with like. The vendor markets the NVLink figures as the sum of the two directions, but the NIC figures are per direction.
 
 Per direction and in one generation, the NVLink of a GPU carries about **9×** the bandwidth of its NIC. For H100 with a 400 Gb/s NIC, the figures are 450 against 50 GB/s. For Blackwell with an 800 Gb/s NIC, they are 900 against 100 GB/s. The [roofline primer's link ladder, §5.1](../roofline-and-fabric/PRIMER.md#51-the-link-ladder), calculates these figures in `roofline.fabric.LINKS`.
+
+The ratio is the same for Rubin. On Google Cloud's A5X, each GPU has two ConnectX-9 NICs of 800 Gb/s, thus 1,800 against 200 GB/s (verify, 2026-12-27).
 
 If you divide a bidirectional NVLink total by a one-way NIC rate, you get 18×. That value counts NVLink two times. The latency is also different: a hop through NVSwitch costs less than a hop through a NIC and a network switch.
 
@@ -204,9 +206,9 @@ The current landscape as of mid-2026:
 
 - **Hopper (H100 80 GB, H200 141 GB)**: still in use everywhere. It is still the price/performance workhorse for most enterprise workloads.
 - **Blackwell Ultra (B300 / GB300 NVL72)**: 288 GB HBM3e at 8 TB/s, ~1,400 W per GPU. It is the volume production part.
-- **Vera Rubin (R100 / VR200)**: it went into production in June 2026, and it is available from OEMs and clouds in H2 2026 (verify). It has 288 GB of HBM4 at 22 TB/s, and NVLink 6 at 3.6 TB/s per GPU. The TSMC 3nm supply and the HBM4 supply limit its availability.
-- **AMD**: MI300X/MI325X are mature in production. At this time, the production volume of MI400/MI450 increases. AMD is credible, especially on memory capacity per GPU. ROCm is the software risk.
-- **Custom silicon**: Google TPU, AWS Trainium/Inferentia, Microsoft Maia, Meta MTIA. The volumes are large, and most of this silicon is captive to internal hyperscaler workloads.
+- **Vera Rubin (R100 / VR200)**: it went into production in June 2026, and it is available from OEMs and clouds in H2 2026 (verify). The NVL72 rack shipped by November 2026. Each GPU has 288 GB of HBM4 at 19.2 TB/s, and NVLink 6 at 3.6 TB/s (verify). Before the part shipped, NVIDIA announced 22 TB/s. The TSMC 3nm supply and the HBM4 supply limit its availability.
+- **AMD**: MI300X/MI325X are mature in production. The MI455X (432 GB of HBM4) is the AI part of the MI400 series, and its Helios rack joins 72 GPUs (verify). AMD is credible, especially on memory capacity per GPU. ROCm is the software risk.
+- **Custom silicon**: Google TPU, AWS Trainium/Inferentia, Microsoft Maia, Meta MTIA. The volumes are large. You can rent TPUs from Google Cloud and Trainium from AWS, but Maia and MTIA stay captive to internal workloads (verify, 2026-12-27).
 
 ### The facilities constraint nobody plans for
 
@@ -375,6 +377,24 @@ For most organisations, the correct start is A. Most of them are incorrect when 
 - **NCCL hangs.** A distributed job stops and gives no signal. The cause is usually topology, MTU, or driver mismatch. The solution: pin the driver/CUDA/NCCL/engine versions together. Do a test of the collective path before the model.
 - **Version drift.** The disaggregation and scheduling APIs still change fast. Pin everything. Upgrade deliberately.
 - **A plan for GPUs that you cannot get.** The allocation lead times are 6–12 months for current-generation hardware. Design for the hardware that you can actually get.
+
+---
+
+## On Google Cloud
+
+On Google Cloud, you do not build the node, the NVLink domain or the network. You select a machine family, and that choice sets them. The [roofline primer §10.1](../roofline-and-fabric/PRIMER.md#101-on-google-cloud) has the full map, the prices and the choice between Spot, flex-start and calendar mode. This table maps only the deployment decisions of this primer.
+
+| Concept (section) | On Google Cloud | Stage | In this repository |
+|---|---|---|---|
+| Scale-up domain ([§5](#5-the-interconnect-hierarchy), [§6](#6-the-rack-is-the-new-unit-of-deployment)) | 8 GPUs on A3, A3 Ultra and A4. 72 GPUs on A4X, A4X Max and A5X. | GA. A5X GA, 2026-11-06 | not in a lab |
+| Scale-out network ([§5](#5-the-interconnect-hierarchy)) | GPUDirect RDMA on A3 Ultra and later, GPUDirect-TCPXO on A3 Mega | GA | [layer 02 primer](../../02-cuda-nccl-runtime/cuda-and-nccl/PRIMER.md) |
+| Topology and gangs ([§7](#kubernetes-specifics)) | GKE with compact placement and Kueue | GA, and open-source Kueue | [layer 03 lab](../../03-kubernetes-gpu/gpu-scheduling/k8s-gpu-lab/deploy/gke/README.md) |
+| Disaggregation ([§8](#8-prefilldecode-disaggregation)) | GKE Inference Gateway with llm-d | GA by Google's posts, April 2026 (verify) | [layer 05 lab](../../05-orchestrator/serving-orchestration/inference-gateway-lab/README.md) |
+| Capacity that you can get ([§12](#12-failure-modes-to-design-against)) | quota, Spot, DWS flex-start, calendar mode, reservations | GA | Spot L4 in the [layer 01 lab](../roofline-and-fabric/gpu-bench-lab/deploy/gcp/README.md) |
+
+**Start with the quota and the capacity type, not with the machine.** GPU quota often starts at 0. A5X also needs a project on the allowlist and a reservation through the account team (verify). Calendar mode is only for some machine series (the A4 and A3 families, H4D) and TPUs.
+
+Checked 2026-12-27 (verify).
 
 ---
 

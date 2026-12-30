@@ -118,7 +118,7 @@ variable "sandbox_machine_type" {
 }
 
 variable "sandbox_spot" {
-  description = "Run the sandbox pool on Spot VMs (60-91% cheaper; reclaimable). Executions are short and retried by the caller, not by Kubernetes."
+  description = "Run the sandbox pool on Spot VMs (cheaper than on demand: 60-91% in September 2026, by region and date - verify; reclaimable). Executions are short and retried by the caller, not by Kubernetes."
   type        = bool
   default     = true
 }
@@ -136,7 +136,7 @@ variable "pod_pids_limit" {
 }
 
 variable "enable_agent_sandbox_addon" {
-  description = "Enable GKE's Agent Sandbox add-on (kubernetes-sigs/agent-sandbox managed by GKE - verify availability and version in your release channel). deploy/gke/apply.sh can instead install the upstream controller."
+  description = "Enable GKE's Agent Sandbox add-on (kubernetes-sigs/agent-sandbox managed by GKE; GKE's docs call it the legacy route, 2026-12-27 - verify). Prefer the upstream controller: WITH_AGENT_SANDBOX=1 deploy/gke/apply.sh."
   type        = bool
   default     = false
 }

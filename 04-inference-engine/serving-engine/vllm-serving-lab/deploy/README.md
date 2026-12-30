@@ -6,7 +6,7 @@ Start at T0 (the fake server, with no deploy at all). Then move up.
 | Target | Tier | What it runs | Cost (verify) | Clean up |
 |---|---|---|---|---|
 | `python -m servelab fake` | T0 | the fake vLLM (simulated times and metrics) | $0 | Ctrl-C |
-| [`any-gpu/`](any-gpu/) | T1 | `vllm serve` with docker or pip on any NVIDIA GPU, a Colab/Kaggle T4 recipe, RunPod/Vast notes | free (Colab/Kaggle) to ~$0.3-0.7/hr | Ctrl-C. Terminate rented machines. |
+| [`any-gpu/`](any-gpu/) | T1 | `vllm serve` with docker or pip on any NVIDIA GPU, a Colab/Kaggle T4 recipe, RunPod/Vast notes | free (Colab/Kaggle) to ~\$0.35-0.9/hr on 2026-12-27 (verify) | Ctrl-C. Terminate rented machines. |
 | [`gcp/cloud-run/`](gcp/cloud-run/) | T3 | Cloud Run service with one L4, scale to zero. Terraform or `gcloud run deploy`. | per second while an instance exists | `terraform destroy` / `./deploy.sh delete` |
 | [`gcp/gke/`](gcp/gke/) | T3 | GKE Deployment on an L4 Spot node pool (0..2) + `PodMonitoring` for `/metrics` | Spot L4 node + small cluster | `./cluster.sh delete` |
 

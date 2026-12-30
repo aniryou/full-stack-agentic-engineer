@@ -44,7 +44,7 @@ import re
 import sys
 
 MAX_WORDS = 25
-SKIP_DIRS = {".ipynb_checkpoints", "_run_outputs", ".pytest_cache", ".git", "node_modules", ".venv", "venv"}
+SKIP_DIRS = {".ipynb_checkpoints", "_run_outputs", "build", ".pytest_cache", ".git", "node_modules", ".venv", "venv"}
 MAX_WORDS_STEP = 20
 MAX_SENTENCES = 6
 

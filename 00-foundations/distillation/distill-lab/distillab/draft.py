@@ -17,7 +17,11 @@ on the tiny models (T0) and with vLLM's spec-decode counters (T1), whose "accept
 accepted/drafted = (E − 1)/k, while α is the per-position rate at position 0 (see :func:`vllm_views`).
 
 ``speculative_config`` builds and checks the JSON for ``vllm serve --speculative-config`` at v0.30.0 (fields from
-``vllm/config/speculative.py`` at that tag; verify when you move versions).
+``vllm/config/speculative.py`` at that tag; verify when you move versions). It refuses the model-specific ``*_mtp`` method names: v0.30.0 accepts them,
+but logs that they are deprecated and uses ``mtp``. Four names it accepts are gone upstream (checked 2026-12-27
+against v0.36.0): the methods ``medusa`` and ``mlp_speculator`` exist up to v0.32.0, the method ``custom_class`` and
+the field ``use_heterogeneous_vocab`` up to v0.33.0. Current methods it does not know: ``dfly`` (from v0.35.0),
+``single_forward`` and ``double_forward`` (from v0.36.0).
 """
 from __future__ import annotations
 
@@ -31,7 +35,7 @@ SPEC_FIELDS = {"method", "model", "num_speculative_tokens", "draft_tensor_parall
                "synthetic_acceptance_rates", "synthetic_acceptance_length", "kv_cache_dtype",
                "num_speculative_tokens_per_batch_size"}
 METHODS = {"ngram", "medusa", "mlp_speculator", "draft_model", "suffix", "custom_class", "eagle", "eagle3", "mtp",
-           "ngram_gpu", "dflash", "extract_hidden_states"}
+           "ngram_gpu", "dflash", "dspark", "extract_hidden_states"}   # v0.30.0 (the *_mtp aliases excluded)
 
 
 def acceptance_rate(p, q) -> float:
@@ -112,7 +116,7 @@ def speculative_config(model: str | None, k: int = 4, method: str = "draft_model
     if unknown:
         raise ValueError(f"not SpeculativeConfig fields at vLLM v0.30.0: {sorted(unknown)}")
     if method not in METHODS:
-        raise ValueError(f"unknown method {method!r}")
+        raise ValueError(f"unknown method {method!r} at vLLM v0.30.0")
     if k < 1:
         raise ValueError("num_speculative_tokens must be > 0")
     cfg = {"method": method, "num_speculative_tokens": k}
@@ -140,7 +144,8 @@ def check_vocab(target_config: dict, draft_config: dict) -> tuple:
     if t == d:
         return True, f"vocab_size {t} on both"
     return False, (f"Target and draft model should have the same vocabulary size ({t} vs {d}); "
-                   "use_heterogeneous_vocab (greedy drafts only) or a draft from the target's family and size class")
+                   "use a draft from the target's family and size class, or use_heterogeneous_vocab "
+                   "(greedy drafts only; vLLM v0.30.0 to v0.33.0, removed in v0.34.0)")
 
 
 def topk_overlap_acceptance(target_top: list, draft_top: list) -> float:

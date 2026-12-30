@@ -39,7 +39,7 @@ class Profile:
     params: float
     kv_bytes_per_token: int
     num_blocks: int
-    block_size: int = 16
+    block_size: int = 16           # vLLM v0.30.0's default; 64 from v0.34.0 (November 2026, verify)
     mem_bw: float = 320e9 * 0.8        # effective bytes/s
     flops: float = 65e12 * 0.5         # effective FLOP/s
     overhead_s: float = 0.004
