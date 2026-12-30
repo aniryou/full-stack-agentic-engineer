@@ -838,6 +838,40 @@ find . -maxdepth 5 -name '*.ipynb' ! -path '*/.ipynb_checkpoints/*' | wc -l
   opened in Apple Books or on a Kindle; if the links still fail there, the cause is not in the structure of the
   links. **Baseline unchanged: 385 notebooks.**
 
+- **2026-12-30 — the book's formulas on a phone page (`tools/book/math_fit.py`).** The entry on the tables left the
+  formulas as they were: MathML does not break a line, and a reader application does not scroll a formula sideways, so
+  a formula that is wider than the page is cut off. Measured in headless Chromium, as pandoc writes them: 74 of the
+  109 display formulas of the Apple edition were wider than the page of 20 em (340 px at 17 px), the widest had 42 em
+  (that entry counted 81 wider than 18 em; this measurement gives 82), 3 of the 1,842 formulas in a line of text were
+  wider than the page, and 8 had their punctuation at the start of the next line. **The change** (the Apple edition;
+  the Kindle edition has text and images): between the two pandoc runs, `math_fit.py` (standard library) works on the
+  book in pandoc's JSON form. A display formula that is wider than 18.5 em is laid out again, in steps that change
+  more and more: the annotation column of an `aligned` environment and the parts that a `\qquad` separates get rows of
+  their own; then a row breaks into lines, after a comma or a `\quad`, before a relation or a binary operator, or at a
+  space of `\text{}`; only a part that no line can hold breaks inside its brackets, and a fraction that is too wide
+  gets its numerator or its denominator on rows. The breaks are the best ones for a cost (lines, then the place of
+  each break, then lines of unequal length), found by dynamic programming, and the author's layout stays when it fits.
+  Every display formula is in a container that scales its font to the page (`clamp()` with container query units, and
+  a fixed percentage for a reader application that does not know them). A formula in a line of text that is wider than
+  12 em (6 em in a cell of a table) becomes several formulas, cut where TeX may break one, so the line breaks between
+  them; and a formula is joined to the bracket before it and the punctuation after it (`span.keep`, the rule that the
+  site has in `tables.js`). Two repairs of pandoc's MathML, on the finished EPUB (`epub_nav.rewrite` takes them as
+  `also=`) and on the page where the widths are measured: the rows of a display formula get `displaystyle="true"`, as
+  LaTeX sets them, and an operator that has only text beside it gets an empty `<mi>` in front of it, because Chromium,
+  by the rule of MathML Core for an embellished operator, set "peak×bytes" for "peak × bytes". The widths come from
+  headless Chromium through `mathwidth.js`, so the Apple edition needs node and Playwright for the formulas as for the
+  figures. **Result:** 81 display formulas are laid out again, and 9 are still wider than 18.5 em (the widest has 19.8
+  em; they are up to 10 % smaller on the page); 78 formulas in a line of text are in parts, 637 are joined to their
+  punctuation, and 69 operators have their space. On the finished book, with its style sheet, no formula passes the
+  edge of a page of 300, 340 or 400 px at 17 px or of 340 px at 20 and 22 px, and no line starts with the punctuation
+  of a formula; EPUBCheck 5.4.0 is clean. `tools/ci/tests/test_book_math.py` (27 tests, two of them through pandoc
+  when it is installed) holds the rules with a stand-in for the browser, and `test_book_nav.py` has one more test (8).
+  **Not done:** nothing was opened in Apple Books (WebKit) or on a Kindle; the measurements are Chromium's, with
+  stand-in fonts. Chromium ignores `columnalign`, so there the rows of a stacked numerator are at the left. At 24 px
+  on 340 px, two formulas in a line of text pass the edge by 12 and 21 px. A formula in a heading is not cut (the book
+  has none). The Kindle EPUB was built and validated as a regression check, without the AZW3. **Baseline unchanged:
+  385 notebooks.**
+
 ## Housekeeping
 - Deduped 2026-09-26: `07-.../long-running-durable/PRIMER.md` is the only copy of the durable-execution primer, and
   `long-running-durable/lra-gcp/docs/primer.md` the only lra primer (the byte-identical twins were removed).

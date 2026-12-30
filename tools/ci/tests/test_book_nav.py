@@ -88,7 +88,7 @@ def test_rewrite_keeps_the_archive_and_check_finds_no_problem(tmp_path):
     write_epub(book, navigation("text/ch001.xhtml", "text/ch002.xhtml#ch01-a"), ncx("text/ch001.xhtml", "text/ch002.xhtml#ch01-a"))
     stats, problems = nav.check(book)
     assert len(problems) == 4                   # two documents with section ids, one nav entry and one NCX entry
-    assert nav.rewrite(book) == {"documents": 3, "ids_moved": 3, "links_plain": 4}
+    assert nav.rewrite(book) == {"documents": 3, "ids_moved": 3, "links_plain": 4, "also": []}
     with zipfile.ZipFile(book) as z:
         infos = z.infolist()
         assert infos[0].filename == "mimetype" and infos[0].compress_type == zipfile.ZIP_STORED
@@ -99,7 +99,20 @@ def test_rewrite_keeps_the_archive_and_check_finds_no_problem(tmp_path):
     stats, problems = nav.check(book)
     assert problems == []
     assert stats["nav_entries"] == 2 and stats["ncx_entries"] == 2 and stats["fragment_links"] == 3
-    assert nav.rewrite(book) == {"documents": 3, "ids_moved": 0, "links_plain": 0}
+    assert nav.rewrite(book) == {"documents": 3, "ids_moved": 0, "links_plain": 0, "also": []}
+
+
+def test_rewrite_applies_more_changes_to_every_document_in_the_same_pass(tmp_path):
+    book = tmp_path / "book.epub"
+    write_epub(book, navigation("text/ch001.xhtml"), ncx("text/ch001.xhtml"))
+    stats = nav.rewrite(book, also=[lambda text: (text.replace("<p>", '<p class="x">'), text.count("<p>")),
+                                    lambda text: (text, 0)])
+    assert stats == {"documents": 3, "ids_moved": 3, "links_plain": 2, "also": [3, 0]}
+    with zipfile.ZipFile(book) as z:
+        assert z.infolist()[0].filename == "mimetype" and z.testzip() is None
+        assert '<p class="x">See <a href="ch002.xhtml">a</a>' in z.read("EPUB/text/ch001.xhtml").decode()    # both changes
+        assert z.read("EPUB/toc.ncx").decode() == ncx("text/ch001.xhtml")       # only the XHTML documents
+    assert nav.check(book)[1] == []
 
 
 def test_check_reports_an_entry_inside_a_file_and_an_entry_without_a_file(tmp_path):
